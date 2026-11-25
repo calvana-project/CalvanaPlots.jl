@@ -6,3 +6,4 @@
 # module of its own, so nothing one test file defines reaches another.
 
 using CalvanaPlots
+using CalvanaPlots: LayerGeometry, stack_geometry

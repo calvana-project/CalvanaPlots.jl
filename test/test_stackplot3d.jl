@@ -1,0 +1,56 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine.Geometry: AARect, AARegion
+using LinearAlgebra: cross, dot
+using Makie: Makie, LScene
+
+const BOX_LAYERS = [
+    (name=:DIE, bottom=0.5, thickness=0.7, fixed=false),
+    (name=:AMBIENT, bottom=1.2, thickness=1.0, fixed=true),
+]
+const BOX_REGIONS = [
+    AARegion(AARect(0, 0, 2, 1)), AARegion(AARect(3, 0, 5, 4)), AARegion(AARect(0, 0, 5, 4))
+]
+
+@testset "the mesh of a Layer's boxes" begin
+    die = first(stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS))
+    (; points, faces) = CalvanaPlots._box_mesh(die)
+
+    @test length(points) == 24 * length(die.rects)
+    @test size(faces) == (12 * length(die.rects), 3)
+    @test extrema(p[3] for p in points) == (0.5f0, 1.2f0)
+    @testset "box $box covers rectangle $box, and nothing else" for (box, rect) in
+                                                                    enumerate(die.rects)
+        corners = points[(24 * (box - 1) + 1):(24 * box)]
+        @test extrema(p[1] for p in corners) == (rect.west, rect.east)
+        @test extrema(p[2] for p in corners) == (rect.south, rect.north)
+    end
+    @testset "every triangle faces out of its box" begin
+        for (row, triangle) in enumerate(eachrow(faces))
+            box = (row - 1) ÷ 12 + 1
+            centre = sum(points[(24 * (box - 1) + 1):(24 * box)]) / 24
+            a, b, c = points[triangle]
+            @test dot(cross(b - a, c - a), (a + b + c) / 3 - centre) > 0
+        end
+    end
+end
+
+@testset "stackplot3d" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack)
+
+    @test scene isa LScene
+    @test length(plot.plots) == length(stack)
+    @testset "a Layer held at a fixed temperature is hidden unless asked for" begin
+        @test [mesh.visible[] for mesh in plot.plots] == [true, false]
+        plot.show_fixed = true
+        @test all(mesh.visible[] for mesh in plot.plots)
+    end
+    @testset "draws into an existing scene, in the colour given" begin
+        other = LScene(figure[1, 2])
+        red = stackplot3d!(other, stack; color=:red, show_fixed=true)
+        @test all(mesh.visible[] for mesh in red.plots)
+        @test all(mesh.color[] == Makie.to_color(:red) for mesh in red.plots)
+    end
+end
