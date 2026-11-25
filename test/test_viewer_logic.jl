@@ -59,3 +59,9 @@ end
     @test minimum(xs) < -1 && maximum(xs) > 3  # under the whole stack, with a margin
     @test isempty(CalvanaPlots._floor_grid(LayerGeometry[], 0.0))
 end
+
+@testset "the floor grid's margin is a fifth of the larger side" begin
+    lines = CalvanaPlots._floor_grid(VIEWER_STACK, 0.0)
+    xs = [line[1][1] for line in lines if line[1][1] == line[2][1]]
+    @test minimum(xs) <= -1 - 4 / 5  # the stack spans x from -1 to 3, its larger side 4
+end

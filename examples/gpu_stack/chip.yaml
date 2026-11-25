@@ -1,0 +1,87 @@
+# An accelerator under its heat spreader and heatsink, at realistic dimensions: a die of
+# 30 x 20 mm and 0.1 mm, a 2 mm copper spreader and a 5 mm copper heatsink base, in still air.
+# Each block of the die is a grid of small units, so that the die has some hundreds of Tiles.
+vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+  copper: {conductivity: 400, density: 8960, specific_heat: 385}
+  air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+stack:
+  - {layer: DIE, material: silicon, thickness: 0.1, datum: true}
+  - {layer: SPREADER, material: copper, thickness: 2, on: DIE}
+  - {layer: SINK, material: copper, thickness: 5, on: SPREADER}
+  - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+voltage_domains: {VDD: "**"}
+clock_domains: {CLK: "**"}
+power_models: {default: "**"}
+tree:
+  - socket: GPU
+    contains:
+      - component: SM0
+        contains:
+          - {block: U1_1}
+          - {block: U2_1}
+          - {block: U3_1}
+          - {block: U4_1}
+          - {block: U1_2}
+          - {block: U2_2}
+          - {block: U3_2}
+          - {block: U4_2}
+          - {block: U1_3}
+          - {block: U2_3}
+          - {block: U3_3}
+          - {block: U4_3}
+          - {block: U1_4}
+          - {block: U2_4}
+          - {block: U3_4}
+          - {block: U4_4}
+      - component: SM1
+        contains:
+          - {block: U1_1}
+          - {block: U2_1}
+          - {block: U3_1}
+          - {block: U4_1}
+          - {block: U1_2}
+          - {block: U2_2}
+          - {block: U3_2}
+          - {block: U4_2}
+          - {block: U1_3}
+          - {block: U2_3}
+          - {block: U3_3}
+          - {block: U4_3}
+          - {block: U1_4}
+          - {block: U2_4}
+          - {block: U3_4}
+          - {block: U4_4}
+      - component: HBM
+        contains:
+          - {block: U1_1}
+          - {block: U2_1}
+          - {block: U3_1}
+          - {block: U1_2}
+          - {block: U2_2}
+          - {block: U3_2}
+          - {block: U1_3}
+          - {block: U2_3}
+          - {block: U3_3}
+          - {block: U1_4}
+          - {block: U2_4}
+          - {block: U3_4}
+          - {block: U1_5}
+          - {block: U2_5}
+          - {block: U3_5}
+          - {block: U1_6}
+          - {block: U2_6}
+          - {block: U3_6}
+      - component: IO
+        contains:
+          - {block: U1_1}
+          - {block: U2_1}
+          - {block: U1_2}
+          - {block: U2_2}
+      - component: DMA
+        contains:
+          - {block: U1_1}
+          - {block: U2_1}
+          - {block: U1_2}
+          - {block: U2_2}

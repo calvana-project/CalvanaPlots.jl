@@ -48,3 +48,12 @@ end
         ])
     end
 end
+
+@testset "two rectangles meeting at a corner are outlined apart" begin
+    corner = [AARect(0, 0, 1, 1), AARect(1, 1, 2, 2)]
+    @test length(CalvanaPlots._outline(corner, [1, 1], 0).ends) == 8
+end
+
+@testset "a covered stretch inside another leaves nothing" begin
+    @test isempty(CalvanaPlots._uncovered((0.0, 4.0), [(0.0, 4.0), (1.0, 2.0)]))
+end

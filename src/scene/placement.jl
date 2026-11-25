@@ -9,12 +9,13 @@
     _drawn_levels(stack::AbstractVector{LayerGeometry}, blend::Real, explode::Real)
         -> Vector{@NamedTuple{bottom::Float64, thickness::Float64}}
 
-Return where each *Layer* of `stack` is drawn, in the same order: its bottom and its thickness.
+Return where each *Layer* of `stack` is drawn, in the same order: its bottom and its
+thickness.
 
-Each *Layer* is drawn `(1 - blend)` of the way at its own thickness and `blend` of the way at
-the mean thickness of the stack, so `0` draws the true thicknesses and `1` draws them all
-equal. A *Layer* resting on another, the one whose top face is at its bottom face, is drawn on
-that *Layer*'s drawn top, `explode` above it; a *Layer* resting on none keeps its bottom.
+Each *Layer* is drawn `(1 - blend)` of the way at its own thickness and `blend` of the way
+at the mean thickness of the stack, so `0` draws the true thicknesses and `1` draws them all
+equal. A *Layer* resting on another, the one whose top face is at its bottom face, is drawn
+on that *Layer*'s drawn top, `explode` above it; a *Layer* resting on none keeps its bottom.
 """
 function _drawn_levels(stack::AbstractVector{LayerGeometry}, blend::Real, explode::Real)
     isempty(stack) && return @NamedTuple{bottom::Float64, thickness::Float64}[]
@@ -51,8 +52,8 @@ function _shortest_side(stack::AbstractVector{LayerGeometry})
 end
 
 # 9/64 is 0.75² of a quarter: with a quarter of the shortest side as the largest inset, a
-# slider at three quarters of its travel gave this, and anything beyond shrank the Tiles more
-# than the view is served by.
+# slider at three quarters of its travel gave this, and anything beyond shrank the Tiles
+# more than the view is served by.
 """
     _largest_inset(stack::AbstractVector{LayerGeometry}) -> Float64
 
@@ -62,32 +63,56 @@ any rectangle in `stack`, so that the smallest keeps about 72% of its width.
 _largest_inset(stack::AbstractVector{LayerGeometry}) = 9 / 64 * _shortest_side(stack)
 
 """
-    _inset_rects(geometry::LayerGeometry, inset::Real)
+    _touching_sides(geometry::LayerGeometry)
+        -> Vector{@NamedTuple{west::Bool, south::Bool, east::Bool, north::Bool}}
+
+Return, for each rectangle of `geometry`, which of its sides another rectangle of the same
+*Tile* lies against. Only the rectangles of one *Tile* are compared, so a *Layer* of
+single-rectangle *Tiles* costs one pass.
+"""
+function _touching_sides(geometry::LayerGeometry)
+    (; rects, tiles) = geometry
+    by_tile = Dict{Int,Vector{Int}}()
+    for (k, tile) in enumerate(tiles)
+        push!(get!(by_tile, tile, Int[]), k)
+    end
+    touching = fill((west=false, south=false, east=false, north=false), length(rects))
+    for siblings in values(by_tile)
+        length(siblings) == 1 && continue
+        for k in siblings
+            against(side) = any(j -> j != k && _against(rects[k], rects[j], side), siblings)
+            touching[k] = (
+                west=against(:west),
+                south=against(:south),
+                east=against(:east),
+                north=against(:north),
+            )
+        end
+    end
+    return touching
+end
+
+"""
+    _inset_rects(geometry::LayerGeometry, inset::Real, touching=_touching_sides(geometry))
         -> Vector{@NamedTuple{west::Float64, south::Float64, east::Float64, north::Float64}}
 
-Return each rectangle of `geometry`, in the same order, with its sides moved `inset` inwards,
-except a side that touches another rectangle of the same *Tile*, which stays: a *Tile* of
-several rectangles shrinks as one.
+Return each rectangle of `geometry`, in the same order, with its sides moved `inset`
+inwards, except a side that touches another rectangle of the same *Tile*, which stays: a
+*Tile* of several rectangles shrinks as one. `touching` is what [`_touching_sides`](@ref)
+returns, passed in where the same *Layer* is inset again and again.
 """
-function _inset_rects(geometry::LayerGeometry, inset::Real)
-    (; rects, tiles) = geometry
-    return map(eachindex(rects)) do k
-        rect = rects[k]
-        # A side stays where any rectangle of the same Tile lies against it. This keeps a gap
-        # from opening inside the Tile; where only part of the side is shared, the rest of
-        # the side stays too, which leaves a step in the outline rather than a gap.
-        function touches(side)
-            any(eachindex(rects)) do other
-                return other != k &&
-                       tiles[other] == tiles[k] &&
-                       _against(rect, rects[other], side)
-            end
-        end
+function _inset_rects(
+    geometry::LayerGeometry, inset::Real, touching=_touching_sides(geometry)
+)
+    # A side stays where any rectangle of the same Tile lies against it. This keeps a gap
+    # from opening inside the Tile; where only part of the side is shared, the rest of the
+    # side stays too, which leaves a step in the outline rather than a gap.
+    return map(geometry.rects, touching) do rect, sides
         return (;
-            west=rect.west + (touches(:west) ? 0.0 : inset),
-            south=rect.south + (touches(:south) ? 0.0 : inset),
-            east=rect.east - (touches(:east) ? 0.0 : inset),
-            north=rect.north - (touches(:north) ? 0.0 : inset),
+            west=rect.west + (sides.west ? 0.0 : inset),
+            south=rect.south + (sides.south ? 0.0 : inset),
+            east=rect.east - (sides.east ? 0.0 : inset),
+            north=rect.north - (sides.north ? 0.0 : inset),
         )
     end
 end
@@ -115,28 +140,35 @@ end
     _group_centres(stack::AbstractVector{LayerGeometry}, groups::AbstractVector{<:Integer})
         -> @NamedTuple{chip::NTuple{2,Float64}, groups::Dict{Int,NTuple{2,Float64}}}
 
-Return the centre of the chip and of each group in `groups`, which holds one group number per
-*Tile*, `0` for none: the centre of their rectangles, weighted by area.
+Return the centre of the chip and of each group in `groups`, which holds one group number
+per *Tile*, `0` for none: the centre of their rectangles, weighted by area. The chip's
+counts only the *Layers* `drawn` marks, by position in `stack`, so that a hidden heatsink
+does not pull it.
 
 Throws `DimensionMismatch` if `groups` does not hold one number per *Tile*.
 """
 function _group_centres(
-    stack::AbstractVector{LayerGeometry}, groups::AbstractVector{<:Integer}
+    stack::AbstractVector{LayerGeometry},
+    groups::AbstractVector{<:Integer};
+    drawn::AbstractVector{Bool}=fill(true, length(stack)),
 )
     (; ntiles) = _tile_counts(stack)
     length(groups) == ntiles || throw(
         DimensionMismatch(
-            "$(length(groups)) group numbers for a chip of $ntiles Tiles; expected one per Tile",
+            "$(length(groups)) group numbers for a chip of $ntiles Tiles; " *
+            "expected one per Tile",
         ),
     )
     sums = Dict{Int,NTuple{3,Float64}}()  # group => (area, area × x, area × y)
     chip = (0.0, 0.0, 0.0)
-    for geometry in stack, (rect, tile) in zip(geometry.rects, geometry.tiles)
+    for (code, geometry) in enumerate(stack),
+        (rect, tile) in zip(geometry.rects, geometry.tiles)
+
         area = (rect.east - rect.west) * (rect.north - rect.south)
         weighted = (
             area, area * (rect.west + rect.east) / 2, area * (rect.south + rect.north) / 2
         )
-        chip = chip .+ weighted
+        drawn[code] && (chip = chip .+ weighted)
         group = groups[tile]
         group == 0 || (sums[group] = get(sums, group, (0.0, 0.0, 0.0)) .+ weighted)
     end
@@ -151,9 +183,10 @@ Return how far each *Tile* moves in the plane when its group is exploded: `radia
 distance from `centre` to the centre of the *Tile*'s group, so that a group moves as one and
 keeps its shape.
 
-`groups` holds each *Tile*'s group, one number per *Tile*, `0` for a *Tile* in no group, which
-does not move. `centre` is a group, whose own *Tiles* stay where they are, or `nothing` for the
-centre of the whole chip. Centres are those [`_group_centres`](@ref) gives.
+`groups` holds each *Tile*'s group, one number per *Tile*, `0` for a *Tile* in no group,
+which does not move. `centre` is a group, whose own *Tiles* stay where they are, or
+`nothing` for the centre of the *Layers* `drawn` marks. Centres are those
+[`_group_centres`](@ref) gives.
 
 Throws `DimensionMismatch` if `groups` does not hold one number per *Tile*, and
 `ArgumentError` for a `centre` that is no group in `groups`.
@@ -162,15 +195,17 @@ function _group_shifts(
     stack::AbstractVector{LayerGeometry},
     groups::AbstractVector{<:Integer},
     radial::Real,
-    centre::Union{Integer,Nothing},
+    centre::Union{Integer,Nothing};
+    drawn::AbstractVector{Bool}=fill(true, length(stack)),
 )
-    centres = _group_centres(stack, groups)
+    centres = _group_centres(stack, groups; drawn)
     if centre === nothing
         origin = centres.chip
     else
         haskey(centres.groups, centre) || throw(
             ArgumentError(
-                "explode centre $centre is no group; expected one of the group numbers given",
+                "explode centre $centre is no group; " *
+                "expected one of the group numbers given",
             ),
         )
         origin = centres.groups[centre]

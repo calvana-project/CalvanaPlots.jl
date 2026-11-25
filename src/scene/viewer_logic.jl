@@ -7,7 +7,8 @@
 """
     _deepest_level(stack::AbstractVector{LayerGeometry}) -> Int
 
-Return the number of names in the longest *Leaf* path of `stack`, `0` where no *Tile* has one.
+Return the number of names in the longest *Leaf* path of `stack`, `0` where no *Tile* has
+one.
 """
 function _deepest_level(stack::AbstractVector{LayerGeometry})
     deepest = 0
@@ -28,10 +29,10 @@ _path_names(path::AbstractString) = split(strip(path, '/'), '/'; keepempty=false
     _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
         -> @NamedTuple{groups::Vector{Int}, names::Vector{String}}
 
-Group the *Tiles* of `stack` by the *Node* `level` names below the *Root* on their *Leaf*'s path:
-at level 1, every *Tile* under `/GPU` is one group. Return each *Tile*'s group, `0` for a *Tile*
-with no *Leaf* or a *Leaf* above `level`, and each group's path, by group number, numbered in
-the order of the *Tiles*.
+Group the *Tiles* of `stack` by the *Node* `level` names below the *Root* on their *Leaf*'s
+path: at level 1, every *Tile* under `/GPU` is one group. Return each *Tile*'s group, `0`
+for a *Tile* with no *Leaf* or a *Leaf* above `level`, and each group's path, by group
+number, numbered in the order of the *Tiles*.
 """
 function _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
     (; ntiles) = _tile_counts(stack)
@@ -58,8 +59,8 @@ end
 """
     _select(groups, tile) -> @NamedTuple{selection::Vector{Int}, centre::Union{Int,Nothing}}
 
-Return what a click on `tile` selects, and what the radial explode then moves away from:
-the *Tile*'s whole group, and that group, where `groups` gives it one; the *Tile* alone, and the
+Return what a click on `tile` selects, and what the radial explode then moves away from: the
+*Tile*'s whole group, and that group, where `groups` gives it one; the *Tile* alone, and the
 *Tile*, where there are no groups, since each *Tile* is then a group of its own; the *Tile*
 alone, and the chip's centre, where the *Tile* is in no group; and nothing for a click on no
 *Tile* (`tile` is `nothing`).
@@ -85,8 +86,8 @@ _inset_fraction(position::Real) = Float64(position)^2
 """
     _nice_step(span::Real, count::Integer) -> Float64
 
-Return the step of a grid that cuts `span` into about `count` cells: the smallest of 1, 2 or 5
-times a power of ten that is at least `span / count`.
+Return the step of a grid that cuts `span` into about `count` cells: the smallest of 1, 2 or
+5 times a power of ten that is at least `span / count`.
 """
 function _nice_step(span::Real, count::Integer)
     rough = span / count
@@ -102,9 +103,9 @@ end
     _floor_grid(stack::AbstractVector{LayerGeometry}, z::Real)
         -> Vector{NTuple{2,NTuple{3,Float64}}}
 
-Return the lines of a square-celled grid at height `z`, under the whole of `stack`, as their two
-ends: it covers every rectangle with a margin of a fifth of the larger side, in about ten cells
-along it, its lines on multiples of a round step.
+Return the lines of a square-celled grid at height `z`, under the whole of `stack`, as their
+two ends: it covers every rectangle with a margin of a fifth of the larger side, in about
+ten cells along it, its lines on multiples of a round step.
 """
 function _floor_grid(stack::AbstractVector{LayerGeometry}, z::Real)
     west, south, east, north = Inf, Inf, -Inf, -Inf

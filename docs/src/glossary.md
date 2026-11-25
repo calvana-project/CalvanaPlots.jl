@@ -6,9 +6,26 @@ what the engine's glossary says; each term below links to its entry there.
 
 | Term | In the engine's glossary |
 |---|---|
+| *Boundary Tile* | [compile](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-compile) |
 | *Datum* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Elevation* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Layer* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
+| *Leaf* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
 | *Material* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
+| *Node* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
 | *Region* | [the plane](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-plane) |
+| *Root* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
 | *Tile* | [compile](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-compile) |
+
+## Words of this package
+
+These words have a meaning of their own in CalvanaPlots, used as keyword names and in the
+docstrings; they are written plainly.
+
+| Word | Means |
+|---|---|
+| group | a set of *Tiles* a 3D view outlines and names together, and moves together in a radial explode, one number per *Tile* in `groups`: the *Tiles* of a selection of the tree, or of a domain |
+| selection | the *Tiles* a 3D view outlines in its highlight colour, in `selection`: what a click picked |
+| inset | the length every *Tile* of a 3D view is shrunk by on each side, so that neighbours stand apart |
+| explode | the gap a 3D view opens between each *Layer* and the one it rests on; a radial explode moves groups apart in the plane instead |
+| coupling line | a line a 3D view draws between two *Tiles* the engine couples vertically, from the centre of the area they share |

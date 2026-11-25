@@ -25,7 +25,8 @@ makedocs(;
         "Glossary" => "glossary.md",
         "API" => [
             "CalvanaPlots" => "api/calvanaplots/module.md",
-            "Internals" => "api/calvanaplots/internals.md",
+            "What is drawn" => "api/calvanaplots/internals.md",
+            "How Makie draws it" => "api/calvanaplots/drawing.md",
         ],
     ],
 )

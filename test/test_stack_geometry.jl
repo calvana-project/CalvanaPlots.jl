@@ -105,3 +105,11 @@ end
         end
     end
 end
+
+@testset "stack_geometry refuses longer codes and leaves, not only shorter" begin
+    square = AARegion(AARect(0, 0, 1, 1))
+    @test_throws DimensionMismatch stack_geometry([square], [1, 2], DIE_AND_AIR)
+    @test_throws DimensionMismatch stack_geometry(
+        [square, square], [1, 2], DIE_AND_AIR; leaves=["/A", "/B", "/C"]
+    )
+end

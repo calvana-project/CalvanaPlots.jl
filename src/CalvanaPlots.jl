@@ -13,7 +13,6 @@ view draws, are public.
 """
 module CalvanaPlots
 
-using CalvanaEngine: CalvanaEngine
 using CalvanaEngine.Catalog: CompiledCatalog, describe, layername, leafpath
 using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, ntiles
 using CalvanaEngine.Compile: regions, vertical
@@ -27,6 +26,7 @@ include("scene/placement.jl")
 include("scene/outlines.jl")
 include("scene/viewer_logic.jl")
 include("scene/couplings.jl")
+include("scene/checks.jl")
 include("makie/stackplot3d.jl")
 include("makie/chipviewer.jl")
 

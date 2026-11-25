@@ -22,5 +22,19 @@ using CalvanaEngine, CalvanaPlots, GLMakie
 stackplot3d(chip, catalog)
 ```
 
-The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on a page of
-their own.
+## The viewer
+
+[`chipviewer`](@ref) opens the same view with its controls: a metric menu and colour bar,
+sliders to explode, thicken, shrink and spread the *Tiles*, a toggle per *Layer*, groupings by
+path or by domain, and hover and click selection. Display it in a GLMakie window:
+
+```julia
+(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))
+display(figure)
+```
+
+`examples/chipviewer.jl` opens it on an accelerator of realistic dimensions.
+
+The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on two
+pages of their own: [what is drawn](@ref "What is drawn") and [how Makie draws it](@ref "How
+Makie draws it").

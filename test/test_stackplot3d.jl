@@ -153,7 +153,8 @@ end
         plot.groups = [1, 2, 0]
         plot.radial = 1.0
         plot.radial_centre = 1
-        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)  # the centre stays
+        # The centre's own group stays where it was.
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)
         @test extrema(point[1] for point in vertices(die)[25:48]) == (6.0f0, 8.0f0)
         plot.groups = [1, 2]
         @test_throws "expected one per Tile" Makie.to_value(plot.tile_shifts)
@@ -223,4 +224,98 @@ end
         @test Set(point[3] for point in selection_lines[1][]) == Set([0.5f0, 1.2f0])
         @test selection_lines.color[] == Makie.to_color(:red)
     end
+end
+
+@testset "stackplot3d refuses a wrong value in the call that gives it, as documented" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    @test_throws DimensionMismatch stackplot3d(stack; color=[1.0])
+    @test_throws ArgumentError stackplot3d(stack; color=[1.0, 2.0], quantity=:power)
+    @test_throws ArgumentError stackplot3d(stack; color=[:red, :blue])
+    @test_throws ArgumentError stackplot3d(stack; inset=-0.5)
+    @test_throws ArgumentError stackplot3d(stack; hidden=:DIE)
+    @test_throws DimensionMismatch stackplot3d(stack; groups=[1])
+    @test_throws ArgumentError stackplot3d(stack; groups=[1, 2, 0], radial_centre=5)
+    @test_throws ArgumentError stackplot3d(stack; couplings=[(1, 9)])
+end
+
+@testset "stackplot3d keeps each refusal two-sided" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    one_colour = stackplot3d(stack).plot
+    @testset "one colour cannot become a vector of values" begin
+        one_colour.color = [1.0, 2.0]
+        @test_throws "make a new plot" Makie.to_value(one_colour.tile_values)
+        one_colour.color = :gray75
+    end
+    @testset "a negative inset is refused, as one above 1 is" begin
+        one_colour.inset = -0.5
+        @test_throws "expected 0 to 1" Makie.to_value(one_colour.inset_length)
+        one_colour.inset = 0.0
+    end
+end
+
+@testset "stackplot3d draws what each attribute asks" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS; leaves=["/A", "/B", nothing])
+    figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0, 25.0], show_fixed=true)
+    die = first(meshes(plot))
+    lines = filter(child -> child isa Makie.LineSegments, plot.plots)
+
+    @testset "a hidden Layer leaves the colour range, not only the view" begin
+        plot.relative = true
+        plot.hidden = [:AMBIENT]
+        @test die.colorrange[] == Float32[50, 90]
+        plot.hidden = Symbol[]
+        @test die.colorrange[] == Float32[25, 90]
+    end
+    @testset "a Tile with no value takes nan_color" begin
+        plot.nan_color = :red
+        @test all(mesh.nan_color[] == Makie.to_color(:red) for mesh in meshes(plot))
+    end
+    @testset "the last vertex of a box still names its own Tile" begin
+        @test CalvanaPlots._box_of(24) == 1
+        @test CalvanaPlots._box_of(25) == 2
+        @test startswith(die.inspector_label[](die, 24, nothing), "Tile 1,")
+    end
+    @testset "the selection's outline follows the inset" begin
+        plot.inset = 1.0
+        plot.selection = [1]
+        selection_lines = lines[4]
+        @test minimum(point[1] for point in selection_lines[1][]) == 0.140625f0
+        plot.inset = 0.0
+        plot.selection = Int[]
+    end
+    @testset "the names draw over everything" begin
+        names = only(filter(child -> child isa Makie.Text, plot.plots))
+        @test names.overdraw[]
+    end
+    @testset "show_couplings hides the selected lines too" begin
+        plot.couplings = [(1, 3)]
+        plot.selection = [1]
+        coupling_lines = lines[(end - 1):end]
+        plot.show_couplings = false
+        @test all(line -> !line.visible[], coupling_lines)
+    end
+end
+
+@testset "the group palette cycles past its last colour" begin
+    nine = [AARegion(AARect(2k, 0, 2k + 1, 1)) for k in 0:8]
+    stack = stack_geometry(nine, fill(1, 9), BOX_LAYERS[1:1])
+    plot = stackplot3d(stack; groups=collect(1:9)).plot
+    group_lines = filter(child -> child isa Makie.LineSegments, plot.plots)[3]
+    palette = Makie.to_color.(Makie.wong_colors())
+    # Each group's outline is four pieces, two points each, on two faces: the ninth group's
+    # first point on the top face is point 8 × 8 + 1.
+    @test group_lines.color[][8 * 8 + 1] == palette[mod1(9, length(palette))]
+end
+
+@testset "a group's name sits on the highest top face that holds it" begin
+    regions = [AARegion(AARect(0, 0, 2, 2)), AARegion(AARect(0, 0, 2, 2))]
+    layers = [
+        (name=:DIE, bottom=0.0, thickness=0.5, fixed=false),
+        (name=:SINK, bottom=0.5, thickness=2.0, fixed=false),
+    ]
+    plot = stackplot3d(
+        stack_geometry(regions, [1, 2], layers); groups=[1, 1], group_names=["both"]
+    ).plot
+    names = only(filter(child -> child isa Makie.Text, plot.plots))
+    @test names[1][][1][3] == 2.5f0
 end
