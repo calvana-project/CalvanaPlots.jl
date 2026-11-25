@@ -97,14 +97,14 @@ function stack_geometry(
     end
     geometry = [
         LayerGeometry(
-            layer.name, layer.bottom, layer.thickness, layer.fixed, AARect[], Int[]
-        ) for layer in layers
+            entry.name, entry.bottom, entry.thickness, entry.fixed, AARect[], Int[]
+        ) for entry in layers
     ]
     for (tile, (region, code)) in enumerate(zip(regions, codes))
-        layer = geometry[code]
+        target = geometry[code]
         for rect in shapes(region)
-            push!(layer.rects, rect)
-            push!(layer.tiles, tile)
+            push!(target.rects, rect)
+            push!(target.tiles, tile)
         end
     end
     return geometry
@@ -116,6 +116,11 @@ end
 Group the *Tiles* of a compiled chip by *Layer*, lowest *Layer* first, as the boxes a 3D view
 draws. `chip` and `catalog` are what `compile_chip` returns. A *Layer* is `fixed` where its
 *Material*'s density or specific heat is infinite.
+
+!!! note "Each *Layer* is stacked on the one below it"
+    `bottom` is measured from the lowest *Layer*'s bottom face, not from the *Datum*, and each
+    *Layer* sits on top of the *Layer* coded below it, so two *Layers* side by side at one
+    *Elevation* are drawn one above the other.
 
 # Examples
 ```jldoctest
@@ -154,13 +159,13 @@ julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> stack = stack_geometry(chip, catalog);
 
-julia> [layer.name for layer in stack]
+julia> [geometry.name for geometry in stack]
 3-element Vector{Symbol}:
  :DIE
  :SINK
  :AMBIENT
 
-julia> [layer.bottom for layer in stack]
+julia> [geometry.bottom for geometry in stack]
 3-element Vector{Float64}:
  0.0
  0.7
@@ -197,7 +202,7 @@ compiled chip shows them. A *Layer* with no *Tiles* is named by its code.
 function _to_be_deleted_layer_names_and_bottoms(
     chip::CompiledChip, catalog::CompiledCatalog
 )
-    count = maximum(tile -> layer(chip, tile), 1:ntiles(chip))
+    count = maximum(tile -> layer(chip, tile), 1:ntiles(chip); init=0)
     names = [Symbol("layer ", code) for code in 1:count]
     for tile in 1:ntiles(chip)
         names[layer(chip, tile)] = layername(catalog, tile)

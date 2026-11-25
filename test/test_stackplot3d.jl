@@ -47,10 +47,22 @@ end
         plot.show_fixed = true
         @test all(mesh.visible[] for mesh in plot.plots)
     end
+    @testset "a change of colour reaches every mesh" begin
+        plot.color = :blue
+        @test all(mesh.color[] == Makie.to_color(:blue) for mesh in plot.plots)
+    end
     @testset "draws into an existing scene, in the colour given" begin
         other = LScene(figure[1, 2])
         red = stackplot3d!(other, stack; color=:red, show_fixed=true)
         @test all(mesh.visible[] for mesh in red.plots)
         @test all(mesh.color[] == Makie.to_color(:red) for mesh in red.plots)
     end
+end
+
+@testset "a Layer with no Tiles no longer breaks stackplot3d" begin
+    with_empty = [BOX_LAYERS; (name=:EMPTY, bottom=2.2, thickness=1.0, fixed=false)]
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], with_empty)
+    @test isempty(last(stack).rects)
+    empty_plot = stackplot3d(stack; show_fixed=true).plot
+    @test length(empty_plot.plots) == 2  # DIE and AMBIENT; EMPTY draws nothing
 end

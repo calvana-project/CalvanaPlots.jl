@@ -10,10 +10,12 @@
 
 Draw a chip's *Layers* in 3D, each *Tile* a box from its *Layer*'s bottom face to its top face,
 from what [`stack_geometry`](@ref) returns, or from the `chip` and `catalog` that `compile_chip`
-returns. `stackplot3d` makes a figure with an `LScene` to
-rotate and zoom; `stackplot3d!` draws into an existing one.
+returns. `stackplot3d` returns the figure, an `LScene` to rotate and zoom, and the plot;
+`stackplot3d!` draws into an existing scene and returns the plot.
 
-Each *Layer* is one mesh, whatever its number of *Tiles*. A *Layer* held at a fixed
+Each *Layer* with *Tiles* is one mesh, whatever their number; a *Layer* with none draws
+nothing. A change of `color` or `show_fixed` reaches the meshes; a new set of *Layers* needs a
+new plot. A *Layer* held at a fixed
 temperature, such as the ambient air, is hidden unless `show_fixed` is set, since drawn opaque
 it covers the chip.
 
@@ -58,11 +60,12 @@ function Makie.convert_arguments(
 end
 
 function Makie.plot!(plot::StackPlot3D)
-    # The Layers are read once: a change of `color` or `show_fixed` reaches the meshes, a new
-    # set of Layers needs a new plot.
-    for layer in plot[1][]
-        (; points, faces) = _box_mesh(layer)
-        visible = Makie.lift(show -> show || !layer.fixed, plot.show_fixed)
+    # The Layers are read once, so the meshes are built once; only the attributes are live.
+    # Makie cannot draw a mesh of no points, so a Layer with no Tiles gets no mesh.
+    for geometry in plot[1][]
+        isempty(geometry.rects) && continue
+        (; points, faces) = _box_mesh(geometry)
+        visible = Makie.lift(show -> show || !geometry.fixed, plot.show_fixed)
         Makie.mesh!(plot, points, faces; color=plot.color, visible)
     end
     return plot
@@ -71,19 +74,20 @@ end
 # Each box has 24 vertices, 4 for each face, rather than 8 shared by its faces: a vertex shared
 # by three faces takes the mean of their normals, and the box would be shaded as a rounded blob.
 """
-    _box_mesh(layer::LayerGeometry)
+    _box_mesh(geometry::LayerGeometry)
         -> @NamedTuple{points::Vector{Point3f}, faces::Matrix{Int}}
 
-Return the boxes of `layer` as one mesh: 24 vertices for each rectangle in `layer.rects`, in
+Return the boxes of `geometry` as one mesh: 24 vertices for each rectangle in
+`geometry.rects`, in
 that order, and two triangles for each face, wound counter-clockwise seen from outside.
 """
-function _box_mesh(layer::LayerGeometry)
+function _box_mesh(geometry::LayerGeometry)
     points = Makie.Point3f[]
-    faces = Matrix{Int}(undef, 12 * length(layer.rects), 3)
-    bottom = layer.bottom
-    top = layer.bottom + layer.thickness
+    faces = Matrix{Int}(undef, 12 * length(geometry.rects), 3)
+    bottom = geometry.bottom
+    top = geometry.bottom + geometry.thickness
     face = 0
-    for rect in layer.rects
+    for rect in geometry.rects
         southwest = handle_point(rect, SOUTH_WEST)
         northeast = handle_point(rect, NORTH_EAST)
         xs = (southwest.x, northeast.x)
