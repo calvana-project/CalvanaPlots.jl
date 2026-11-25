@@ -29,15 +29,25 @@ function _tile_counts(stack::AbstractVector{LayerGeometry})
 end
 
 """
-    _drawn_tiles(stack::AbstractVector{LayerGeometry}, show_fixed::Bool) -> Vector{Int}
+    _is_drawn(geometry::LayerGeometry, show_fixed::Bool, hidden) -> Bool
 
-Return the numbers of the *Tiles* drawn: those of every *Layer*, less those of the *Layers* held
-at a fixed temperature unless `show_fixed` is set.
+Return whether the *Layer* of `geometry` is drawn: unless its name is in `hidden`, or it is held
+at a fixed temperature and `show_fixed` is not set.
 """
-function _drawn_tiles(stack::AbstractVector{LayerGeometry}, show_fixed::Bool)
+function _is_drawn(geometry::LayerGeometry, show_fixed::Bool, hidden)
+    return (show_fixed || !geometry.fixed) && !(geometry.name in hidden)
+end
+
+"""
+    _drawn_tiles(stack::AbstractVector{LayerGeometry}, show_fixed::Bool, hidden)
+        -> Vector{Int}
+
+Return the numbers of the *Tiles* drawn: those of every *Layer* [`_is_drawn`](@ref) keeps.
+"""
+function _drawn_tiles(stack::AbstractVector{LayerGeometry}, show_fixed::Bool, hidden)
     drawn = Int[]
     for geometry in stack
-        (show_fixed || !geometry.fixed) && append!(drawn, geometry.tiles)
+        _is_drawn(geometry, show_fixed, hidden) && append!(drawn, geometry.tiles)
     end
     return unique!(drawn)
 end

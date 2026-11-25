@@ -22,8 +22,9 @@ const COLOR_STACK = stack_geometry(
 end
 
 @testset "the Tiles drawn" begin
-    @test CalvanaPlots._drawn_tiles(COLOR_STACK, false) == [1, 2]
-    @test CalvanaPlots._drawn_tiles(COLOR_STACK, true) == [1, 2, 3]
+    @test CalvanaPlots._drawn_tiles(COLOR_STACK, false, Symbol[]) == [1, 2]
+    @test CalvanaPlots._drawn_tiles(COLOR_STACK, true, Symbol[]) == [1, 2, 3]
+    @test CalvanaPlots._drawn_tiles(COLOR_STACK, true, [:DIE]) == [3]
 end
 
 @testset "one value per Tile, from a vector per Tile or per state" begin

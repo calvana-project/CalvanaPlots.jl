@@ -16,7 +16,8 @@ returns. `stackplot3d` returns the figure, an `LScene` to rotate and zoom, and t
 Each *Layer* with *Tiles* is one mesh, whatever their number; a *Layer* with none draws
 nothing. A *Layer* held at a fixed temperature, such as the ambient air, is hidden unless
 `show_fixed` is set, since drawn opaque it covers the chip. A change of any attribute reaches
-the meshes; a new set of *Layers* needs a new plot.
+the meshes; a new set of *Layers* needs a new plot. A value is checked where the plot is made;
+one given later is checked when the plot is next drawn, which is where its error appears.
 
 # Colouring by a value per *Tile*
 
@@ -83,6 +84,20 @@ Makie.@recipe StackPlot3D (layers,) begin
     nan_color = :gray40
     "Whether *Layers* held at a fixed temperature, such as the ambient air, are drawn."
     show_fixed = false
+    "The names of the *Layers* not drawn."
+    hidden = Symbol[]
+    "The gap opened between each *Layer* and the one it rests on."
+    explode = 0.0
+    "How far each *Layer*'s drawn thickness moves from its own (0) to the stack's mean (1)."
+    thickness_blend = 0.0
+    "How far each *Tile* is shrunk, from none (0) to the largest inset (1)."
+    inset = 0.0
+    "Each *Tile*'s group, one number per *Tile*, `0` for none; `nothing` for no groups."
+    groups = nothing
+    "How far the groups move apart in the plane, as a multiple of their distance from the centre."
+    radial = 0.0
+    "The group the others move away from, or `nothing` for the centre of the chip."
+    radial_centre = nothing
 end
 
 Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
@@ -102,7 +117,9 @@ end
 function Makie.plot!(plot::StackPlot3D)
     # The Layers are read once, so the meshes are built once; only the attributes are live,
     # through Makie's compute graph: `map!` registers each derived attribute, and its inputs
-    # may change type later, as `quantity` does from `nothing` to a name.
+    # may change type later, as `quantity` does from `nothing` to a name. The graph is lazy,
+    # so the values a caller passes are read once here, to fail in the call that gave them
+    # rather than at the first render.
     stack = plot[1][]
     counts = _tile_counts(stack)
     by_values = Makie.to_value(plot.color) isa AbstractVector
@@ -115,10 +132,10 @@ function Makie.plot!(plot::StackPlot3D)
         )
         return by_values ? _tile_values(color, counts) : nothing
     end
-    # The graph is lazy: read the values once, so that a wrong vector fails in the call that
-    # gave it rather than at the first render.
     Makie.to_value(plot.tile_values)
-    map!(show -> _drawn_tiles(stack, show), plot.attributes, [:show_fixed], :drawn_tiles)
+    map!(plot.attributes, [:show_fixed, :hidden], :drawn_tiles) do show_fixed, hidden
+        return _drawn_tiles(stack, show_fixed, hidden)
+    end
     # One range for every mesh: each mesh left to its own would span its own values, and one
     # temperature would take a different colour on each Layer.
     map!(
@@ -130,21 +147,52 @@ function Makie.plot!(plot::StackPlot3D)
         given = given isa Makie.Automatic ? nothing : given
         return _color_range(values, drawn, given, quantity, relative)
     end
+    map!(plot.attributes, [:explode, :thickness_blend], :drawn_levels) do explode, blend
+        return _drawn_levels(stack, blend, explode)
+    end
+    largest_inset = _largest_inset(stack)
+    map!(plot.attributes, [:inset], :inset_length) do inset
+        0 <= inset <= 1 || throw(
+            ArgumentError(
+                "inset $inset is not a fraction of the largest inset; expected 0 to 1"
+            ),
+        )
+        return inset * largest_inset
+    end
+    Makie.to_value(plot.inset_length)
+    map!(
+        plot.attributes, [:groups, :radial, :radial_centre], :tile_shifts
+    ) do groups, radial, centre
+        groups === nothing && return fill((0.0, 0.0), counts.ntiles)
+        return _group_shifts(stack, groups, radial, centre)
+    end
+    Makie.to_value(plot.tile_shifts)
     for (code, geometry) in enumerate(stack)
         # Makie cannot draw a mesh of no points, so a Layer with no Tiles gets no mesh.
         isempty(geometry.rects) && continue
-        (; points, faces) = _box_mesh(geometry)
+        points = Symbol(:layer_points_, code)
+        map!(
+            plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], points
+        ) do levels, inset, shifts
+            (; bottom, thickness) = levels[code]
+            rects = _inset_rects(geometry, inset)
+            return _box_points(
+                rects, view(shifts, geometry.tiles), bottom, bottom + thickness
+            )
+        end
         color = Symbol(:layer_color_, code)
         map!(plot.attributes, [:tile_values, :color], color) do values, color
             values === nothing && return color
             return repeat(values[geometry.tiles]; inner=_VERTICES_PER_BOX)
         end
         visible = Symbol(:layer_visible_, code)
-        map!(show -> show || !geometry.fixed, plot.attributes, [:show_fixed], visible)
+        map!(plot.attributes, [:show_fixed, :hidden], visible) do show_fixed, hidden
+            return _is_drawn(geometry, show_fixed, hidden)
+        end
         Makie.mesh!(
             plot,
-            points,
-            faces;
+            plot[points],
+            _box_faces(length(geometry.rects));
             color=plot[color],
             colormap=plot.colormap,
             colorrange=plot.tile_colorrange,
@@ -166,43 +214,49 @@ Makie.extract_colormap(plot::StackPlot3D) = Makie.extract_colormap(first(plot.pl
 """
     _VERTICES_PER_BOX
 
-The number of vertices [`_box_mesh`](@ref) gives each box: four for each of its six faces.
+The number of vertices [`_box_points`](@ref) gives each box: four for each of its six faces.
 """
 const _VERTICES_PER_BOX = 24
 
 # Each box has 24 vertices, 4 for each face, rather than 8 shared by its faces: a vertex shared
 # by three faces takes the mean of their normals, and the box would be shaded as a rounded blob.
 """
-    _box_mesh(geometry::LayerGeometry)
-        -> @NamedTuple{points::Vector{Point3f}, faces::Matrix{Int}}
+    _box_points(rects, shifts, bottom::Real, top::Real) -> Vector{Point3f}
 
-Return the boxes of `geometry` as one mesh: 24 vertices for each rectangle in
-`geometry.rects`, in
-that order, and two triangles for each face, wound counter-clockwise seen from outside.
+Return the vertices of one box for each rectangle in `rects`, from `bottom` to `top`, each moved
+in the plane by its entry in `shifts`: 24 per box, 4 for each face in the order of
+[`_BOX_FACES`](@ref). `rects` holds `west`, `south`, `east` and `north` sides, and `shifts` a
+pair `(x, y)` for each rectangle.
 """
-function _box_mesh(geometry::LayerGeometry)
-    points = Makie.Point3f[]
-    faces = Matrix{Int}(undef, 12 * length(geometry.rects), 3)
-    bottom = geometry.bottom
-    top = geometry.bottom + geometry.thickness
-    face = 0
-    for rect in geometry.rects
-        southwest = handle_point(rect, SOUTH_WEST)
-        northeast = handle_point(rect, NORTH_EAST)
-        xs = (southwest.x, northeast.x)
-        ys = (southwest.y, northeast.y)
+function _box_points(rects::AbstractVector, shifts::AbstractVector, bottom::Real, top::Real)
+    points = Vector{Makie.Point3f}(undef, _VERTICES_PER_BOX * length(rects))
+    vertex = 0
+    for (rect, (dx, dy)) in zip(rects, shifts)
+        xs = (rect.west + dx, rect.east + dx)
+        ys = (rect.south + dy, rect.north + dy)
         zs = (bottom, top)
-        for quad in _BOX_FACES
-            start = length(points)
-            for (i, j, k) in quad
-                push!(points, Makie.Point3f(xs[i], ys[j], zs[k]))
-            end
-            faces[face + 1, :] .= (start + 1, start + 2, start + 3)
-            faces[face + 2, :] .= (start + 1, start + 3, start + 4)
-            face += 2
+        for quad in _BOX_FACES, (i, j, k) in quad
+            vertex += 1
+            points[vertex] = Makie.Point3f(xs[i], ys[j], zs[k])
         end
     end
-    return (; points, faces)
+    return points
+end
+
+"""
+    _box_faces(nboxes::Integer) -> Matrix{Int}
+
+Return the triangles of `nboxes` boxes whose vertices [`_box_points`](@ref) gives, one per row:
+two for each face, wound counter-clockwise seen from outside.
+"""
+function _box_faces(nboxes::Integer)
+    faces = Matrix{Int}(undef, 12 * nboxes, 3)
+    for quad in 0:(6 * nboxes - 1)
+        start = 4 * quad
+        faces[2 * quad + 1, :] .= (start + 1, start + 2, start + 3)
+        faces[2 * quad + 2, :] .= (start + 1, start + 3, start + 4)
+    end
+    return faces
 end
 
 """

@@ -15,11 +15,12 @@ module CalvanaPlots
 using CalvanaEngine: CalvanaEngine
 using CalvanaEngine.Catalog: CompiledCatalog, layername
 using CalvanaEngine.Compile: CompiledChip, layer, layer_properties, ntiles, regions
-using CalvanaEngine.Geometry: AARect, AARegion, NORTH_EAST, SOUTH_WEST, handle_point, shapes
+using CalvanaEngine.Geometry: AARect, AARegion, shapes
 using Makie: Makie
 
 include("scene/stack_geometry.jl")
 include("scene/tile_colors.jl")
+include("scene/placement.jl")
 include("makie/stackplot3d.jl")
 
 # --- the 3D view of a chip's stack ------------------------------------------------------

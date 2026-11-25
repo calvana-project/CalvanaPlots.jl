@@ -15,7 +15,12 @@ const BOX_REGIONS = [
 
 @testset "the mesh of a Layer's boxes" begin
     die = first(stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS))
-    (; points, faces) = CalvanaPlots._box_mesh(die)
+    rects = CalvanaPlots._inset_rects(die, 0)
+    no_shift = fill((0.0, 0.0), length(rects))
+    points = CalvanaPlots._box_points(
+        rects, no_shift, die.bottom, die.bottom + die.thickness
+    )
+    faces = CalvanaPlots._box_faces(length(rects))
 
     @test length(points) == 24 * length(die.rects)
     @test size(faces) == (12 * length(die.rects), 3)
@@ -100,5 +105,43 @@ end
     end
     @testset "refuses a change from values to one colour, asking for a new plot" begin
         @test_throws "make a new plot" (plot.color = :red)
+    end
+end
+
+@testset "stackplot3d arranges the view live" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; show_fixed=true)
+    die, air = plot.plots
+    vertices(mesh) = Makie.GeometryBasics.coordinates(mesh[1][])
+    heights(mesh) = extrema(point[3] for point in vertices(mesh))
+
+    @testset "explode opens a gap above each Layer" begin
+        plot.explode = 2.0
+        @test heights(die) == (0.5f0, 1.2f0)
+        @test heights(air) == (3.2f0, 4.2f0)
+        plot.explode = 0.0
+    end
+    @testset "a hidden Layer is not drawn, and leaves the colour range" begin
+        plot.hidden = [:DIE]
+        @test !die.visible[] && air.visible[]
+        plot.hidden = Symbol[]
+    end
+    @testset "inset shrinks every Tile alike" begin
+        plot.inset = 1.0  # a quarter of the shortest side, 1 here
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.25f0, 1.75f0)
+        # A value set after the plot is made is checked when the plot next resolves it.
+        plot.inset = 2.0
+        @test_throws "expected 0 to 1" Makie.to_value(plot.inset_length)
+        plot.inset = 0.0
+        @test Makie.to_value(plot.inset_length) == 0
+    end
+    @testset "radial moves each group away from the centre, as one" begin
+        plot.groups = [1, 2, 0]
+        plot.radial = 1.0
+        plot.radial_centre = 1
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)  # the centre stays
+        @test extrema(point[1] for point in vertices(die)[25:48]) == (6.0f0, 8.0f0)
+        plot.groups = [1, 2]
+        @test_throws "expected one per Tile" Makie.to_value(plot.tile_shifts)
     end
 end
