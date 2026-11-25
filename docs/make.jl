@@ -4,7 +4,12 @@
 using CalvanaPlots
 using Documenter
 
-DocMeta.setdocmeta!(CalvanaPlots, :DocTestSetup, :(using CalvanaPlots); recursive=true)
+DocMeta.setdocmeta!(
+    CalvanaPlots,
+    :DocTestSetup,
+    :(using CalvanaPlots; using CalvanaPlots: LayerGeometry, stack_geometry);
+    recursive=true,
+)
 
 makedocs(;
     modules=[CalvanaPlots],
@@ -15,7 +20,13 @@ makedocs(;
         edit_link="main",
         assets=String[],
     ),
-    pages=["Home" => "index.md"],
+    pages=[
+        "Home" => "index.md",
+        "API" => [
+            "CalvanaPlots" => "api/calvanaplots/module.md",
+            "Internals" => "api/calvanaplots/internals.md",
+        ],
+    ],
 )
 
 deploydocs(; repo="github.com/calvana-project/CalvanaPlots.jl", devbranch="main")

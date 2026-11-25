@@ -1,6 +1,8 @@
 [deps]
+CalvanaEngine = "731df680-296a-4b94-872a-40f77719e871"
 CalvanaPlots = "7f3815ab-7af1-4494-9db3-3cc3d3c88685"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 
 [compat]
+CalvanaEngine = "0.1"
 Documenter = "1.19.0"
