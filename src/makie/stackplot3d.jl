@@ -48,9 +48,10 @@ side of any *Tile* (`1`).
 
 `groups` holds one group number per *Tile*, `0` for a *Tile* in none, such as the *Tiles* of a
 selection or of a domain. Each group is outlined just inside its boundary in a colour of
-`group_colors`, and named at its centre by `group_names` where given. `radial` moves the groups
-apart in the plane, each as one, away from the group `radial_centre`, or from the centre of the
-chip. Every *Tile*'s top face is edged in `edge_color`.
+`group_colors` over a dark halo, and named at its centre by `group_names` where given. `radial`
+moves the groups apart in the plane, each as one, away from the group `radial_centre`, or from
+the centre of the chip; with no groups, each *Tile* moves on its own, and `radial_centre` is a
+*Tile*. Every *Tile*'s top and bottom faces are edged in `edge_color`.
 
 # Hover and selection
 
@@ -120,7 +121,7 @@ Makie.@recipe StackPlot3D (layers,) begin
     groups = nothing
     "How far the groups move apart in the plane, as a multiple of their distance from the centre."
     radial = 0.0
-    "The group the others move away from, or `nothing` for the centre of the chip."
+    "The group the others move away from, a *Tile* where there are no groups, or `nothing` for the centre of the chip."
     radial_centre = nothing
     "The colour of the edges of each *Tile*'s top face."
     edge_color = :gray80
@@ -130,6 +131,8 @@ Makie.@recipe StackPlot3D (layers,) begin
     group_colors = Makie.wong_colors()
     "The width of the groups' outlines."
     group_width = 2.5
+    "The colour of the halo under the groups' outlines, which sets them off from the *Tiles*."
+    group_halo_color = (:black, 0.7)
     "Each group's name, by group number, or `nothing` for no names."
     group_names = nothing
     "Whether the groups' names are drawn."
@@ -205,7 +208,8 @@ function Makie.plot!(plot::StackPlot3D)
     map!(
         plot.attributes, [:groups, :radial, :radial_centre], :tile_shifts
     ) do groups, radial, centre
-        groups === nothing && return fill((0.0, 0.0), counts.ntiles)
+        # With no groups, each Tile is a group of its own, and the centre a Tile.
+        groups === nothing && return _group_shifts(stack, 1:(counts.ntiles), radial, centre)
         return _group_shifts(stack, groups, radial, centre)
     end
     Makie.to_value(plot.tile_shifts)
@@ -249,31 +253,31 @@ function Makie.plot!(plot::StackPlot3D)
     return plot
 end
 
-# The lines sit on the top faces, which the meshes also draw; a small depth shift towards the
-# viewer keeps them from flickering in and out of the faces as the view turns.
+# The lines sit on the top and bottom faces, which the meshes also draw; a small depth shift
+# towards the viewer keeps them from flickering in and out of the faces as the view turns.
 """
     _LINE_DEPTH_SHIFT
 
 How far the outlines are drawn towards the viewer, in Makie's depth units, so that they show
-over the top faces they lie on.
+over the faces they lie on.
 """
 const _LINE_DEPTH_SHIFT = -1.0f-4
 
 """
     _plot_outlines!(plot::StackPlot3D, code, geometry::LayerGeometry, largest_inset, visible)
 
-Draw the edges of each *Tile*'s top face on the *Layer* coded `code`, and each group's outline
-just inside its boundary, both following the plot's attributes.
+Draw, on the top and bottom faces of the *Layer* coded `code`, the edges of each *Tile*, each
+group's outline just inside its boundary over a dark halo, and the selection's outline, all
+following the plot's attributes.
 """
 function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, visible)
     edges = Symbol(:layer_edges_, code)
     map!(
         plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], edges
     ) do levels, inset, shifts
-        top = levels[code].bottom + levels[code].thickness
         rects = _inset_rects(geometry, inset)
         (; ends, rects) = _outline(rects, geometry.tiles, 0)
-        return _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+        return _face_points(ends, [shifts[geometry.tiles[k]] for k in rects], levels[code])
     end
     Makie.linesegments!(
         plot,
@@ -293,19 +297,34 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
         [outline, colours],
     ) do groups, levels, shifts, palette
         groups === nothing && return (Makie.Point3f[], Makie.RGBAf[])
-        top = levels[code].bottom + levels[code].thickness
         owners = [groups[tile] for tile in geometry.tiles]
         (; ends, rects) = _outline(geometry.rects, owners, largest_inset / 2)
-        points = _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+        points = _face_points(
+            ends, [shifts[geometry.tiles[k]] for k in rects], levels[code]
+        )
         colors = Makie.to_color.(palette)
-        return points, [colors[mod1(owners[k], length(colors))] for k in rects for _ in 1:2]
+        piece_colors = [colors[mod1(owners[k], length(colors))] for k in rects for _ in 1:2]
+        return points, [piece_colors; piece_colors]  # the top face's, then the bottom's
     end
+    # A dark halo under each group's line keeps its colour apart from the colours of the
+    # Tiles it runs over, which a colormap may share.
+    halo_width = Symbol(:layer_group_halo_width_, code)
+    map!(width -> 2 * width, plot.attributes, [:group_width], halo_width)
+    Makie.linesegments!(
+        plot,
+        plot[outline];
+        color=plot.group_halo_color,
+        linewidth=plot[halo_width],
+        depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
     Makie.linesegments!(
         plot,
         plot[outline];
         color=plot[colours],
         linewidth=plot.group_width,
-        depth_shift=_LINE_DEPTH_SHIFT,
+        depth_shift=1.5 * _LINE_DEPTH_SHIFT,
         inspectable=false,
         visible,
     )
@@ -316,9 +335,8 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
         chosen = Set(selection)
         owners = [tile in chosen ? 1 : 0 for tile in geometry.tiles]
         any(!iszero, owners) || return Makie.Point3f[]
-        top = levels[code].bottom + levels[code].thickness
         (; ends, rects) = _outline(_inset_rects(geometry, inset), owners, 0)
-        return _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+        return _face_points(ends, [shifts[geometry.tiles[k]] for k in rects], levels[code])
     end
     Makie.linesegments!(
         plot,
@@ -353,6 +371,17 @@ function _segment_points(ends::AbstractVector, shifts::AbstractVector, z::Real)
         points[2k] = Makie.Point3f(x2 + dx, y2 + dy, z)
     end
     return points
+end
+
+"""
+    _face_points(ends, shifts, level) -> Vector{Point3f}
+
+Return the pieces `ends` as the points `linesegments` draws, once on the top face of `level`
+and once on its bottom face, in that order; `level` holds the face's `bottom` and `thickness`.
+"""
+function _face_points(ends::AbstractVector, shifts::AbstractVector, level)
+    top = _segment_points(ends, shifts, level.bottom + level.thickness)
+    return append!(top, _segment_points(ends, shifts, level.bottom))
 end
 
 """
@@ -392,7 +421,9 @@ function _plot_names!(plot, stack::AbstractVector{LayerGeometry})
         text=plot.name_texts,
         align=(:center, :center),
         visible=plot.show_names,
-        depth_shift=_LINE_DEPTH_SHIFT,
+        # A name is a label over the view, not a thing in it: drawn over everything, so that
+        # the boxes above its group never cut it.
+        overdraw=true,
         inspectable=false,
     )
     return nothing

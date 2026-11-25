@@ -135,6 +135,14 @@ end
         plot.inset = 0.0
         @test Makie.to_value(plot.inset_length) == 0
     end
+    @testset "with no groups, radial moves each Tile away from the centre, or a Tile" begin
+        plot.radial = 1.0
+        @test Makie.to_value(plot.tile_shifts)[1] != (0.0, 0.0)
+        plot.radial_centre = 1
+        @test Makie.to_value(plot.tile_shifts)[1] == (0.0, 0.0)
+        @test Makie.to_value(plot.tile_shifts)[2] == (3.0, 1.5)
+        plot.radial, plot.radial_centre = 0.0, nothing
+    end
     @testset "radial moves each group away from the centre, as one" begin
         plot.groups = [1, 2, 0]
         plot.radial = 1.0
@@ -150,12 +158,12 @@ end
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     figure, scene, plot = stackplot3d(stack)
     lines = filter(child -> child isa Makie.LineSegments, plot.plots)
-    die_edges, die_groups = lines[1], lines[2]
+    die_edges, die_groups = lines[1], lines[3]  # the halo is lines[2]
     names = only(filter(child -> child isa Makie.Text, plot.plots))
 
-    @testset "the edges of each Tile, on its top face" begin
-        @test length(die_edges[1][]) == 2 * 8  # two rectangles, four sides each
-        @test all(point[3] == 1.2f0 for point in die_edges[1][])
+    @testset "the edges of each Tile, on its top and bottom faces" begin
+        @test length(die_edges[1][]) == 2 * 2 * 8  # two faces, two rectangles, four sides
+        @test Set(point[3] for point in die_edges[1][]) == Set([0.5f0, 1.2f0])
     end
     @testset "the edges follow the inset" begin
         plot.inset = 1.0
@@ -168,7 +176,8 @@ end
     @testset "each group is outlined just inside its boundary, in its own colour" begin
         plot.groups = [1, 2, 0]
         plot.group_names = ["one", "two"]
-        @test length(die_groups[1][]) == 2 * 8
+        @test length(die_groups[1][]) == 2 * 2 * 8
+        @test lines[2][1][] == die_groups[1][]  # its halo runs under it
         @test minimum(point[1] for point in die_groups[1][]) == 0.125f0  # half the inset
         palette = Makie.to_color.(Makie.wong_colors())
         @test unique(die_groups.color[]) == palette[1:2]
@@ -201,11 +210,11 @@ end
         @test !any(line.inspectable[] for line in lines)
     end
     @testset "the selected Tiles are outlined, on their top faces" begin
-        selection_lines = lines[3]
+        selection_lines = lines[4]
         @test isempty(selection_lines[1][])
         plot.selection = [2]
-        @test length(selection_lines[1][]) == 2 * 4
-        @test all(point[3] == 1.2f0 for point in selection_lines[1][])
+        @test length(selection_lines[1][]) == 2 * 2 * 4
+        @test Set(point[3] for point in selection_lines[1][]) == Set([0.5f0, 1.2f0])
         @test selection_lines.color[] == Makie.to_color(:red)
     end
 end
