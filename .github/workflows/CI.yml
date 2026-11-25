@@ -11,6 +11,9 @@ concurrency:
   # Cancel intermediate builds: only if it is a pull request build.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+env:
+  # Fetch CalvanaEngine with the git command line, which uses the token given to git below.
+  JULIA_PKG_USE_CLI_GIT: 'true'
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
@@ -45,6 +48,27 @@ jobs:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
       - uses: julia-actions/cache@v3
+      # CalvanaEngine is private and not registered: `[sources]` in Project.toml names its
+      # repo. A GitHub App of the organisation, allowed only to read that repo, gives this job a
+      # token that expires within the hour, and git sends it when fetching the engine. Pkg is
+      # told to use the git command line (`JULIA_PKG_USE_CLI_GIT` above), which reads git's
+      # configuration; its own git library does not.
+      - uses: actions/create-github-app-token@v3
+        id: engine-token
+        with:
+          client-id: ${{ vars.CALVANA_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CALVANA_CI_APP_KEY }}
+          owner: calvana-project
+          repositories: CalvanaEngine.jl
+          permission-contents: read
+      - name: Read access to CalvanaEngine
+        shell: bash
+        env:
+          TOKEN: ${{ steps.engine-token.outputs.token }}
+        run: >
+          git config --global
+          url."https://x-access-token:${TOKEN}@github.com/calvana-project/CalvanaEngine.jl".insteadOf
+          "https://github.com/calvana-project/CalvanaEngine.jl"
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
@@ -66,6 +90,27 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v3
+      # CalvanaEngine is private and not registered: `[sources]` in Project.toml names its
+      # repo. A GitHub App of the organisation, allowed only to read that repo, gives this job a
+      # token that expires within the hour, and git sends it when fetching the engine. Pkg is
+      # told to use the git command line (`JULIA_PKG_USE_CLI_GIT` above), which reads git's
+      # configuration; its own git library does not.
+      - uses: actions/create-github-app-token@v3
+        id: engine-token
+        with:
+          client-id: ${{ vars.CALVANA_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CALVANA_CI_APP_KEY }}
+          owner: calvana-project
+          repositories: CalvanaEngine.jl
+          permission-contents: read
+      - name: Read access to CalvanaEngine
+        shell: bash
+        env:
+          TOKEN: ${{ steps.engine-token.outputs.token }}
+        run: >
+          git config --global
+          url."https://x-access-token:${TOKEN}@github.com/calvana-project/CalvanaEngine.jl".insteadOf
+          "https://github.com/calvana-project/CalvanaEngine.jl"
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-docdeploy@v1
         env:
