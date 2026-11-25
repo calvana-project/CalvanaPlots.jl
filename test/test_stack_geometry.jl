@@ -82,7 +82,7 @@ end
     @test [layer.fixed for layer in stack] == [false, false, true]
     @testset "stackplot3d draws a compiled chip, one mesh per Layer" begin
         compiled_plot = stackplot3d(chip, catalog).plot
-        @test length(compiled_plot.plots) == length(stack)
+        @test length(meshes(compiled_plot)) == length(stack)
     end
     @testset "each Layer holds the Tiles the catalog gives it" begin
         for layer in stack

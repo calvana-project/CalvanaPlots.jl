@@ -36,14 +36,34 @@ One range holds for every *Layer*, so a value has the same colour wherever it is
 `Colorbar(figure[1, 2], plot)` shows it. A vector can be replaced by another, a colour by
 another colour, but `color` keeps the kind it had when the plot was made.
 
+# Arranging the view
+
+The drawn heights need not be true: `thickness_blend` draws each *Layer* between its own
+thickness (`0`) and the stack's mean (`1`), each *Layer* on the one it rests on, and `explode`
+opens a gap above each. `hidden` names *Layers* not to draw, which also leave the colour range.
+`inset` shrinks every *Tile* by the same length, from none (`0`) to a quarter of the shortest
+side of any *Tile* (`1`).
+
+# Groups
+
+`groups` holds one group number per *Tile*, `0` for a *Tile* in none, such as the *Tiles* of a
+selection or of a domain. Each group is outlined just inside its boundary in a colour of
+`group_colors`, and named at its centre by `group_names` where given. `radial` moves the groups
+apart in the plane, each as one, away from the group `radial_centre`, or from the centre of the
+chip. Every *Tile*'s top face is edged in `edge_color`.
+
 # Errors
-- `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state.
+- `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state, and
+  for `groups` with not one number per *Tile*.
+- `ArgumentError` for an `inset` outside `0` to `1`, and a `radial_centre` that is no group.
 - `ArgumentError` for a `quantity` with no standard range, and for a `color` changed from one
   colour to a vector of values or back.
 
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Geometry: AARect, AARegion
+
+julia> using Makie: Colorbar, Mesh
 
 julia> regions = [AARegion(AARect(0, 0, 4, 4)), AARegion(AARect(0, 0, 8, 8))];
 
@@ -56,14 +76,12 @@ julia> stack = stack_geometry(regions, [1, 2], layers);
 
 julia> figure, scene, plot = stackplot3d(stack; color=[85.0]);  # one value per state
 
-julia> [mesh.visible[] for mesh in plot.plots]  # the ambient air is hidden
+julia> [child.visible[] for child in plot.plots if child isa Mesh]  # the air is hidden
 2-element Vector{Bool}:
  1
  0
 
 julia> plot.quantity = :temperature;
-
-julia> using Makie: Colorbar
 
 julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not the values'
 (0.0, 120.0)
@@ -98,6 +116,18 @@ Makie.@recipe StackPlot3D (layers,) begin
     radial = 0.0
     "The group the others move away from, or `nothing` for the centre of the chip."
     radial_centre = nothing
+    "The colour of the edges of each *Tile*'s top face."
+    edge_color = :gray80
+    "The width of the edges of each *Tile*'s top face."
+    edge_width = 0.5
+    "The colours of the groups' outlines, taken in turn by group number."
+    group_colors = Makie.wong_colors()
+    "The width of the groups' outlines."
+    group_width = 2.5
+    "Each group's name, by group number, or `nothing` for no names."
+    group_names = nothing
+    "Whether the groups' names are drawn."
+    show_names = true
 end
 
 Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
@@ -199,8 +229,128 @@ function Makie.plot!(plot::StackPlot3D)
             nan_color=plot.nan_color,
             visible=plot[visible],
         )
+        _plot_outlines!(plot, code, geometry, largest_inset, plot[visible])
     end
+    _plot_names!(plot, stack)
     return plot
+end
+
+# The lines sit on the top faces, which the meshes also draw; a small depth shift towards the
+# viewer keeps them from flickering in and out of the faces as the view turns.
+"""
+    _LINE_DEPTH_SHIFT
+
+How far the outlines are drawn towards the viewer, in Makie's depth units, so that they show
+over the top faces they lie on.
+"""
+const _LINE_DEPTH_SHIFT = -1.0f-4
+
+"""
+    _plot_outlines!(plot::StackPlot3D, code, geometry::LayerGeometry, largest_inset, visible)
+
+Draw the edges of each *Tile*'s top face on the *Layer* coded `code`, and each group's outline
+just inside its boundary, both following the plot's attributes.
+"""
+function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, visible)
+    edges = Symbol(:layer_edges_, code)
+    map!(
+        plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], edges
+    ) do levels, inset, shifts
+        top = levels[code].bottom + levels[code].thickness
+        rects = _inset_rects(geometry, inset)
+        (; ends, rects) = _outline(rects, geometry.tiles, 0)
+        return _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+    end
+    Makie.linesegments!(
+        plot,
+        plot[edges];
+        color=plot.edge_color,
+        linewidth=plot.edge_width,
+        depth_shift=_LINE_DEPTH_SHIFT,
+        visible,
+    )
+    # A group's outline runs half the largest inset inside its boundary, so that where two
+    # groups meet both lines show, and it stays inside the group whatever the inset.
+    outline, colours = Symbol(:layer_group_lines_, code), Symbol(:layer_group_colors_, code)
+    map!(
+        plot.attributes,
+        [:groups, :drawn_levels, :tile_shifts, :group_colors],
+        [outline, colours],
+    ) do groups, levels, shifts, palette
+        groups === nothing && return (Makie.Point3f[], Makie.RGBAf[])
+        top = levels[code].bottom + levels[code].thickness
+        owners = [groups[tile] for tile in geometry.tiles]
+        (; ends, rects) = _outline(geometry.rects, owners, largest_inset / 2)
+        points = _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+        colors = Makie.to_color.(palette)
+        return points, [colors[mod1(owners[k], length(colors))] for k in rects for _ in 1:2]
+    end
+    Makie.linesegments!(
+        plot,
+        plot[outline];
+        color=plot[colours],
+        linewidth=plot.group_width,
+        depth_shift=_LINE_DEPTH_SHIFT,
+        visible,
+    )
+    return nothing
+end
+
+"""
+    _segment_points(ends, shifts, z::Real) -> Vector{Point3f}
+
+Return the pieces `ends` as the points `linesegments` draws, two per piece, at height `z`, each
+piece moved in the plane by its entry in `shifts`.
+"""
+function _segment_points(ends::AbstractVector, shifts::AbstractVector, z::Real)
+    points = Vector{Makie.Point3f}(undef, 2 * length(ends))
+    for (k, (((x1, y1), (x2, y2)), (dx, dy))) in enumerate(zip(ends, shifts))
+        points[2k - 1] = Makie.Point3f(x1 + dx, y1 + dy, z)
+        points[2k] = Makie.Point3f(x2 + dx, y2 + dy, z)
+    end
+    return points
+end
+
+"""
+    _plot_names!(plot::StackPlot3D, stack::AbstractVector{LayerGeometry})
+
+Draw each group's name at its centre, on the highest top face of the *Layers* drawn that hold
+it, following the plot's attributes.
+"""
+function _plot_names!(plot, stack::AbstractVector{LayerGeometry})
+    map!(
+        plot.attributes,
+        [:groups, :group_names, :drawn_levels, :tile_shifts, :show_fixed, :hidden],
+        [:name_positions, :name_texts],
+    ) do groups, names, levels, shifts, show_fixed, hidden
+        (groups === nothing || names === nothing) && return (Makie.Point3f[], String[])
+        centres = _group_centres(stack, groups).groups
+        positions, texts = Makie.Point3f[], String[]
+        for (group, (x, y)) in sort!(collect(centres))
+            checkbounds(Bool, names, group) || continue
+            tops = [
+                levels[code].bottom + levels[code].thickness for
+                (code, geometry) in enumerate(stack) if
+                _is_drawn(geometry, show_fixed, hidden) &&
+                    any(tile -> groups[tile] == group, geometry.tiles)
+            ]
+            isempty(tops) && continue
+            tile = findfirst(==(group), groups)
+            dx, dy = shifts[tile]
+            push!(positions, Makie.Point3f(x + dx, y + dy, maximum(tops)))
+            push!(texts, string(names[group]))
+        end
+        return positions, texts
+    end
+    Makie.text!(
+        plot,
+        plot.name_positions;
+        text=plot.name_texts,
+        align=(:center, :center),
+        visible=plot.show_names,
+        depth_shift=_LINE_DEPTH_SHIFT,
+    )
+    return nothing
 end
 
 """

@@ -83,12 +83,13 @@ function _inset_rects(geometry::LayerGeometry, inset::Real)
 end
 
 """
-    _against(rect::AARect, other::AARect, side::Symbol) -> Bool
+    _against(rect, other, side::Symbol) -> Bool
 
 Return whether `other` lies against the `side` of `rect` (`:west`, `:south`, `:east` or
-`:north`) along a stretch of non-zero length.
+`:north`) along a stretch of non-zero length. Each holds `west`, `south`, `east` and `north`
+sides, as an `AARect` does.
 """
-function _against(rect::AARect, other::AARect, side::Symbol)
+function _against(rect, other, side::Symbol)
     overlap(low, high, other_low, other_high) = min(high, other_high) > max(low, other_low)
     side === :west && return other.east == rect.west &&
            overlap(rect.south, rect.north, other.south, other.north)
@@ -101,25 +102,16 @@ function _against(rect::AARect, other::AARect, side::Symbol)
 end
 
 """
-    _group_shifts(stack, groups, radial, centre) -> Vector{NTuple{2,Float64}}
+    _group_centres(stack::AbstractVector{LayerGeometry}, groups::AbstractVector{<:Integer})
+        -> @NamedTuple{chip::NTuple{2,Float64}, groups::Dict{Int,NTuple{2,Float64}}}
 
-Return how far each *Tile* moves in the plane when its group is exploded: `radial` times the
-distance from `centre` to the centre of the *Tile*'s group, so that a group moves as one and
-keeps its shape.
+Return the centre of the chip and of each group in `groups`, which holds one group number per
+*Tile*, `0` for none: the centre of their rectangles, weighted by area.
 
-`groups` holds each *Tile*'s group, one number per *Tile*, `0` for a *Tile* in no group, which
-does not move. `centre` is a group, whose own *Tiles* stay where they are, or `nothing` for the
-centre of the whole chip. A group's centre, and the chip's, is the centre of its rectangles,
-weighted by area.
-
-Throws `DimensionMismatch` if `groups` does not hold one number per *Tile*, and
-`ArgumentError` for a `centre` that is no group in `groups`.
+Throws `DimensionMismatch` if `groups` does not hold one number per *Tile*.
 """
-function _group_shifts(
-    stack::AbstractVector{LayerGeometry},
-    groups::AbstractVector{<:Integer},
-    radial::Real,
-    centre::Union{Integer,Nothing},
+function _group_centres(
+    stack::AbstractVector{LayerGeometry}, groups::AbstractVector{<:Integer}
 )
     (; ntiles) = _tile_counts(stack)
     length(groups) == ntiles || throw(
@@ -139,16 +131,42 @@ function _group_shifts(
         group == 0 || (sums[group] = get(sums, group, (0.0, 0.0, 0.0)) .+ weighted)
     end
     middle((area, x, y)) = area > 0 ? (x / area, y / area) : (0.0, 0.0)
+    return (; chip=middle(chip), groups=Dict(group => middle(sum) for (group, sum) in sums))
+end
+
+"""
+    _group_shifts(stack, groups, radial, centre) -> Vector{NTuple{2,Float64}}
+
+Return how far each *Tile* moves in the plane when its group is exploded: `radial` times the
+distance from `centre` to the centre of the *Tile*'s group, so that a group moves as one and
+keeps its shape.
+
+`groups` holds each *Tile*'s group, one number per *Tile*, `0` for a *Tile* in no group, which
+does not move. `centre` is a group, whose own *Tiles* stay where they are, or `nothing` for the
+centre of the whole chip. Centres are those [`_group_centres`](@ref) gives.
+
+Throws `DimensionMismatch` if `groups` does not hold one number per *Tile*, and
+`ArgumentError` for a `centre` that is no group in `groups`.
+"""
+function _group_shifts(
+    stack::AbstractVector{LayerGeometry},
+    groups::AbstractVector{<:Integer},
+    radial::Real,
+    centre::Union{Integer,Nothing},
+)
+    centres = _group_centres(stack, groups)
     if centre === nothing
-        origin = middle(chip)
+        origin = centres.chip
     else
-        haskey(sums, centre) || throw(
+        haskey(centres.groups, centre) || throw(
             ArgumentError(
                 "explode centre $centre is no group; expected one of the group numbers given",
             ),
         )
-        origin = middle(sums[centre])
+        origin = centres.groups[centre]
     end
-    shift = Dict(group => radial .* (middle(sum) .- origin) for (group, sum) in sums)
-    return [groups[tile] == 0 ? (0.0, 0.0) : shift[groups[tile]] for tile in 1:ntiles]
+    shift = Dict(
+        group => radial .* (middle .- origin) for (group, middle) in centres.groups
+    )
+    return [group == 0 ? (0.0, 0.0) : shift[group] for group in groups]
 end

@@ -7,3 +7,11 @@
 
 using CalvanaPlots
 using CalvanaPlots: LayerGeometry, stack_geometry
+using Makie: Makie
+
+"""
+    meshes(plot)
+
+Return the meshes among `plot`'s children: one for each *Layer* drawn, in *Layer* order.
+"""
+meshes(plot) = filter(child -> child isa Makie.Mesh, plot.plots)

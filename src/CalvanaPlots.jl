@@ -21,6 +21,7 @@ using Makie: Makie
 include("scene/stack_geometry.jl")
 include("scene/tile_colors.jl")
 include("scene/placement.jl")
+include("scene/outlines.jl")
 include("makie/stackplot3d.jl")
 
 # --- the 3D view of a chip's stack ------------------------------------------------------

@@ -46,21 +46,21 @@ end
     figure, scene, plot = stackplot3d(stack)
 
     @test scene isa LScene
-    @test length(plot.plots) == length(stack)
+    @test length(meshes(plot)) == length(stack)
     @testset "a Layer held at a fixed temperature is hidden unless asked for" begin
-        @test [mesh.visible[] for mesh in plot.plots] == [true, false]
+        @test [mesh.visible[] for mesh in meshes(plot)] == [true, false]
         plot.show_fixed = true
-        @test all(mesh.visible[] for mesh in plot.plots)
+        @test all(mesh.visible[] for mesh in meshes(plot))
     end
     @testset "a change of colour reaches every mesh" begin
         plot.color = :blue
-        @test all(mesh.color[] == Makie.to_color(:blue) for mesh in plot.plots)
+        @test all(mesh.color[] == Makie.to_color(:blue) for mesh in meshes(plot))
     end
     @testset "draws into an existing scene, in the colour given" begin
         other = LScene(figure[1, 2])
         red = stackplot3d!(other, stack; color=:red, show_fixed=true)
-        @test all(mesh.visible[] for mesh in red.plots)
-        @test all(mesh.color[] == Makie.to_color(:red) for mesh in red.plots)
+        @test all(mesh.visible[] for mesh in meshes(red))
+        @test all(mesh.color[] == Makie.to_color(:red) for mesh in meshes(red))
     end
 end
 
@@ -69,24 +69,24 @@ end
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], with_empty)
     @test isempty(last(stack).rects)
     empty_plot = stackplot3d(stack; show_fixed=true).plot
-    @test length(empty_plot.plots) == 2  # DIE and AMBIENT; EMPTY draws nothing
+    @test length(meshes(empty_plot)) == 2  # DIE and AMBIENT; EMPTY draws nothing
 end
 
 @testset "stackplot3d coloured by a value per Tile" begin
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0])
-    die = plot.plots[1]
+    die = meshes(plot)[1]
 
     @testset "each box takes its Tile's value on all its vertices" begin
         @test die.color[] == [fill(50.0f0, 24); fill(90.0f0, 24)]
     end
     @testset "values per state leave the Boundary Tile without a value" begin
-        @test all(isnan, plot.plots[2].color[])
+        @test all(isnan, meshes(plot)[2].color[])
     end
     @testset "every Layer shares one range, which follows the attributes live" begin
         plot.color = [50.0, 90.0, 25.0]
         plot.show_fixed = true
-        @test all(mesh.colorrange[] == Float32[25, 90] for mesh in plot.plots)
+        @test all(mesh.colorrange[] == Float32[25, 90] for mesh in meshes(plot))
         plot.quantity = :temperature
         @test die.colorrange[] == Float32[0, 120]
         plot.relative = true
@@ -111,7 +111,7 @@ end
 @testset "stackplot3d arranges the view live" begin
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     figure, scene, plot = stackplot3d(stack; show_fixed=true)
-    die, air = plot.plots
+    die, air = meshes(plot)
     vertices(mesh) = Makie.GeometryBasics.coordinates(mesh[1][])
     heights(mesh) = extrema(point[3] for point in vertices(mesh))
 
@@ -143,5 +143,40 @@ end
         @test extrema(point[1] for point in vertices(die)[25:48]) == (6.0f0, 8.0f0)
         plot.groups = [1, 2]
         @test_throws "expected one per Tile" Makie.to_value(plot.tile_shifts)
+    end
+end
+
+@testset "stackplot3d draws edges, group outlines and names" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack)
+    lines = filter(child -> child isa Makie.LineSegments, plot.plots)
+    die_edges, die_groups = lines[1], lines[2]
+    names = only(filter(child -> child isa Makie.Text, plot.plots))
+
+    @testset "the edges of each Tile, on its top face" begin
+        @test length(die_edges[1][]) == 2 * 8  # two rectangles, four sides each
+        @test all(point[3] == 1.2f0 for point in die_edges[1][])
+    end
+    @testset "the edges follow the inset" begin
+        plot.inset = 1.0
+        @test minimum(point[1] for point in die_edges[1][]) == 0.25f0
+        plot.inset = 0.0
+    end
+    @testset "no groups, no outlines and no names" begin
+        @test isempty(die_groups[1][]) && isempty(names[1][])
+    end
+    @testset "each group is outlined just inside its boundary, in its own colour" begin
+        plot.groups = [1, 2, 0]
+        plot.group_names = ["one", "two"]
+        @test length(die_groups[1][]) == 2 * 8
+        @test minimum(point[1] for point in die_groups[1][]) == 0.125f0  # half the inset
+        palette = Makie.to_color.(Makie.wong_colors())
+        @test unique(die_groups.color[]) == palette[1:2]
+    end
+    @testset "each group's name sits at its centre, on its top face" begin
+        @test names.text[] == ["one", "two"]
+        @test names[1][][1] ≈ Makie.Point3f(1, 0.5, 1.2)
+        plot.show_names = false
+        @test !names.visible[]
     end
 end
