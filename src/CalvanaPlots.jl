@@ -3,4 +3,7 @@
 
 module CalvanaPlots
 
+using CalvanaEngine: CalvanaEngine
+using Makie: Makie
+
 end

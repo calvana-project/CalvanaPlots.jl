@@ -3,10 +3,19 @@ uuid = "7f3815ab-7af1-4494-9db3-3cc3d3c88685"
 authors = ["gv.bambini@gmail.com"]
 version = "0.1.0-DEV"
 
+[deps]
+CalvanaEngine = "731df680-296a-4b94-872a-40f77719e871"
+Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+
+[sources]
+CalvanaEngine = {url = "https://github.com/calvana-project/CalvanaEngine.jl", rev = "main"}
+
 [compat]
 julia = "1.12"
 Aqua = "0.8"
+CalvanaEngine = "0.1"
 JET = "0.10, 0.11, 0.12, 0.13"
+Makie = "0.24"
 ParallelTestRunner = "2.10"
 Test = "1"
 
