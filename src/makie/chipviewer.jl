@@ -26,15 +26,15 @@ The figure holds:
   and a grid under the stack;
 - the colour bar of the metric shown;
 - on the right, the metric menu and *relative*; sliders for explode, thickness, inset and
-  radial explode; the grouping menu, by path level or by domain, and the groups' names.
+  radial explode, and *inverse view*, which turns the stack upside down; the grouping menu, by path level or by domain, and the groups' names.
 
 A click on a *Tile* selects its group where groups are shown, and the radial explode then moves
 the groups away from it, or the *Tile* alone; a click beside the chip clears the selection. A
 drag rotates the view, and hovering a *Tile* names it.
 
 `controls` holds the widgets by name, for a script to read or set them: `metric`, `relative`,
-`explode`, `thickness`, `inset`, `radial`, `grouping`, `names` and `layers`, one toggle per
-*Layer* in the stack's order.
+`explode`, `thickness`, `inset`, `radial`, `inverted`, `grouping`, `names` and `layers`, one
+toggle per *Layer* in the stack's order.
 
 # Examples
 ```julia
@@ -72,10 +72,10 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
     layers = _layer_toggles!(figure[1, 1], plot, stack)
     panel = figure[1, 4] = Makie.GridLayout(; valign=:top, tellheight=false)
     metric, relative = _colour_controls!(panel, plot, figure, metrics, nothing_shown)
-    explode, thickness, inset, radial = _view_controls!(panel, plot, stack)
+    explode, thickness, inset, radial, inverted = _view_controls!(panel, plot, stack)
     grouping, names = _group_controls!(panel, plot, chip, catalog, stack)
     Makie.Label(
-        panel[4, 1:2],
+        panel[6, 1:2],
         "drag: rotate · scroll: zoom · right drag: pan · click: select";
         fontsize=12,
         color=:gray40,
@@ -86,7 +86,16 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
     _handle_clicks!(figure, scene, plot, stack, gizmo)
     Makie.DataInspector(figure)
     controls = (;
-        metric, relative, explode, thickness, inset, radial, grouping, names, layers
+        metric,
+        relative,
+        explode,
+        thickness,
+        inset,
+        radial,
+        inverted,
+        grouping,
+        names,
+        layers,
     )
     return (; figure, scene, plot, controls)
 end
@@ -151,8 +160,8 @@ end
 """
     _view_controls!(panel, plot, stack) -> Tuple
 
-Lay out the sliders for explode, thickness, inset and radial explode in `panel`, and return
-them.
+Lay out the sliders for explode, thickness, inset and radial explode, and the *inverse view*
+toggle, in `panel`, and return them.
 """
 function _view_controls!(panel, plot, stack)
     Makie.Label(panel[2, 1:2], "View"; font=:bold, halign=:left, valign=:bottom)
@@ -168,11 +177,14 @@ function _view_controls!(panel, plot, stack)
         width=320,
     )
     explode, thickness, inset, radial = sliders.sliders
+    inverted = Makie.Toggle(panel[4, 1])
+    Makie.Label(panel[4, 2], "inverse view"; halign=:left)
+    Makie.on(active -> plot.inverted = active, inverted.active)
     Makie.on(value -> plot.explode = value, explode.value)
     Makie.on(value -> plot.thickness_blend = value, thickness.value)
     Makie.on(value -> plot.inset = _inset_fraction(value), inset.value)
     Makie.on(value -> plot.radial = value, radial.value)
-    return explode, thickness, inset, radial
+    return explode, thickness, inset, radial, inverted
 end
 
 """

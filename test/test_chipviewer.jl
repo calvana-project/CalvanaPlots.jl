@@ -61,6 +61,11 @@ tree:
         controls.grouping.selection[] = "none"
         @test plot.groups[] === nothing
     end
+    @testset "inverse view turns the stack upside down" begin
+        controls.inverted.active[] = true
+        @test plot.inverted[]
+        controls.inverted.active[] = false
+    end
     @testset "the inset slider is curved" begin
         Makie.set_close_to!(controls.inset, 0.5)
         @test plot.inset[] ≈ 0.25

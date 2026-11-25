@@ -121,6 +121,12 @@ end
         @test heights(air) == (3.2f0, 4.2f0)
         plot.explode = 0.0
     end
+    @testset "inverted draws the stack upside down, the air lowest" begin
+        plot.inverted = true
+        @test heights(die) == (-1.2f0, -0.5f0)
+        @test heights(air) == (-2.2f0, -1.2f0)
+        plot.inverted = false
+    end
     @testset "a hidden Layer is not drawn, and leaves the colour range" begin
         plot.hidden = [:DIE]
         @test !die.visible[] && air.visible[]

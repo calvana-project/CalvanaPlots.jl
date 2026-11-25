@@ -40,7 +40,8 @@ another colour, but `color` keeps the kind it had when the plot was made.
 
 The drawn heights need not be true: `thickness_blend` draws each *Layer* between its own
 thickness (`0`) and the stack's mean (`1`), each *Layer* on the one it rests on, and `explode`
-opens a gap above each. `hidden` names *Layers* not to draw, which also leave the colour range.
+opens a gap above each; `inverted` draws the stack upside down, the highest *Layer* lowest, as
+papers often draw a chip under its heatsink. `hidden` names *Layers* not to draw, which also leave the colour range.
 `inset` shrinks every *Tile* by the same length, from none (`0`) to a quarter of the shortest
 side of any *Tile* (`1`).
 
@@ -115,6 +116,8 @@ Makie.@recipe StackPlot3D (layers,) begin
     explode = 0.0
     "How far each *Layer*'s drawn thickness moves from its own (0) to the stack's mean (1)."
     thickness_blend = 0.0
+    "Whether the stack is drawn upside down, the highest *Layer* lowest, as papers draw it."
+    inverted = false
     "How far each *Tile* is shrunk, from none (0) to the largest inset (1)."
     inset = 0.0
     "Each *Tile*'s group, one number per *Tile*, `0` for none; `nothing` for no groups."
@@ -192,8 +195,16 @@ function Makie.plot!(plot::StackPlot3D)
         given = given isa Makie.Automatic ? nothing : given
         return _color_range(values, drawn, given, quantity, relative)
     end
-    map!(plot.attributes, [:explode, :thickness_blend], :drawn_levels) do explode, blend
-        return _drawn_levels(stack, blend, explode)
+    map!(
+        plot.attributes, [:explode, :thickness_blend, :inverted], :drawn_levels
+    ) do explode, blend, inverted
+        levels = _drawn_levels(stack, blend, explode)
+        # Upside down, each Layer's drawn bottom is minus its drawn top.
+        inverted || return levels
+        return [
+            (; bottom=(-(level.bottom + level.thickness)), level.thickness) for
+            level in levels
+        ]
     end
     largest_inset = _largest_inset(stack)
     map!(plot.attributes, [:inset], :inset_length) do inset
