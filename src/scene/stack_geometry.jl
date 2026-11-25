@@ -11,8 +11,9 @@ One *Layer* of a chip, as the boxes a 3D view draws: the rectangles of every *Ti
 extruded from the *Layer*'s bottom face to its top face. [`stack_geometry`](@ref) returns one
 for each *Layer*.
 
-A caller reads its fields: `name`, `bottom`, `thickness`, `fixed`, `rects` and `tiles`. A
-*Tile* whose *Region* is several rectangles appears once in `tiles` for each of them.
+A caller reads its fields: `name`, `bottom`, `thickness`, `fixed`, `rects`, `tiles` and
+`leaves`. A *Tile* whose *Region* is several rectangles appears once in `tiles`, and its *Leaf*
+once in `leaves`, for each of them.
 """
 struct LayerGeometry
     "The *Layer*'s name."
@@ -27,10 +28,12 @@ struct LayerGeometry
     rects::Vector{AARect}
     "The number of the *Tile* each rectangle belongs to, by position in `rects`."
     tiles::Vector{Int}
+    "The path of the *Leaf* each rectangle's *Tile* belongs to, `nothing` for none."
+    leaves::Vector{Union{String,Nothing}}
 end
 
 """
-    stack_geometry(regions, codes, layers) -> Vector{LayerGeometry}
+    stack_geometry(regions, codes, layers; leaves=nothing) -> Vector{LayerGeometry}
 
 Group a chip's *Tiles* by *Layer*, as the boxes a 3D view draws, one
 [`LayerGeometry`](@ref) for each entry of `layers`, in the same order.
@@ -41,12 +44,14 @@ Group a chip's *Tiles* by *Layer*, as the boxes a 3D view draws, one
 - `layers::AbstractVector{<:NamedTuple}`: each *Layer*'s `name` (a `Symbol`), `bottom` (the
   *Elevation* of its bottom face), `thickness`, and `fixed` (whether it is held at a fixed
   temperature).
+- `leaves`: each *Tile*'s *Leaf* path, by *Tile* number, `nothing` for a *Tile* with none. Left
+  out, no *Tile* has one.
 
 A *Layer* with no *Tiles* is kept, with no rectangles. Where a *Layer* has no *Tile*, as in
 the free area of a die, nothing is drawn: a gap in the floorplan stays a gap.
 
 # Errors
-- `DimensionMismatch` if `regions` and `codes` differ in length.
+- `DimensionMismatch` if `regions`, `codes` and `leaves`, where given, differ in length.
 - `ArgumentError` naming the *Tile* if a code is not a position in `layers`.
 
 # Examples
@@ -79,7 +84,8 @@ true
 function stack_geometry(
     regions::AbstractVector{AARegion},
     codes::AbstractVector{<:Integer},
-    layers::AbstractVector{<:NamedTuple},
+    layers::AbstractVector{<:NamedTuple};
+    leaves::Union{AbstractVector,Nothing}=nothing,
 )
     length(regions) == length(codes) || throw(
         DimensionMismatch(
@@ -87,6 +93,14 @@ function stack_geometry(
             "expected one code for each Tile",
         ),
     )
+    leaves === nothing ||
+        length(leaves) == length(regions) ||
+        throw(
+            DimensionMismatch(
+                "$(length(regions)) Tile regions but $(length(leaves)) Leaf paths; " *
+                "expected one path, or nothing, for each Tile",
+            ),
+        )
     for (tile, code) in pairs(codes)
         checkbounds(Bool, layers, code) || throw(
             ArgumentError(
@@ -97,14 +111,23 @@ function stack_geometry(
     end
     geometry = [
         LayerGeometry(
-            entry.name, entry.bottom, entry.thickness, entry.fixed, AARect[], Int[]
+            entry.name,
+            entry.bottom,
+            entry.thickness,
+            entry.fixed,
+            AARect[],
+            Int[],
+            Union{String,Nothing}[],
         ) for entry in layers
     ]
     for (tile, (region, code)) in enumerate(zip(regions, codes))
         target = geometry[code]
+        leaf =
+            leaves === nothing || leaves[tile] === nothing ? nothing : string(leaves[tile])
         for rect in shapes(region)
             push!(target.rects, rect)
             push!(target.tiles, tile)
+            push!(target.leaves, leaf)
         end
     end
     return geometry
@@ -115,7 +138,7 @@ end
 
 Group the *Tiles* of a compiled chip by *Layer*, lowest *Layer* first, as the boxes a 3D view
 draws. `chip` and `catalog` are what `compile_chip` returns. A *Layer* is `fixed` where its
-*Material*'s density or specific heat is infinite.
+*Material*'s density or specific heat is infinite, and each *Tile* carries its *Leaf*'s path.
 
 !!! note "Each *Layer* is stacked on the one below it"
     `bottom` is measured from the lowest *Layer*'s bottom face, not from the *Datum*, and each
@@ -183,7 +206,8 @@ function stack_geometry(chip::CompiledChip, catalog::CompiledCatalog)
         return (; name=names[code], bottom=bottoms[code], thickness, fixed)
     end
     codes = [layer(chip, tile) for tile in 1:ntiles(chip)]
-    return stack_geometry(regions(chip), codes, layers)
+    leaves = [leafpath(catalog, tile) for tile in 1:ntiles(chip)]
+    return stack_geometry(regions(chip), codes, layers; leaves)
 end
 
 # A placeholder, to be deleted once the engine publishes each Layer's Elevation and names a
@@ -210,4 +234,19 @@ function _to_be_deleted_layer_names_and_bottoms(
     thickness = [layer_properties(chip, code).thickness for code in 1:count]
     bottoms = cumsum([0.0; thickness[1:(end - 1)]])
     return (; names, bottoms)
+end
+
+"""
+    _tile_label(geometry::LayerGeometry, box::Integer, values) -> String
+
+Return what hovering the `box`-th rectangle of `geometry` shows: its *Tile*'s number, its
+*Layer*, its *Leaf*, and its value where `values`, one per *Tile*, is not `nothing`.
+"""
+function _tile_label(geometry::LayerGeometry, box::Integer, values)
+    tile = geometry.tiles[box]
+    leaf = something(geometry.leaves[box], "no Leaf")
+    label = "Tile $tile, $(geometry.name)\n$leaf"
+    values === nothing && return label
+    value = values[tile]
+    return label * "\nvalue " * (isnan(value) ? "none" : string(round(value; sigdigits=4)))
 end

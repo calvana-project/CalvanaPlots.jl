@@ -40,6 +40,17 @@ const DIE_AND_AIR = [
         )
         @test_throws ArgumentError stack_geometry([square], [0], DIE_AND_AIR)
     end
+    @testset "each rectangle carries its Tile's Leaf, if any" begin
+        with_leaves = stack_geometry(
+            [l_shape, square, air], [1, 1, 2], DIE_AND_AIR; leaves=["/A", "/B", nothing]
+        )
+        @test first(with_leaves).leaves == ["/A", "/A", "/B"]
+        @test last(with_leaves).leaves == [nothing]
+        @test all(isnothing, die.leaves)
+        @test_throws "expected one path, or nothing, for each Tile" stack_geometry(
+            [square, air], [1, 2], DIE_AND_AIR; leaves=["/A"]
+        )
+    end
     @testset "refuses regions and codes of different lengths" begin
         @test_throws DimensionMismatch stack_geometry([square, air], [1], DIE_AND_AIR)
     end
@@ -83,6 +94,10 @@ end
     @testset "stackplot3d draws a compiled chip, one mesh per Layer" begin
         compiled_plot = stackplot3d(chip, catalog).plot
         @test length(meshes(compiled_plot)) == length(stack)
+    end
+    @testset "each Tile carries its Leaf's path, from the catalog" begin
+        @test first(stack).leaves == ["/S0/CORE_0", "/S0/CORE_1"]
+        @test all(isnothing, stack[2].leaves)
     end
     @testset "each Layer holds the Tiles the catalog gives it" begin
         for layer in stack

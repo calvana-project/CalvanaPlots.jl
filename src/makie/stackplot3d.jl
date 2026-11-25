@@ -52,6 +52,12 @@ selection or of a domain. Each group is outlined just inside its boundary in a c
 apart in the plane, each as one, away from the group `radial_centre`, or from the centre of the
 chip. Every *Tile*'s top face is edged in `edge_color`.
 
+# Hover and selection
+
+With a `DataInspector` on the figure, hovering a *Tile* shows its number, its *Layer*, its
+*Leaf* and its value. `selection` holds the *Tiles* selected, outlined as one shape in
+`selection_color`; setting it is left to the caller, such as a click handler.
+
 # Errors
 - `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state, and
   for `groups` with not one number per *Tile*.
@@ -128,6 +134,12 @@ Makie.@recipe StackPlot3D (layers,) begin
     group_names = nothing
     "Whether the groups' names are drawn."
     show_names = true
+    "The numbers of the *Tiles* selected, outlined as one shape on each *Layer*."
+    selection = Int[]
+    "The colour of the selection's outline."
+    selection_color = :red
+    "The width of the selection's outline."
+    selection_width = 4.0
 end
 
 Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
@@ -228,6 +240,8 @@ function Makie.plot!(plot::StackPlot3D)
             colorrange=plot.tile_colorrange,
             nan_color=plot.nan_color,
             visible=plot[visible],
+            inspector_label=(_, vertex, _) ->
+                _tile_label(geometry, _box_of(vertex), Makie.to_value(plot.tile_values)),
         )
         _plot_outlines!(plot, code, geometry, largest_inset, plot[visible])
     end
@@ -267,6 +281,7 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
         color=plot.edge_color,
         linewidth=plot.edge_width,
         depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
         visible,
     )
     # A group's outline runs half the largest inset inside its boundary, so that where two
@@ -291,10 +306,39 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
         color=plot[colours],
         linewidth=plot.group_width,
         depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
+    selected = Symbol(:layer_selection_, code)
+    map!(
+        plot.attributes, [:selection, :drawn_levels, :inset_length, :tile_shifts], selected
+    ) do selection, levels, inset, shifts
+        chosen = Set(selection)
+        owners = [tile in chosen ? 1 : 0 for tile in geometry.tiles]
+        any(!iszero, owners) || return Makie.Point3f[]
+        top = levels[code].bottom + levels[code].thickness
+        (; ends, rects) = _outline(_inset_rects(geometry, inset), owners, 0)
+        return _segment_points(ends, [shifts[geometry.tiles[k]] for k in rects], top)
+    end
+    Makie.linesegments!(
+        plot,
+        plot[selected];
+        color=plot.selection_color,
+        linewidth=plot.selection_width,
+        depth_shift=2 * _LINE_DEPTH_SHIFT,
+        inspectable=false,
         visible,
     )
     return nothing
 end
+
+"""
+    _box_of(vertex::Integer) -> Int
+
+Return the position, among a *Layer*'s rectangles, of the box that the mesh's vertex `vertex`
+belongs to.
+"""
+_box_of(vertex::Integer) = (vertex - 1) ÷ _VERTICES_PER_BOX + 1
 
 """
     _segment_points(ends, shifts, z::Real) -> Vector{Point3f}
@@ -349,6 +393,7 @@ function _plot_names!(plot, stack::AbstractVector{LayerGeometry})
         align=(:center, :center),
         visible=plot.show_names,
         depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
     )
     return nothing
 end

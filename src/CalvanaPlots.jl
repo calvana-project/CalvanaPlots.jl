@@ -13,7 +13,7 @@ Exports `stackplot3d` and `stackplot3d!`, the 3D view of a chip's stack;
 module CalvanaPlots
 
 using CalvanaEngine: CalvanaEngine
-using CalvanaEngine.Catalog: CompiledCatalog, layername
+using CalvanaEngine.Catalog: CompiledCatalog, layername, leafpath
 using CalvanaEngine.Compile: CompiledChip, layer, layer_properties, ntiles, regions
 using CalvanaEngine.Geometry: AARect, AARegion, shapes
 using Makie: Makie

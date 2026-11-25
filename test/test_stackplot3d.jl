@@ -180,3 +180,32 @@ end
         @test !names.visible[]
     end
 end
+
+@testset "hovering names the Tile, and a selection is outlined" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS; leaves=["/A", "/B", nothing])
+    figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0])
+    die = first(meshes(plot))
+    lines = filter(child -> child isa Makie.LineSegments, plot.plots)
+
+    @testset "a vertex of the second box names the second Tile" begin
+        label = die.inspector_label[](die, 25, nothing)
+        @test label == "Tile 2, DIE\n/B\nvalue 90.0"
+    end
+    @testset "a Tile with no value or no Leaf says so" begin
+        @test CalvanaPlots._tile_label(last(stack), 1, [50.0, 90.0, NaN]) ==
+            "Tile 3, AMBIENT\nno Leaf\nvalue none"
+        @test CalvanaPlots._tile_label(last(stack), 1, nothing) ==
+            "Tile 3, AMBIENT\nno Leaf"
+    end
+    @testset "the lines and names leave the hover to the Tiles below" begin
+        @test !any(line.inspectable[] for line in lines)
+    end
+    @testset "the selected Tiles are outlined, on their top faces" begin
+        selection_lines = lines[3]
+        @test isempty(selection_lines[1][])
+        plot.selection = [2]
+        @test length(selection_lines[1][]) == 2 * 4
+        @test all(point[3] == 1.2f0 for point in selection_lines[1][])
+        @test selection_lines.color[] == Makie.to_color(:red)
+    end
+end
