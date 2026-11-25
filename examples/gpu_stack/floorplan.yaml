@@ -1,0 +1,72 @@
+# Where the parts of the accelerator in chip.yaml sit, in mm: the die centred on the spreader,
+# both under the heatsink base, and each block of the die cut into units of 3 x 3 Tiles.
+floorplan:
+  - {layer: AMBIENT, extent: [-20, -30, 60, 50]}
+  - {layer: SINK, extent: [-20, -30, 60, 50], subdivision: grid_3x3}
+  - {layer: SPREADER, extent: [0, -10, 40, 30], subdivision: grid_3x3}
+  - layer: DIE
+    extent: [5, 0, 35, 20]
+    contains:
+      # SM0: 4 x 4 units
+      - {path: /GPU/SM0/U1_1, footprint: [5, 0, 7.5, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U2_1, footprint: [7.5, 0, 10, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U3_1, footprint: [10, 0, 12.5, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U4_1, footprint: [12.5, 0, 15, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U1_2, footprint: [5, 2.5, 7.5, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U2_2, footprint: [7.5, 2.5, 10, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U3_2, footprint: [10, 2.5, 12.5, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U4_2, footprint: [12.5, 2.5, 15, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U1_3, footprint: [5, 5, 7.5, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U2_3, footprint: [7.5, 5, 10, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U3_3, footprint: [10, 5, 12.5, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U4_3, footprint: [12.5, 5, 15, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U1_4, footprint: [5, 7.5, 7.5, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U2_4, footprint: [7.5, 7.5, 10, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U3_4, footprint: [10, 7.5, 12.5, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM0/U4_4, footprint: [12.5, 7.5, 15, 10], subdivision: grid_3x3}
+      # SM1: 4 x 4 units
+      - {path: /GPU/SM1/U1_1, footprint: [15, 0, 17.5, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U2_1, footprint: [17.5, 0, 20, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U3_1, footprint: [20, 0, 22.5, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U4_1, footprint: [22.5, 0, 25, 2.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U1_2, footprint: [15, 2.5, 17.5, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U2_2, footprint: [17.5, 2.5, 20, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U3_2, footprint: [20, 2.5, 22.5, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U4_2, footprint: [22.5, 2.5, 25, 5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U1_3, footprint: [15, 5, 17.5, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U2_3, footprint: [17.5, 5, 20, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U3_3, footprint: [20, 5, 22.5, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U4_3, footprint: [22.5, 5, 25, 7.5], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U1_4, footprint: [15, 7.5, 17.5, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U2_4, footprint: [17.5, 7.5, 20, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U3_4, footprint: [20, 7.5, 22.5, 10], subdivision: grid_3x3}
+      - {path: /GPU/SM1/U4_4, footprint: [22.5, 7.5, 25, 10], subdivision: grid_3x3}
+      # HBM: 3 x 6 units
+      - {path: /GPU/HBM/U1_1, footprint: [25, 0, 28.333333, 3.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_1, footprint: [28.333333, 0, 31.666667, 3.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_1, footprint: [31.666667, 0, 35, 3.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U1_2, footprint: [25, 3.333333, 28.333333, 6.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_2, footprint: [28.333333, 3.333333, 31.666667, 6.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_2, footprint: [31.666667, 3.333333, 35, 6.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U1_3, footprint: [25, 6.666667, 28.333333, 10], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_3, footprint: [28.333333, 6.666667, 31.666667, 10], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_3, footprint: [31.666667, 6.666667, 35, 10], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U1_4, footprint: [25, 10, 28.333333, 13.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_4, footprint: [28.333333, 10, 31.666667, 13.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_4, footprint: [31.666667, 10, 35, 13.333333], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U1_5, footprint: [25, 13.333333, 28.333333, 16.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_5, footprint: [28.333333, 13.333333, 31.666667, 16.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_5, footprint: [31.666667, 13.333333, 35, 16.666667], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U1_6, footprint: [25, 16.666667, 28.333333, 20], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U2_6, footprint: [28.333333, 16.666667, 31.666667, 20], subdivision: grid_3x3}
+      - {path: /GPU/HBM/U3_6, footprint: [31.666667, 16.666667, 35, 20], subdivision: grid_3x3}
+      # IO: 2 x 2 units
+      - {path: /GPU/IO/U1_1, footprint: [5, 11, 10, 15.5], subdivision: grid_3x3}
+      - {path: /GPU/IO/U2_1, footprint: [10, 11, 15, 15.5], subdivision: grid_3x3}
+      - {path: /GPU/IO/U1_2, footprint: [5, 15.5, 10, 20], subdivision: grid_3x3}
+      - {path: /GPU/IO/U2_2, footprint: [10, 15.5, 15, 20], subdivision: grid_3x3}
+      # DMA: 2 x 2 units
+      - {path: /GPU/DMA/U1_1, footprint: [16, 11, 20.5, 15.5], subdivision: grid_3x3}
+      - {path: /GPU/DMA/U2_1, footprint: [20.5, 11, 25, 15.5], subdivision: grid_3x3}
+      - {path: /GPU/DMA/U1_2, footprint: [16, 15.5, 20.5, 20], subdivision: grid_3x3}
+      - {path: /GPU/DMA/U2_2, footprint: [20.5, 15.5, 25, 20], subdivision: grid_3x3}
