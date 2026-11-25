@@ -66,6 +66,14 @@ tree:
         @test plot.inverted[]
         controls.inverted.active[] = false
     end
+    @testset "coupling lines join the die to the air, and can be hidden" begin
+        @test isempty(plot.coupling_points[])  # the air is hidden
+        controls.layers[2].active[] = true
+        @test length(plot.coupling_points[]) == 2 * 2  # each core under the air
+        controls.couplings.active[] = false
+        @test !plot.show_couplings[]
+        controls.layers[2].active[] = false
+    end
     @testset "the inset slider is curved" begin
         Makie.set_close_to!(controls.inset, 0.5)
         @test plot.inset[] ≈ 0.25

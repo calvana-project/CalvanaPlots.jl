@@ -60,10 +60,19 @@ With a `DataInspector` on the figure, hovering a *Tile* shows its number, its *L
 *Leaf* and its value. `selection` holds the *Tiles* selected, outlined as one shape in
 `selection_color`; setting it is left to the caller, such as a click handler.
 
+# Coupled *Tiles*
+
+`couplings` holds pairs `(lower, upper)` of *Tiles* coupled vertically, as the engine's
+`vertical(chip)` gives them. Each pair whose *Layers* are drawn is joined by a thin line, from
+the centre of the area the two share on the lower *Tile*'s face to the same point on the upper
+*Tile*'s, so that once the stack is exploded the lines show which *Tile* lies on which. A line
+touching a selected *Tile* is drawn stronger; `show_couplings` hides them all.
+
 # Errors
 - `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state, and
   for `groups` with not one number per *Tile*.
-- `ArgumentError` for an `inset` outside `0` to `1`, and a `radial_centre` that is no group.
+- `ArgumentError` for an `inset` outside `0` to `1`, a `radial_centre` that is no group, and a
+  coupling naming a *Tile* the stack does not hold.
 - `ArgumentError` for a `quantity` with no standard range, and for a `color` changed from one
   colour to a vector of values or back.
 
@@ -146,6 +155,18 @@ Makie.@recipe StackPlot3D (layers,) begin
     selection_color = :red
     "The width of the selection's outline."
     selection_width = 4.0
+    "Pairs `(lower, upper)` of vertically coupled *Tiles*, joined by a line; `nothing` for none."
+    couplings = nothing
+    "Whether the lines joining coupled *Tiles* are drawn."
+    show_couplings = true
+    "The colour of the lines joining coupled *Tiles*."
+    coupling_color = (:gray50, 0.3)
+    "The width of the lines joining coupled *Tiles*."
+    coupling_width = 0.5
+    "The colour of a line that touches a selected *Tile*."
+    coupling_highlight_color = (:gray15, 0.9)
+    "The width of a line that touches a selected *Tile*."
+    coupling_highlight_width = 1.5
 end
 
 Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
@@ -264,7 +285,55 @@ function Makie.plot!(plot::StackPlot3D)
         _plot_outlines!(plot, code, geometry, group_offset, plot[visible])
     end
     _plot_names!(plot, stack)
+    _plot_couplings!(plot, stack)
     return plot
+end
+
+"""
+    _plot_couplings!(plot::StackPlot3D, stack::AbstractVector{LayerGeometry})
+
+Draw a line between each pair of coupled *Tiles* whose *Layers* are drawn, those touching the
+selection stronger, following the plot's attributes.
+"""
+function _plot_couplings!(plot, stack::AbstractVector{LayerGeometry})
+    map!(plot.attributes, [:couplings], :coupling_anchors) do couplings
+        return if couplings === nothing
+            _coupling_anchors(stack, ())
+        else
+            _coupling_anchors(stack, couplings)
+        end
+    end
+    Makie.to_value(plot.coupling_anchors)
+    map!(
+        plot.attributes,
+        [:coupling_anchors, :drawn_levels, :tile_shifts, :show_fixed, :hidden, :selection],
+        [:coupling_points, :coupling_selected_points],
+    ) do anchors, levels, shifts, show_fixed, hidden, selection
+        drawn = [_is_drawn(geometry, show_fixed, hidden) for geometry in stack]
+        (; ends, selected) = _coupling_lines(anchors, levels, shifts, drawn, selection)
+        points(keep) = [
+            Makie.Point3f(point...) for
+            (line, chosen) in zip(ends, selected) if keep(chosen) for point in line
+        ]
+        return points(!), points(identity)
+    end
+    Makie.linesegments!(
+        plot,
+        plot.coupling_points;
+        color=plot.coupling_color,
+        linewidth=plot.coupling_width,
+        visible=plot.show_couplings,
+        inspectable=false,
+    )
+    Makie.linesegments!(
+        plot,
+        plot.coupling_selected_points;
+        color=plot.coupling_highlight_color,
+        linewidth=plot.coupling_highlight_width,
+        visible=plot.show_couplings,
+        inspectable=false,
+    )
+    return nothing
 end
 
 # The lines sit on the top and bottom faces, which the meshes also draw; a small depth shift
