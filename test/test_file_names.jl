@@ -6,7 +6,8 @@ using Test
 
 @testset "file names" begin
     # On the default filesystems of Windows and macOS, two names that differ only in case
-    # are one file, so a checkout keeps one of them. A Linux run never notices, hence a test.
+    # are one file, so a checkout keeps one of them. A Linux run never notices, hence a
+    # test.
     @testset "no two paths in the package differ only in case" begin
         root = pkgdir(CalvanaPlots)
         skipped = Set([joinpath(root, ".git"), joinpath(root, "docs", "build")])

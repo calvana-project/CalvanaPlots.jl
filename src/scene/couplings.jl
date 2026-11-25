@@ -9,9 +9,9 @@
         -> Vector{@NamedTuple{lower::Int, upper::Int, lower_layer::Int, upper_layer::Int,
                               x::Float64, y::Float64}}
 
-Return, for each pair `(lower, upper)` of *Tiles* in `couplings`, the two *Tiles*, the positions
-of their *Layers* in `stack`, and the centre of the area they share, weighted by area. A pair
-that shares no area is left out.
+Return, for each pair `(lower, upper)` of *Tiles* in `couplings`, the two *Tiles*, the
+positions of their *Layers* in `stack`, and the centre of the area they share, weighted by
+area. A pair that shares no area is left out.
 
 Throws `ArgumentError` naming the pair for a *Tile* that is not in `stack`.
 """
@@ -64,13 +64,13 @@ end
     _coupling_lines(anchors, levels, shifts, drawn::AbstractVector{Bool}, selection)
         -> @NamedTuple{ends::Vector{NTuple{2,NTuple{3,Float64}}}, selected::Vector{Bool}}
 
-Return the line of each anchor in `anchors` whose two *Layers* are drawn, as its two ends, and
-whether it touches a *Tile* in `selection`. Each end lies on the face of its *Tile* that faces
-the other *Tile*, the top of the lower and the bottom of the upper, or the reverse where the
-stack is drawn upside down, moved in the plane by its *Tile*'s entry in `shifts`.
+Return the line of each anchor in `anchors` whose two *Layers* are drawn, as its two ends,
+and whether it touches a *Tile* in `selection`. Each end lies on the face of its *Tile* that
+faces the other *Tile*, the top of the lower and the bottom of the upper, or the reverse
+where the stack is drawn upside down, moved in the plane by its *Tile*'s entry in `shifts`.
 
-`levels` holds each *Layer*'s drawn `bottom` and `thickness`, and `drawn` whether each *Layer*
-is drawn, both by position in the stack.
+`levels` holds each *Layer*'s drawn `bottom` and `thickness`, and `drawn` whether each
+*Layer* is drawn, both by position in the stack.
 """
 function _coupling_lines(anchors, levels, shifts, drawn::AbstractVector{Bool}, selection)
     chosen = Set(selection)

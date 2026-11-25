@@ -13,7 +13,6 @@ view draws, are public.
 """
 module CalvanaPlots
 
-using CalvanaEngine: CalvanaEngine
 using CalvanaEngine.Catalog: CompiledCatalog, describe, layername, leafpath
 using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, ntiles
 using CalvanaEngine.Compile: regions, vertical

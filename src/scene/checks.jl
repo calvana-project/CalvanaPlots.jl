@@ -8,16 +8,16 @@
 """
     _check_color(color)
 
-Throw `ArgumentError` for a `color` that is a vector of anything but numbers: a vector colours
-by value, one colour is given alone.
+Throw `ArgumentError` for a `color` that is a vector of anything but numbers: a vector
+colours by value, one colour is given alone.
 """
 function _check_color(color)
     color isa AbstractVector &&
         !(eltype(color) <: Real) &&
         throw(
             ArgumentError(
-                "color is a vector of $(eltype(color)); expected numbers, one per Tile or one per " *
-                "state, or a single colour",
+                "color is a vector of $(eltype(color)); expected numbers, " *
+                "one per Tile or one per state, or a single colour",
             ),
         )
     return nothing
@@ -26,8 +26,8 @@ end
 """
     _check_quantity(quantity)
 
-Throw `ArgumentError`, listing the quantities known, for a `quantity` with no standard range;
-`nothing` names none.
+Throw `ArgumentError`, listing the quantities known, for a `quantity` with no standard
+range; `nothing` names none.
 """
 function _check_quantity(quantity)
     (quantity === nothing || haskey(_STANDARD_RANGES, quantity)) && return nothing
@@ -42,7 +42,8 @@ end
 """
     _check_inset(inset)
 
-Throw `ArgumentError` for an `inset` outside 0 to 1, the fraction of the largest inset it is.
+Throw `ArgumentError` for an `inset` outside 0 to 1, the fraction of the largest inset it
+is.
 """
 function _check_inset(inset)
     0 <= inset <= 1 && return nothing
@@ -71,8 +72,8 @@ end
 """
     _check_attributes(stack::AbstractVector{LayerGeometry}, given::NamedTuple)
 
-Throw the error each value in `given` would raise when drawn, so that a wrong value fails in the
-call that gave it: `given` holds `color`, `quantity`, `inset`, `hidden`, `groups`,
+Throw the error each value in `given` would raise when drawn, so that a wrong value fails in
+the call that gave it: `given` holds `color`, `quantity`, `inset`, `hidden`, `groups`,
 `radial_centre` and `couplings`, as a 3D view of `stack` takes them.
 """
 function _check_attributes(stack::AbstractVector{LayerGeometry}, given::NamedTuple)

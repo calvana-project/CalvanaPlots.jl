@@ -7,13 +7,13 @@
 """
     LayerGeometry
 
-One *Layer* of a chip, as the boxes a 3D view draws: the rectangles of every *Tile* on it, each
-extruded from the *Layer*'s bottom face to its top face. [`stack_geometry`](@ref) returns one
-for each *Layer*.
+One *Layer* of a chip, as the boxes a 3D view draws: the rectangles of every *Tile* on it,
+each extruded from the *Layer*'s bottom face to its top face. [`stack_geometry`](@ref)
+returns one for each *Layer*.
 
 A caller reads its fields: `name`, `bottom`, `thickness`, `fixed`, `rects`, `tiles` and
-`leaves`. A *Tile* whose *Region* is several rectangles appears once in `tiles`, and its *Leaf*
-once in `leaves`, for each of them.
+`leaves`. A *Tile* whose *Region* is several rectangles appears once in `tiles`, and its
+*Leaf* once in `leaves`, for each of them.
 """
 struct LayerGeometry
     "The *Layer*'s name."
@@ -44,8 +44,8 @@ Group a chip's *Tiles* by *Layer*, as the boxes a 3D view draws, one
 - `layers::AbstractVector{<:NamedTuple}`: each *Layer*'s `name` (a `Symbol`), `bottom` (the
   *Elevation* of its bottom face), `thickness`, and `fixed` (whether it is held at a fixed
   temperature).
-- `leaves`: each *Tile*'s *Leaf* path, by *Tile* number, `nothing` for a *Tile* with none. Left
-  out, no *Tile* has one.
+- `leaves`: each *Tile*'s *Leaf* path, by *Tile* number, `nothing` for a *Tile* with none.
+  Left out, no *Tile* has one.
 
 A *Layer* with no *Tiles* is kept, with no rectangles. Where a *Layer* has no *Tile*, as in
 the free area of a die, nothing is drawn: a gap in the floorplan stays a gap.
@@ -104,7 +104,8 @@ function stack_geometry(
     for (tile, code) in pairs(codes)
         checkbounds(Bool, layers, code) || throw(
             ArgumentError(
-                "Tile $tile has Layer code $code, but there are $(length(layers)) Layers; " *
+                "Tile $tile has Layer code $code, but there are $(length(layers)) " *
+                "Layers; " *
                 "expected a code in 1:$(length(layers))",
             ),
         )
@@ -136,14 +137,15 @@ end
 """
     stack_geometry(chip::CompiledChip, catalog::CompiledCatalog) -> Vector{LayerGeometry}
 
-Group the *Tiles* of a compiled chip by *Layer*, lowest *Layer* first, as the boxes a 3D view
-draws. `chip` and `catalog` are what `compile_chip` returns. A *Layer* is `fixed` where its
-*Material*'s density or specific heat is infinite, and each *Tile* carries its *Leaf*'s path.
+Group the *Tiles* of a compiled chip by *Layer*, lowest *Layer* first, as the boxes a 3D
+view draws. `chip` and `catalog` are what `compile_chip` returns. A *Layer* is `fixed` where
+its *Material*'s density or specific heat is infinite, and each *Tile* carries its *Leaf*'s
+path.
 
-!!! note "Each *Layer* is stacked on the one below it"
-    `bottom` is measured from the lowest *Layer*'s bottom face, not from the *Datum*, and each
-    *Layer* sits on top of the *Layer* coded below it, so two *Layers* side by side at one
-    *Elevation* are drawn one above the other.
+!!! note "Layers side by side are drawn stacked"
+    `bottom` is measured from the lowest *Layer*'s bottom face, not from the *Datum*, and
+    each *Layer* sits on top of the *Layer* coded below it, so two *Layers* side by side at
+    one *Elevation* are drawn one above the other.
 
 # Examples
 ```jldoctest
@@ -211,11 +213,11 @@ function stack_geometry(chip::CompiledChip, catalog::CompiledCatalog)
 end
 
 # A placeholder, to be deleted once the engine publishes each Layer's Elevation and names a
-# Layer by its code; `stack_geometry` then reads those instead. Until then it works them out of
-# the compiled chip alone, which is exact for a stack where each Layer rests on the one coded
-# just below it, and wrong in three cases: two Layers side by side at one Elevation are stacked
-# instead; Elevations are measured from the lowest Layer rather than from the Datum; and a
-# Layer with no Tiles above the highest code a Tile carries is not counted.
+# Layer by its code; `stack_geometry` then reads those instead. Until then it works them out
+# of the compiled chip alone, which is exact for a stack where each Layer rests on the one
+# coded just below it, and wrong in three cases: two Layers side by side at one Elevation
+# are stacked instead; Elevations are measured from the lowest Layer rather than from the
+# Datum; and a Layer with no Tiles above the highest code a Tile carries is not counted.
 """
     _to_be_deleted_layer_names_and_bottoms(chip, catalog)
         -> @NamedTuple{names::Vector{Symbol}, bottoms::Vector{Float64}}

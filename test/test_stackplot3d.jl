@@ -153,7 +153,8 @@ end
         plot.groups = [1, 2, 0]
         plot.radial = 1.0
         plot.radial_centre = 1
-        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)  # the centre stays
+        # The centre's own group stays where it was.
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)
         @test extrema(point[1] for point in vertices(die)[25:48]) == (6.0f0, 8.0f0)
         plot.groups = [1, 2]
         @test_throws "expected one per Tile" Makie.to_value(plot.tile_shifts)

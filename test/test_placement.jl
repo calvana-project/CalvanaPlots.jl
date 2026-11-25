@@ -41,7 +41,8 @@ const PLACEMENT_LAYERS = [
             (name=:DIE, bottom=0.0, thickness=0.1, fixed=false),
         ]
         two = stack_geometry(die_regions[1:2], [2, 1], hung)
-        @test [level.bottom for level in CalvanaPlots._drawn_levels(two, 0, 1)] ≈ [-1.0, 1.0]
+        bottoms = [level.bottom for level in CalvanaPlots._drawn_levels(two, 0, 1)]
+        @test bottoms ≈ [-1.0, 1.0]
     end
 end
 
@@ -57,7 +58,8 @@ end
         l_shape = AARegion([AARect(0, 0, 2, 1), AARect(0, 1, 1, 2)])
         square = AARegion(AARect(3, 0, 5, 2))
         geometry = first(stack_geometry([l_shape, square], [1, 1], PLACEMENT_LAYERS[1:1]))
-        # The L shape is held as its canonical rectangles: a column and the piece east of it.
+        # The L shape is held as its canonical rectangles: a column and the piece east of
+        # it.
         @test geometry.rects[1:2] == [AARect(0, 0, 1, 2), AARect(1, 0, 2, 1)]
         column, piece, square_inset = CalvanaPlots._inset_rects(geometry, 0.1)
         @test column.east == piece.west == 1.0  # the side the two share stays where it was

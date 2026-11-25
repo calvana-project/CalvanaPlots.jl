@@ -3,7 +3,8 @@
 
 using CalvanaEngine.Geometry: AARect, AARegion
 
-# Two die Tiles (states) and one Tile of ambient air (a Boundary Tile), numbered as compile does.
+# Two die Tiles (states) and one Tile of ambient air (a Boundary Tile), numbered as compile
+# does.
 const COLOR_STACK = stack_geometry(
     [
         AARegion(AARect(0, 0, 2, 2)),
@@ -32,9 +33,8 @@ end
     @test CalvanaPlots._tile_values([60, 90, 25], counts) == [60.0, 90.0, 25.0]
     per_state = CalvanaPlots._tile_values([60.0, 90.0], counts)
     @test per_state[1:2] == [60.0, 90.0] && isnan(per_state[3])
-    @test_throws "1 values for a chip of 3 Tiles, 2 of them states" CalvanaPlots._tile_values(
-        [60.0], counts
-    )
+    message = "1 values for a chip of 3 Tiles, 2 of them states"
+    @test_throws message CalvanaPlots._tile_values([60.0], counts)
 end
 
 @testset "the colour range, in order of precedence" begin

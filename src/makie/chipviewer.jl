@@ -1,41 +1,47 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The viewer: a stackplot3d with its controls, all of them Makie's own widgets, so that it runs
-# on any backend; GLMakie's window is the one it is laid out for.
+# The viewer: a stackplot3d with its controls, all of them Makie's own widgets, so that it
+# runs on any backend; GLMakie's window is the one it is laid out for.
 
 """
     chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics=(;))
         -> @NamedTuple{figure, scene, plot, controls}
 
-Open a chip in an interactive 3D view: its *Layers* as boxes to rotate, zoom and explode, each
-*Tile* coloured by a metric chosen from `metrics`, with groups, selection and hover. `chip` and
-`catalog` are what `compile_chip` returns. Display `figure` with a Makie backend, GLMakie for a
-window.
+Open a chip in an interactive 3D view: its *Layers* as boxes to rotate, zoom and explode,
+each *Tile* coloured by a metric chosen from `metrics`, with groups, selection and hover.
+`chip` and `catalog` are what `compile_chip` returns. Display `figure` with a Makie backend,
+GLMakie for a window.
 
 `metrics` is a NamedTuple of vectors, each with one value per *Tile* or one per state, as
 [`stackplot3d`](@ref) takes them, listed in the metric menu in its order: for example
-`(temperature=T, power=P)`. A metric named like a quantity with a standard range, such as
-`temperature`, spans that range unless *relative* is on.
+`(temperature=T, power=P)`. A metric named like a quantity with a standard range spans that
+range unless "relative" is on: `temperature`, in °C, spans 0 to 120, so temperatures in
+kelvin are converted first. A *Tile* with no value, `NaN`, is drawn grey: give `NaN`, not
+`0`, for a *Tile* the quantity does not apply to, such as the power of a heatsink.
+
+Throws `ArgumentError` for a metric named `none`, the menu's entry for no metric, and
+`DimensionMismatch` for one with neither one value per *Tile* nor one per state.
 
 The figure holds:
 
-- on the left, a toggle for each *Layer*, the highest first, as the stack reads; a *Layer* held
-  at a fixed temperature, such as the ambient air, starts hidden;
+- on the left, a toggle for each *Layer*, the highest first, as the stack reads; a *Layer*
+  held at a fixed temperature, such as the ambient air, starts hidden;
 - the scene, with a navigation gizmo in its corner, whose axes a click turns the view along,
   and a grid under the stack;
 - the colour bar of the metric shown;
-- on the right, the metric menu and *relative*; sliders for explode, thickness, inset and
-  radial explode; *inverse view*, which turns the stack upside down, and *coupling lines*,
-  which join each pair of vertically coupled *Tiles*; the grouping menu, by path level or by domain, and the groups' names.
+- on the right, the metric menu and "relative"; sliders for explode, thickness, inset and
+  radial explode; "inverse view", which turns the stack upside down, and "coupling lines",
+  which join each pair of vertically coupled *Tiles*; the grouping menu, by path level or by
+  domain, and the groups' names.
 
-A click on a *Tile* selects its group where groups are shown, and the radial explode then moves
-the groups away from it, or the *Tile* alone; a click beside the chip clears the selection. A
-drag rotates the view, and hovering a *Tile* names it.
+A click on a *Tile* selects its group where groups are shown, and the radial explode then
+moves the groups away from it, or the *Tile* alone; a click beside the chip clears the
+selection. A drag rotates the view, and hovering a *Tile* names it.
 
-`controls` holds the widgets by name, for a script to read or set them: `metric`, `relative`,
-`explode`, `thickness`, `inset`, `radial`, `inverted`, `couplings`, `grouping`, `names` and
-`layers`, one toggle per *Layer* in the stack's order.
+`controls` holds the widgets by name, for a script to read or set them: `metric`,
+`relative`, `explode`, `thickness`, `inset`, `radial`, `inverted`, `couplings`, `grouping`,
+`names` and `layers`, one toggle per *Layer* in the stack's order.
 
 # Examples
 ```julia
@@ -48,10 +54,11 @@ display(figure)
 """
 function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::NamedTuple=(;))
     stack = stack_geometry(chip, catalog)
+    _check_metrics(metrics, _tile_counts(stack))
     figure = Makie.Figure(; size=(1500, 900))
     scene = Makie.LScene(figure[1, 2]; show_axis=false)
-    # A metric menu entry of "none" is a vector of NaN, drawn in `nan_color`: the plot keeps one
-    # kind of colour, a vector, whatever the menu shows.
+    # A metric menu entry of "none" is a vector of NaN, drawn in `nan_color`: the plot keeps
+    # one kind of colour, a vector, whatever the menu shows.
     nothing_shown = fill(NaN, ntiles(chip))
     first_metric = isempty(metrics) ? nothing : first(keys(metrics))
     plot = stackplot3d!(
@@ -106,6 +113,30 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
 end
 
 """
+    _check_metrics(metrics::NamedTuple, counts)
+
+Throw for a metric the viewer cannot show: `ArgumentError` for one named `none`, the menu's
+own entry for no metric, or not of numbers, and `DimensionMismatch` for one with neither one
+value per *Tile* nor one per state. `counts` is what [`_tile_counts`](@ref) returns.
+"""
+function _check_metrics(metrics::NamedTuple, counts)
+    haskey(metrics, :none) && throw(
+        ArgumentError(
+            "a metric is named `none`, which the menu uses for no metric; " *
+            "expected another name",
+        ),
+    )
+    for values in metrics
+        _check_color(values)
+        values isa AbstractVector || throw(
+            ArgumentError("a metric is $(typeof(values)); expected a vector of numbers")
+        )
+        _tile_values(values, counts)
+    end
+    return nothing
+end
+
+"""
     _standard_quantity(name) -> Union{Symbol,Nothing}
 
 Return `name` where it is a quantity with a standard colour range, and `nothing` otherwise.
@@ -117,8 +148,8 @@ end
 """
     _layer_toggles!(cell, plot, stack) -> Vector{Toggle}
 
-Lay out one toggle per *Layer* in `cell`, the highest first, each hiding its *Layer* when off,
-and return them in the order of `stack`.
+Lay out one toggle per *Layer* in `cell`, the highest first, each hiding its *Layer* when
+off, and return them in the order of `stack`.
 """
 function _layer_toggles!(cell, plot, stack)
     layout = cell[] = Makie.GridLayout(; valign=:center, tellheight=false)
@@ -199,8 +230,8 @@ end
 """
     _group_controls!(panel, plot, chip, catalog, stack) -> Tuple
 
-Lay out the grouping menu and the names toggle in `panel`, and return them. Choosing a grouping
-clears the selection.
+Lay out the grouping menu and the names toggle in `panel`, and return them. Choosing a
+grouping clears the selection.
 """
 function _group_controls!(panel, plot, chip, catalog, stack)
     section = panel[5, 1:2] = Makie.GridLayout()
@@ -225,8 +256,8 @@ end
     _grouping(choice::AbstractString, chip, catalog, stack)
         -> @NamedTuple{groups, labels}
 
-Return the groups the grouping menu's `choice` names, one number per *Tile*, and their labels,
-or `nothing` for both where it names none.
+Return the groups the grouping menu's `choice` names, one number per *Tile*, and their
+labels, or `nothing` for both where it names none.
 """
 function _grouping(choice::AbstractString, chip, catalog, stack)
     choice == "none" && return (; groups=nothing, labels=nothing)
@@ -258,8 +289,8 @@ function _add_floor!(scene, plot, stack)
             code in eachindex(stack) if _is_drawn(stack[code], show, hidden)
         ]
         isempty(drawn) && return Makie.Point3f[]
-        # The grid sits below the lowest bottom face by a hundredth of the stack's height, so
-        # that it never shows through that face.
+        # The grid sits below the lowest bottom face by a hundredth of the stack's height,
+        # so that it never shows through that face.
         height = maximum(level -> level.bottom + level.thickness, levels) - minimum(drawn)
         z = minimum(drawn) - height / 100
         return [Makie.Point3f(point...) for line in _floor_grid(stack, z) for point in line]
@@ -273,8 +304,8 @@ end
 """
     _GIZMO_AXES
 
-The directions of the navigation gizmo's balls, the three axes and then their opposites, with
-the colour and size of each.
+The directions of the navigation gizmo's balls, the three axes and then their opposites,
+with the colour and size of each.
 """
 const _GIZMO_AXES = (
     directions=Makie.Vec3f[
@@ -287,8 +318,8 @@ const _GIZMO_AXES = (
 """
     _add_gizmo!(cell, main::LScene) -> Scatter
 
-Draw a navigation gizmo in the lower left corner of `cell`: the three axes as coloured balls,
-turning with `main`'s camera. Return the balls, which a click turns the view along.
+Draw a navigation gizmo in the lower left corner of `cell`: the three axes as coloured
+balls, turning with `main`'s camera. Return the balls, which a click turns the view along.
 """
 function _add_gizmo!(cell, main)
     gizmo = Makie.LScene(
@@ -301,8 +332,8 @@ function _add_gizmo!(cell, main)
         tellheight=false,
         show_axis=false,
     )
-    # The gizmo follows the main camera and never moves on its own: its own camera's mouse and
-    # keyboard speeds are zero.
+    # The gizmo follows the main camera and never moves on its own: its own camera's mouse
+    # and keyboard speeds are zero.
     settings = Makie.cameracontrols(gizmo.scene).settings
     for speed in (:mouse_rotationspeed, :mouse_translationspeed, :mouse_zoomspeed)
         settings[speed][] = 0
@@ -355,10 +386,15 @@ function _handle_clicks!(figure, scene, plot, stack, gizmo)
         end
         # A drag of a few pixels is still a click: a hand is never perfectly still.
         Makie.norm(position - pressed[]) <= 3 || return Makie.Consume(false)
-        picked, index = Makie.pick(figure.scene, position)
-        if picked === gizmo
-            _turn_view!(scene, _GIZMO_AXES.directions[index])
-        elseif haskey(layer_of, picked)
+        # The lines drawn over the Tiles take the clicks that land on them, so the click
+        # goes to the nearest Tile, or gizmo ball, within a few pixels of the pointer.
+        hits = Makie.pick_sorted(figure.scene, position, 6)
+        wanted((picked, _)) = picked === gizmo || haskey(layer_of, picked)
+        target = findfirst(wanted, hits)
+        if target !== nothing && first(hits[target]) === gizmo
+            _turn_view!(scene, _GIZMO_AXES.directions[last(hits[target])])
+        elseif target !== nothing
+            picked, index = hits[target]
             tile = layer_of[picked].tiles[_box_of(index)]
             _apply_selection!(plot, _select(Makie.to_value(plot.groups), tile))
         elseif Makie.is_mouseinside(scene.scene)
