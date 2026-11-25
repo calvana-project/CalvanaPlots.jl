@@ -19,6 +19,7 @@ using CalvanaEngine.Geometry: AARect, AARegion, NORTH_EAST, SOUTH_WEST, handle_p
 using Makie: Makie
 
 include("scene/stack_geometry.jl")
+include("scene/tile_colors.jl")
 include("makie/stackplot3d.jl")
 
 # --- the 3D view of a chip's stack ------------------------------------------------------

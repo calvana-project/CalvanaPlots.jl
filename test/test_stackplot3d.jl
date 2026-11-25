@@ -66,3 +66,39 @@ end
     empty_plot = stackplot3d(stack; show_fixed=true).plot
     @test length(empty_plot.plots) == 2  # DIE and AMBIENT; EMPTY draws nothing
 end
+
+@testset "stackplot3d coloured by a value per Tile" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0])
+    die = plot.plots[1]
+
+    @testset "each box takes its Tile's value on all its vertices" begin
+        @test die.color[] == [fill(50.0f0, 24); fill(90.0f0, 24)]
+    end
+    @testset "values per state leave the Boundary Tile without a value" begin
+        @test all(isnan, plot.plots[2].color[])
+    end
+    @testset "every Layer shares one range, which follows the attributes live" begin
+        plot.color = [50.0, 90.0, 25.0]
+        plot.show_fixed = true
+        @test all(mesh.colorrange[] == Float32[25, 90] for mesh in plot.plots)
+        plot.quantity = :temperature
+        @test die.colorrange[] == Float32[0, 120]
+        plot.relative = true
+        @test die.colorrange[] == Float32[25, 90]
+        plot.colorrange = (0, 200)
+        @test die.colorrange[] == Float32[0, 200]
+    end
+    @testset "a colour bar follows the plot" begin
+        @test Makie.Colorbar(figure[1, 2], plot).limits[] == [0.0, 200.0]
+    end
+    @testset "refuses a vector with neither one value per Tile nor per state" begin
+        # Makie wraps an error raised in its compute graph; the message is what survives.
+        @test_throws "expected 3 values, one per Tile, or 2, one per state" stackplot3d(
+            stack; color=[1.0]
+        )
+    end
+    @testset "refuses a change from values to one colour, asking for a new plot" begin
+        @test_throws "make a new plot" (plot.color = :red)
+    end
+end
