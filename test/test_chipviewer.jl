@@ -31,7 +31,13 @@ tree:
               - {path: /S0/CORE_1, footprint: [6, 1, 10, 7]}
         """)
     (; chip, catalog) = compile_chip(description, floorplan)
-    (; figure, plot, controls) = chipviewer(
+    @testset "refuses a metric named none, or of the wrong length, when it opens" begin
+        @test_throws ArgumentError chipviewer(chip, catalog; metrics=(none=[1.0, 2.0],))
+        @test_throws DimensionMismatch chipviewer(
+            chip, catalog; metrics=(temperature=[1.0, 2.0], power=[1.0])
+        )
+    end
+    (; figure, scene, plot, controls) = chipviewer(
         chip, catalog; metrics=(temperature=[60.0, 90.0], power=[1.0, 2.0])
     )
 
@@ -73,6 +79,28 @@ tree:
         controls.couplings.active[] = false
         @test !plot.show_couplings[]
         controls.layers[2].active[] = false
+    end
+    @testset "each slider and toggle drives its own attribute" begin
+        Makie.set_close_to!(controls.radial, 0.5)
+        @test plot.radial[] ≈ 0.5 && plot.explode[] == 0
+        Makie.set_close_to!(controls.explode, 0.7)  # snaps to the slider's nearest step
+        @test plot.explode[] == controls.explode.value[] > 0
+        Makie.set_close_to!(controls.thickness, 0.3)
+        @test plot.thickness_blend[] ≈ 0.3
+        controls.relative.active[] = true
+        @test plot.relative[]
+        controls.names.active[] = false
+        @test !plot.show_names[]
+    end
+    @testset "a click's selection sets the selection and the explode's centre" begin
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        @test plot.selection[] == [1] && plot.radial_centre[] == 1
+    end
+    @testset "turning the view looks along the axis, y up when looking down" begin
+        CalvanaPlots._turn_view!(scene, Makie.Vec3f(0, 0, 1))
+        @test Makie.cameracontrols(scene.scene).upvector[] == Makie.Vec3f(0, 1, 0)
+        CalvanaPlots._turn_view!(scene, Makie.Vec3f(1, 0, 0))
+        @test Makie.cameracontrols(scene.scene).upvector[] == Makie.Vec3f(0, 0, 1)
     end
     @testset "the inset slider is curved" begin
         Makie.set_close_to!(controls.inset, 0.5)

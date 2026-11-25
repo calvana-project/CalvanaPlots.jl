@@ -62,3 +62,9 @@ end
         @test_throws ":power; expected one of :temperature" range(nothing, :power, false)
     end
 end
+
+@testset "relative colours skip an infinite value" begin
+    @test CalvanaPlots._color_range(
+        [60.0, Inf, 90.0], [1, 2, 3], nothing, nothing, false
+    ) == (60.0, 90.0)
+end

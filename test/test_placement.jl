@@ -92,3 +92,46 @@ end
         @test_throws DimensionMismatch shifts([1, 2], nothing)
     end
 end
+
+@testset "insets keep Tiles that touch apart" begin
+    two = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(1, 0, 2, 1))],
+        [1, 1],
+        PLACEMENT_LAYERS[1:1],
+    )
+    left, right = CalvanaPlots._inset_rects(first(two), 0.1)
+    @test (left.east, right.west) == (0.9, 1.1)
+end
+
+@testset "rectangles meeting at a corner do not lie against each other" begin
+    @test !CalvanaPlots._against(AARect(0, 0, 1, 1), AARect(1, 1, 2, 2), :east)
+end
+
+@testset "a Layer rests on the one below despite rounding" begin
+    layers = [
+        (name=:A, bottom=0.0, thickness=0.1, fixed=false),
+        (name=:B, bottom=0.1, thickness=0.2, fixed=false),
+        (name=:C, bottom=0.3, thickness=1.0, fixed=false),  # B's top is 0.30000000000000004
+    ]
+    square = AARegion(AARect(0, 0, 1, 1))
+    stack = stack_geometry([square, square, square], [1, 2, 3], layers)
+    @test [level.bottom for level in CalvanaPlots._drawn_levels(stack, 0, 1)] ≈ [0.0, 1.1, 2.3]
+end
+
+@testset "group centres are weighted by area" begin
+    regions = [
+        AARegion(AARect(0, 0, 1, 1)),
+        AARegion(AARect(2, 0, 6, 2)),
+        AARegion(AARect(10, 0, 11, 1)),
+    ]
+    stack = stack_geometry(regions, [1, 1, 1], PLACEMENT_LAYERS[1:1])
+    # Group 1 is the unit square (area 1, centre 0.5) and the 4 x 2 block (area 8, centre 4).
+    centre = (1 * 0.5 + 8 * 4.0) / 9
+    shifts = CalvanaPlots._group_shifts(stack, [1, 1, 2], 1.0, 2)
+    @test first(shifts[1]) ≈ centre - 10.5
+end
+
+@testset "groups longer than the Tiles are refused" begin
+    stack = stack_geometry([AARegion(AARect(0, 0, 1, 1))], [1], PLACEMENT_LAYERS[1:1])
+    @test_throws DimensionMismatch CalvanaPlots._group_shifts(stack, [1, 2], 1.0, nothing)
+end
