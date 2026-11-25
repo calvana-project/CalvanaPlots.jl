@@ -133,8 +133,8 @@ end
         plot.hidden = Symbol[]
     end
     @testset "inset shrinks every Tile alike" begin
-        plot.inset = 1.0  # a quarter of the shortest side, 1 here
-        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.25f0, 1.75f0)
+        plot.inset = 1.0  # 9/64 of the shortest side, 1 here
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.140625f0, 1.859375f0)
         # A value set after the plot is made is checked when the plot next resolves it.
         plot.inset = 2.0
         @test_throws "expected 0 to 1" Makie.to_value(plot.inset_length)
@@ -173,7 +173,7 @@ end
     end
     @testset "the edges follow the inset" begin
         plot.inset = 1.0
-        @test minimum(point[1] for point in die_edges[1][]) == 0.25f0
+        @test minimum(point[1] for point in die_edges[1][]) == 0.140625f0
         plot.inset = 0.0
     end
     @testset "no groups, no outlines and no names" begin

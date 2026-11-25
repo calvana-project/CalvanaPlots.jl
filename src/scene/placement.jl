@@ -38,18 +38,28 @@ function _drawn_levels(stack::AbstractVector{LayerGeometry}, blend::Real, explod
 end
 
 """
-    _largest_inset(stack::AbstractVector{LayerGeometry}) -> Float64
+    _shortest_side(stack::AbstractVector{LayerGeometry}) -> Float64
 
-Return the largest inset a 3D view applies to a *Tile*'s sides: a quarter of the shortest side
-of any rectangle in `stack`, so that the smallest keeps half its width. `0` for no rectangle.
+Return the shortest side of any rectangle in `stack`, `0` for no rectangle.
 """
-function _largest_inset(stack::AbstractVector{LayerGeometry})
+function _shortest_side(stack::AbstractVector{LayerGeometry})
     shortest = Inf
     for geometry in stack, rect in geometry.rects
         shortest = min(shortest, rect.east - rect.west, rect.north - rect.south)
     end
-    return isfinite(shortest) ? shortest / 4 : 0.0
+    return isfinite(shortest) ? shortest : 0.0
 end
+
+# 9/64 is 0.75² of a quarter: with a quarter of the shortest side as the largest inset, a
+# slider at three quarters of its travel gave this, and anything beyond shrank the Tiles more
+# than the view is served by.
+"""
+    _largest_inset(stack::AbstractVector{LayerGeometry}) -> Float64
+
+Return the largest inset a 3D view applies to a *Tile*'s sides: 9/64 of the shortest side of
+any rectangle in `stack`, so that the smallest keeps about 72% of its width.
+"""
+_largest_inset(stack::AbstractVector{LayerGeometry}) = 9 / 64 * _shortest_side(stack)
 
 """
     _inset_rects(geometry::LayerGeometry, inset::Real)

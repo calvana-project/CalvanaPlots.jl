@@ -42,8 +42,8 @@ The drawn heights need not be true: `thickness_blend` draws each *Layer* between
 thickness (`0`) and the stack's mean (`1`), each *Layer* on the one it rests on, and `explode`
 opens a gap above each; `inverted` draws the stack upside down, the highest *Layer* lowest, as
 papers often draw a chip under its heatsink. `hidden` names *Layers* not to draw, which also leave the colour range.
-`inset` shrinks every *Tile* by the same length, from none (`0`) to a quarter of the shortest
-side of any *Tile* (`1`).
+`inset` shrinks every *Tile* by the same length, from none (`0`) to 9/64 of the shortest side
+of any *Tile* (`1`).
 
 # Groups
 
@@ -207,6 +207,9 @@ function Makie.plot!(plot::StackPlot3D)
         ]
     end
     largest_inset = _largest_inset(stack)
+    # A group's outline runs an eighth of the shortest side inside its boundary: inside every
+    # Tile's own rectangle, and clear of the outline of the group beside it.
+    group_offset = _shortest_side(stack) / 8
     map!(plot.attributes, [:inset], :inset_length) do inset
         0 <= inset <= 1 || throw(
             ArgumentError(
@@ -258,7 +261,7 @@ function Makie.plot!(plot::StackPlot3D)
             inspector_label=(_, vertex, _) ->
                 _tile_label(geometry, _box_of(vertex), Makie.to_value(plot.tile_values)),
         )
-        _plot_outlines!(plot, code, geometry, largest_inset, plot[visible])
+        _plot_outlines!(plot, code, geometry, group_offset, plot[visible])
     end
     _plot_names!(plot, stack)
     return plot
@@ -275,13 +278,13 @@ over the faces they lie on.
 const _LINE_DEPTH_SHIFT = -1.0f-4
 
 """
-    _plot_outlines!(plot::StackPlot3D, code, geometry::LayerGeometry, largest_inset, visible)
+    _plot_outlines!(plot::StackPlot3D, code, geometry::LayerGeometry, group_offset, visible)
 
 Draw, on the top and bottom faces of the *Layer* coded `code`, the edges of each *Tile*, each
 group's outline just inside its boundary over a dark halo, and the selection's outline, all
 following the plot's attributes.
 """
-function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, visible)
+function _plot_outlines!(plot, code, geometry::LayerGeometry, group_offset, visible)
     edges = Symbol(:layer_edges_, code)
     map!(
         plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], edges
@@ -299,8 +302,8 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
         inspectable=false,
         visible,
     )
-    # A group's outline runs half the largest inset inside its boundary, so that where two
-    # groups meet both lines show, and it stays inside the group whatever the inset.
+    # A group's outline runs `group_offset` inside its boundary, so that where two groups meet
+    # both lines show.
     outline, colours = Symbol(:layer_group_lines_, code), Symbol(:layer_group_colors_, code)
     map!(
         plot.attributes,
@@ -309,7 +312,7 @@ function _plot_outlines!(plot, code, geometry::LayerGeometry, largest_inset, vis
     ) do groups, levels, shifts, palette
         groups === nothing && return (Makie.Point3f[], Makie.RGBAf[])
         owners = [groups[tile] for tile in geometry.tiles]
-        (; ends, rects) = _outline(geometry.rects, owners, largest_inset / 2)
+        (; ends, rects) = _outline(geometry.rects, owners, group_offset)
         points = _face_points(
             ends, [shifts[geometry.tiles[k]] for k in rects], levels[code]
         )

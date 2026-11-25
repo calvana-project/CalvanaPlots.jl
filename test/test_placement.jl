@@ -46,9 +46,9 @@ const PLACEMENT_LAYERS = [
 end
 
 @testset "insets" begin
-    @testset "the largest inset leaves the smallest rectangle half its width" begin
+    @testset "the largest inset leaves the smallest rectangle most of its width" begin
         stack = stack_geometry([AARegion(AARect(0, 0, 2, 1))], [1], PLACEMENT_LAYERS[1:1])
-        @test CalvanaPlots._largest_inset(stack) == 0.25
+        @test CalvanaPlots._largest_inset(stack) == 9 / 64
         @test CalvanaPlots._largest_inset(
             stack_geometry(AARegion[], Int[], PLACEMENT_LAYERS)
         ) == 0.0
