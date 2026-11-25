@@ -27,6 +27,7 @@ include("scene/placement.jl")
 include("scene/outlines.jl")
 include("scene/viewer_logic.jl")
 include("scene/couplings.jl")
+include("scene/checks.jl")
 include("makie/stackplot3d.jl")
 include("makie/chipviewer.jl")
 

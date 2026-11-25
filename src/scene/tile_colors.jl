@@ -106,11 +106,6 @@ function _color_range(
         low > high && return (0.0, 1.0)
         return low == high ? (low, low + 1) : (low, high)
     end
-    haskey(_STANDARD_RANGES, quantity) || throw(
-        ArgumentError(
-            "no standard colour range for quantity :$quantity; expected one of " *
-            join((":$name" for name in sort!(collect(keys(_STANDARD_RANGES)))), ", "),
-        ),
-    )
+    _check_quantity(quantity)
     return _STANDARD_RANGES[quantity]
 end
