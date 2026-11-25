@@ -22,6 +22,7 @@ makedocs(;
     ),
     pages=[
         "Home" => "index.md",
+        "Glossary" => "glossary.md",
         "API" => [
             "CalvanaPlots" => "api/calvanaplots/module.md",
             "Internals" => "api/calvanaplots/internals.md",

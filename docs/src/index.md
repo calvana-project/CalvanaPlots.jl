@@ -10,7 +10,8 @@ GLMakie for a window, WGLMakie for the browser, CairoMakie for files.
 
 ## The 3D view of a chip's stack
 
-[`stackplot3d`](@ref) draws each *Layer* of a compiled chip as the boxes of its *Tiles*, in a
+[`stackplot3d`](@ref) draws each [*Layer*](@ref "Glossary") of a compiled chip as the boxes of
+its [*Tiles*](@ref "Glossary"), in a
 scene to rotate and zoom. What it draws is computed apart from Makie, by
 [`stack_geometry`](@ref):
 
