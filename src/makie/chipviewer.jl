@@ -1,0 +1,375 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# The viewer: a stackplot3d with its controls, all of them Makie's own widgets, so that it runs
+# on any backend; GLMakie's window is the one it is laid out for.
+
+"""
+    chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics=(;))
+        -> @NamedTuple{figure, scene, plot, controls}
+
+Open a chip in an interactive 3D view: its *Layers* as boxes to rotate, zoom and explode, each
+*Tile* coloured by a metric chosen from `metrics`, with groups, selection and hover. `chip` and
+`catalog` are what `compile_chip` returns. Display `figure` with a Makie backend, GLMakie for a
+window.
+
+`metrics` is a NamedTuple of vectors, each with one value per *Tile* or one per state, as
+[`stackplot3d`](@ref) takes them, listed in the metric menu in its order: for example
+`(temperature=T, power=P)`. A metric named like a quantity with a standard range, such as
+`temperature`, spans that range unless *relative* is on.
+
+The figure holds:
+
+- on the left, a toggle for each *Layer*, the highest first, as the stack reads; a *Layer* held
+  at a fixed temperature, such as the ambient air, starts hidden;
+- the scene, with a navigation gizmo in its corner, whose axes a click turns the view along,
+  and a grid under the stack;
+- the colour bar of the metric shown;
+- on the right, the metric menu and *relative*; sliders for explode, thickness, inset and
+  radial explode; the grouping menu, by path level or by domain, and the groups' names.
+
+A click on a *Tile* selects its group where groups are shown, and the radial explode then moves
+the groups away from it, or the *Tile* alone; a click beside the chip clears the selection. A
+drag rotates the view, and hovering a *Tile* names it.
+
+`controls` holds the widgets by name, for a script to read or set them: `metric`, `relative`,
+`explode`, `thickness`, `inset`, `radial`, `grouping`, `names` and `layers`, one toggle per
+*Layer* in the stack's order.
+
+# Examples
+```julia
+using CalvanaEngine, CalvanaPlots, GLMakie
+
+(; chip, catalog) = compile_chip(load_config("chip.yaml"), load_floorplan("floorplan.yaml"))
+(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))
+display(figure)
+```
+"""
+function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::NamedTuple=(;))
+    stack = stack_geometry(chip, catalog)
+    figure = Makie.Figure(; size=(1500, 900))
+    scene = Makie.LScene(figure[1, 2]; show_axis=false)
+    # A metric menu entry of "none" is a vector of NaN, drawn in `nan_color`: the plot keeps one
+    # kind of colour, a vector, whatever the menu shows.
+    nothing_shown = fill(NaN, ntiles(chip))
+    first_metric = isempty(metrics) ? nothing : first(keys(metrics))
+    plot = stackplot3d!(
+        scene,
+        stack;
+        color=first_metric === nothing ? nothing_shown : metrics[first_metric],
+        quantity=_standard_quantity(first_metric),
+        nan_color=:gray75,
+        show_fixed=true,
+        hidden=[geometry.name for geometry in stack if geometry.fixed],
+    )
+    Makie.Colorbar(
+        figure[1, 3],
+        plot;
+        label=first_metric === nothing ? "" : string(first_metric),
+        tellheight=false,
+        height=Makie.Relative(0.6),
+    )
+    layers = _layer_toggles!(figure[1, 1], plot, stack)
+    panel = figure[1, 4] = Makie.GridLayout(; valign=:top, tellheight=false)
+    metric, relative = _colour_controls!(panel, plot, figure, metrics, nothing_shown)
+    explode, thickness, inset, radial = _view_controls!(panel, plot, stack)
+    grouping, names = _group_controls!(panel, plot, chip, catalog, stack)
+    Makie.Label(
+        panel[4, 1:2],
+        "drag: rotate · scroll: zoom · right drag: pan · click: select";
+        fontsize=12,
+        color=:gray40,
+    )
+    Makie.colsize!(figure.layout, 2, Makie.Relative(0.62))
+    _add_floor!(scene, plot, stack)
+    gizmo = _add_gizmo!(figure[1, 2], scene)
+    _handle_clicks!(figure, scene, plot, stack, gizmo)
+    Makie.DataInspector(figure)
+    controls = (;
+        metric, relative, explode, thickness, inset, radial, grouping, names, layers
+    )
+    return (; figure, scene, plot, controls)
+end
+
+"""
+    _standard_quantity(name) -> Union{Symbol,Nothing}
+
+Return `name` where it is a quantity with a standard colour range, and `nothing` otherwise.
+"""
+function _standard_quantity(name)
+    return name !== nothing && haskey(_STANDARD_RANGES, name) ? name : nothing
+end
+
+"""
+    _layer_toggles!(cell, plot, stack) -> Vector{Toggle}
+
+Lay out one toggle per *Layer* in `cell`, the highest first, each hiding its *Layer* when off,
+and return them in the order of `stack`.
+"""
+function _layer_toggles!(cell, plot, stack)
+    layout = cell[] = Makie.GridLayout(; valign=:center, tellheight=false)
+    Makie.Label(layout[1, 1:2], "Layers"; font=:bold, halign=:left)
+    toggles = Vector{Any}(undef, length(stack))
+    for (row, code) in enumerate(reverse(eachindex(stack)))
+        geometry = stack[code]
+        toggles[code] = Makie.Toggle(layout[row + 1, 1]; active=(!geometry.fixed))
+        Makie.Label(layout[row + 1, 2], string(geometry.name); halign=:left)
+    end
+    for toggle in toggles
+        Makie.on(toggle.active) do _
+            return plot.hidden = [
+                stack[code].name for code in eachindex(stack) if !toggles[code].active[]
+            ]
+        end
+    end
+    return toggles
+end
+
+"""
+    _colour_controls!(panel, plot, figure, metrics, nothing_shown) -> Tuple
+
+Lay out the metric menu and the *relative* toggle in `panel`, and return them.
+"""
+function _colour_controls!(panel, plot, figure, metrics, nothing_shown)
+    section = panel[1, 1:2] = Makie.GridLayout()
+    Makie.Label(section[1, 1:2], "Colour"; font=:bold, halign=:left)
+    options = ["none"; [string(name) for name in keys(metrics)]]
+    metric = Makie.Menu(section[2, 1:2]; options, default=options[min(2, end)], width=220)
+    relative = Makie.Toggle(section[3, 1])
+    Makie.Label(section[3, 2], "relative"; halign=:left)
+    colorbar = only(filter(block -> block isa Makie.Colorbar, figure.content))
+    Makie.on(metric.selection) do choice
+        name = choice == "none" ? nothing : Symbol(choice)
+        plot.color = name === nothing ? nothing_shown : metrics[name]
+        plot.quantity = _standard_quantity(name)
+        return colorbar.label = name === nothing ? "" : string(name)
+    end
+    Makie.on(active -> plot.relative = active, relative.active)
+    return metric, relative
+end
+
+"""
+    _view_controls!(panel, plot, stack) -> Tuple
+
+Lay out the sliders for explode, thickness, inset and radial explode in `panel`, and return
+them.
+"""
+function _view_controls!(panel, plot, stack)
+    Makie.Label(panel[2, 1:2], "View"; font=:bold, halign=:left, valign=:bottom)
+    # Explode reaches twice the stack's height, so that every Layer can stand well apart.
+    height = sum(geometry -> geometry.thickness, stack; init=0.0)
+    explode_range = range(0, 2 * max(height, eps()); length=201)
+    sliders = Makie.SliderGrid(
+        panel[3, 1:2],
+        (label="explode", range=explode_range, startvalue=0),
+        (label="thickness", range=0:0.01:1, startvalue=0),
+        (label="inset", range=0:0.01:1, startvalue=0),
+        (label="radial", range=0:0.01:1.5, startvalue=0);
+        width=320,
+    )
+    explode, thickness, inset, radial = sliders.sliders
+    Makie.on(value -> plot.explode = value, explode.value)
+    Makie.on(value -> plot.thickness_blend = value, thickness.value)
+    Makie.on(value -> plot.inset = _inset_fraction(value), inset.value)
+    Makie.on(value -> plot.radial = value, radial.value)
+    return explode, thickness, inset, radial
+end
+
+"""
+    _group_controls!(panel, plot, chip, catalog, stack) -> Tuple
+
+Lay out the grouping menu and the names toggle in `panel`, and return them. Choosing a grouping
+clears the selection.
+"""
+function _group_controls!(panel, plot, chip, catalog, stack)
+    section = panel[5, 1:2] = Makie.GridLayout()
+    Makie.Label(section[1, 1:2], "Groups"; font=:bold, halign=:left)
+    levels = ["path level $level" for level in 1:_deepest_level(stack)]
+    domains = ["voltage domain", "clock domain", "power model"]
+    grouping = Makie.Menu(section[2, 1:2]; options=["none"; levels; domains], width=220)
+    names = Makie.Toggle(section[3, 1]; active=true)
+    Makie.Label(section[3, 2], "names"; halign=:left)
+    Makie.on(grouping.selection) do choice
+        (; groups, labels) = _grouping(choice, chip, catalog, stack)
+        plot.selection = Int[]
+        plot.radial_centre = nothing
+        plot.groups = groups
+        return plot.group_names = labels
+    end
+    Makie.on(active -> plot.show_names = active, names.active)
+    return grouping, names
+end
+
+"""
+    _grouping(choice::AbstractString, chip, catalog, stack)
+        -> @NamedTuple{groups, labels}
+
+Return the groups the grouping menu's `choice` names, one number per *Tile*, and their labels,
+or `nothing` for both where it names none.
+"""
+function _grouping(choice::AbstractString, chip, catalog, stack)
+    choice == "none" && return (; groups=nothing, labels=nothing)
+    if startswith(choice, "path level ")
+        (; groups, names) = _level_groups(stack, parse(Int, last(split(choice))))
+        return (; groups, labels=names)
+    end
+    kind = Dict(
+        "voltage domain" => VoltageDomain,
+        "clock domain" => ClockDomain,
+        "power model" => PowerModelType,
+    )[choice]
+    groups = Int.(codes(chip, kind))
+    labels = [describe(catalog, kind, code) for code in 1:maximum(groups; init=0)]
+    return (; groups, labels)
+end
+
+"""
+    _add_floor!(scene, plot, stack)
+
+Draw a light grid under the lowest *Layer* drawn, following the explode and the thickness.
+"""
+function _add_floor!(scene, plot, stack)
+    map!(
+        plot.attributes, [:drawn_levels, :show_fixed, :hidden], :floor_points
+    ) do levels, show, hidden
+        drawn = [
+            levels[code].bottom for
+            code in eachindex(stack) if _is_drawn(stack[code], show, hidden)
+        ]
+        isempty(drawn) && return Makie.Point3f[]
+        # The grid sits below the lowest bottom face by a hundredth of the stack's height, so
+        # that it never shows through that face.
+        height = maximum(level -> level.bottom + level.thickness, levels) - minimum(drawn)
+        z = minimum(drawn) - height / 100
+        return [Makie.Point3f(point...) for line in _floor_grid(stack, z) for point in line]
+    end
+    Makie.linesegments!(
+        scene, plot.floor_points; color=(:gray60, 0.5), linewidth=0.5, inspectable=false
+    )
+    return nothing
+end
+
+"""
+    _GIZMO_AXES
+
+The directions of the navigation gizmo's balls, the three axes and then their opposites, with
+the colour and size of each.
+"""
+const _GIZMO_AXES = (
+    directions=Makie.Vec3f[
+        (1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)
+    ],
+    colors=[:red, :green, :blue, (:red, 0.35), (:green, 0.35), (:blue, 0.35)],
+    sizes=[16, 16, 16, 11, 11, 11],
+)
+
+"""
+    _add_gizmo!(cell, main::LScene) -> Scatter
+
+Draw a navigation gizmo in the lower left corner of `cell`: the three axes as coloured balls,
+turning with `main`'s camera. Return the balls, which a click turns the view along.
+"""
+function _add_gizmo!(cell, main)
+    gizmo = Makie.LScene(
+        cell;
+        width=110,
+        height=110,
+        halign=:left,
+        valign=:bottom,
+        tellwidth=false,
+        tellheight=false,
+        show_axis=false,
+    )
+    # The gizmo follows the main camera and never moves on its own: its own camera's mouse and
+    # keyboard speeds are zero.
+    settings = Makie.cameracontrols(gizmo.scene).settings
+    for speed in (:mouse_rotationspeed, :mouse_translationspeed, :mouse_zoomspeed)
+        settings[speed][] = 0
+    end
+    for speed in (:keyboard_rotationspeed, :keyboard_translationspeed, :keyboard_zoomspeed)
+        settings[speed][] = 0
+    end
+    (; directions, colors, sizes) = _GIZMO_AXES
+    axes = [Makie.Point3f(0) => Makie.Point3f(direction) for direction in directions[1:3]]
+    Makie.linesegments!(
+        gizmo, axes; color=repeat(colors[1:3]; inner=2), linewidth=2, inspectable=false
+    )
+    balls = Makie.scatter!(
+        gizmo, Makie.Point3f.(directions); color=colors, markersize=sizes, inspectable=false
+    )
+    Makie.text!(
+        gizmo,
+        Makie.Point3f.(1.35 .* directions[1:3]);
+        text=["x", "y", "z"],
+        align=(:center, :center),
+        fontsize=12,
+        inspectable=false,
+    )
+    camera = Makie.cameracontrols(main.scene)
+    Makie.onany(camera.eyeposition, camera.lookat, camera.upvector) do eye, lookat, up
+        direction = Makie.normalize(eye - lookat)
+        return Makie.update_cam!(gizmo.scene, 4 * direction, Makie.Vec3f(0), up)
+    end
+    Makie.notify(camera.eyeposition)
+    return balls
+end
+
+"""
+    _handle_clicks!(figure, scene, plot, stack, gizmo)
+
+Select on a click in `scene`, and turn the view on a click on `gizmo`'s balls. A press and a
+release with no drag between them is a click; a drag is left to the camera.
+"""
+function _handle_clicks!(figure, scene, plot, stack, gizmo)
+    # Each mesh of the plot, and the Layer it draws; a Layer with no Tiles has none.
+    drawn = [geometry for geometry in stack if !isempty(geometry.rects)]
+    layer_of = Dict(zip(filter(child -> child isa Makie.Mesh, plot.plots), drawn))
+    pressed = Ref(Makie.Point2f(NaN))
+    Makie.on(Makie.events(figure).mousebutton) do event
+        event.button == Makie.Mouse.left || return Makie.Consume(false)
+        position = Makie.events(figure).mouseposition[]
+        if event.action == Makie.Mouse.press
+            pressed[] = position
+            return Makie.Consume(false)
+        end
+        # A drag of a few pixels is still a click: a hand is never perfectly still.
+        Makie.norm(position - pressed[]) <= 3 || return Makie.Consume(false)
+        picked, index = Makie.pick(figure.scene, position)
+        if picked === gizmo
+            _turn_view!(scene, _GIZMO_AXES.directions[index])
+        elseif haskey(layer_of, picked)
+            tile = layer_of[picked].tiles[_box_of(index)]
+            _apply_selection!(plot, _select(Makie.to_value(plot.groups), tile))
+        elseif Makie.is_mouseinside(scene.scene)
+            _apply_selection!(plot, _select(Makie.to_value(plot.groups), nothing))
+        end
+        return Makie.Consume(false)
+    end
+    return nothing
+end
+
+"""
+    _apply_selection!(plot, chosen)
+
+Set `plot`'s selection and its radial explode's centre to what [`_select`](@ref) returned.
+"""
+function _apply_selection!(plot, chosen)
+    plot.selection = chosen.selection
+    plot.radial_centre = chosen.centre
+    return nothing
+end
+
+"""
+    _turn_view!(scene::LScene, direction)
+
+Turn `scene`'s camera to look along `direction` at what it looks at, from the same distance.
+"""
+function _turn_view!(scene, direction)
+    camera = Makie.cameracontrols(scene.scene)
+    lookat = camera.lookat[]
+    distance = Makie.norm(camera.eyeposition[] - lookat)
+    # Looking straight down or up, the y axis is up on the screen; otherwise z is.
+    up = abs(direction[3]) == 1 ? Makie.Vec3f(0, 1, 0) : Makie.Vec3f(0, 0, 1)
+    Makie.update_cam!(scene.scene, lookat + distance * direction, lookat, up)
+    return nothing
+end
