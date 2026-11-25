@@ -1,0 +1,226 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine.Geometry: AARect, AARegion
+using LinearAlgebra: cross, dot
+using Makie: Makie, LScene
+
+const BOX_LAYERS = [
+    (name=:DIE, bottom=0.5, thickness=0.7, fixed=false),
+    (name=:AMBIENT, bottom=1.2, thickness=1.0, fixed=true),
+]
+const BOX_REGIONS = [
+    AARegion(AARect(0, 0, 2, 1)), AARegion(AARect(3, 0, 5, 4)), AARegion(AARect(0, 0, 5, 4))
+]
+
+@testset "the mesh of a Layer's boxes" begin
+    die = first(stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS))
+    rects = CalvanaPlots._inset_rects(die, 0)
+    no_shift = fill((0.0, 0.0), length(rects))
+    points = CalvanaPlots._box_points(
+        rects, no_shift, die.bottom, die.bottom + die.thickness
+    )
+    faces = CalvanaPlots._box_faces(length(rects))
+
+    @test length(points) == 24 * length(die.rects)
+    @test size(faces) == (12 * length(die.rects), 3)
+    @test extrema(p[3] for p in points) == (0.5f0, 1.2f0)
+    @testset "box $box covers rectangle $box, and nothing else" for (box, rect) in
+                                                                    enumerate(die.rects)
+        corners = points[(24 * (box - 1) + 1):(24 * box)]
+        @test extrema(p[1] for p in corners) == (rect.west, rect.east)
+        @test extrema(p[2] for p in corners) == (rect.south, rect.north)
+    end
+    @testset "every triangle faces out of its box" begin
+        for (row, triangle) in enumerate(eachrow(faces))
+            box = (row - 1) ÷ 12 + 1
+            centre = sum(points[(24 * (box - 1) + 1):(24 * box)]) / 24
+            a, b, c = points[triangle]
+            @test dot(cross(b - a, c - a), (a + b + c) / 3 - centre) > 0
+        end
+    end
+end
+
+@testset "stackplot3d" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack)
+
+    @test scene isa LScene
+    @test length(meshes(plot)) == length(stack)
+    @testset "a Layer held at a fixed temperature is hidden unless asked for" begin
+        @test [mesh.visible[] for mesh in meshes(plot)] == [true, false]
+        plot.show_fixed = true
+        @test all(mesh.visible[] for mesh in meshes(plot))
+    end
+    @testset "a change of colour reaches every mesh" begin
+        plot.color = :blue
+        @test all(mesh.color[] == Makie.to_color(:blue) for mesh in meshes(plot))
+    end
+    @testset "draws into an existing scene, in the colour given" begin
+        other = LScene(figure[1, 2])
+        red = stackplot3d!(other, stack; color=:red, show_fixed=true)
+        @test all(mesh.visible[] for mesh in meshes(red))
+        @test all(mesh.color[] == Makie.to_color(:red) for mesh in meshes(red))
+    end
+end
+
+@testset "a Layer with no Tiles no longer breaks stackplot3d" begin
+    with_empty = [BOX_LAYERS; (name=:EMPTY, bottom=2.2, thickness=1.0, fixed=false)]
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], with_empty)
+    @test isempty(last(stack).rects)
+    empty_plot = stackplot3d(stack; show_fixed=true).plot
+    @test length(meshes(empty_plot)) == 2  # DIE and AMBIENT; EMPTY draws nothing
+end
+
+@testset "stackplot3d coloured by a value per Tile" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0])
+    die = meshes(plot)[1]
+
+    @testset "each box takes its Tile's value on all its vertices" begin
+        @test die.color[] == [fill(50.0f0, 24); fill(90.0f0, 24)]
+    end
+    @testset "values per state leave the Boundary Tile without a value" begin
+        @test all(isnan, meshes(plot)[2].color[])
+    end
+    @testset "every Layer shares one range, which follows the attributes live" begin
+        plot.color = [50.0, 90.0, 25.0]
+        plot.show_fixed = true
+        @test all(mesh.colorrange[] == Float32[25, 90] for mesh in meshes(plot))
+        plot.quantity = :temperature
+        @test die.colorrange[] == Float32[0, 120]
+        plot.relative = true
+        @test die.colorrange[] == Float32[25, 90]
+        plot.colorrange = (0, 200)
+        @test die.colorrange[] == Float32[0, 200]
+    end
+    @testset "a colour bar follows the plot" begin
+        @test Makie.Colorbar(figure[1, 2], plot).limits[] == [0.0, 200.0]
+    end
+    @testset "refuses a vector with neither one value per Tile nor per state" begin
+        # Makie wraps an error raised in its compute graph; the message is what survives.
+        @test_throws "expected 3 values, one per Tile, or 2, one per state" stackplot3d(
+            stack; color=[1.0]
+        )
+    end
+    @testset "refuses a change from values to one colour, asking for a new plot" begin
+        @test_throws "make a new plot" (plot.color = :red)
+    end
+end
+
+@testset "stackplot3d arranges the view live" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; show_fixed=true)
+    die, air = meshes(plot)
+    vertices(mesh) = Makie.GeometryBasics.coordinates(mesh[1][])
+    heights(mesh) = extrema(point[3] for point in vertices(mesh))
+
+    @testset "explode opens a gap above each Layer" begin
+        plot.explode = 2.0
+        @test heights(die) == (0.5f0, 1.2f0)
+        @test heights(air) == (3.2f0, 4.2f0)
+        plot.explode = 0.0
+    end
+    @testset "inverted draws the stack upside down, the air lowest" begin
+        plot.inverted = true
+        @test heights(die) == (-1.2f0, -0.5f0)
+        @test heights(air) == (-2.2f0, -1.2f0)
+        plot.inverted = false
+    end
+    @testset "a hidden Layer is not drawn, and leaves the colour range" begin
+        plot.hidden = [:DIE]
+        @test !die.visible[] && air.visible[]
+        plot.hidden = Symbol[]
+    end
+    @testset "inset shrinks every Tile alike" begin
+        plot.inset = 1.0  # 9/64 of the shortest side, 1 here
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.140625f0, 1.859375f0)
+        # A value set after the plot is made is checked when the plot next resolves it.
+        plot.inset = 2.0
+        @test_throws "expected 0 to 1" Makie.to_value(plot.inset_length)
+        plot.inset = 0.0
+        @test Makie.to_value(plot.inset_length) == 0
+    end
+    @testset "with no groups, radial moves each Tile away from the centre, or a Tile" begin
+        plot.radial = 1.0
+        @test Makie.to_value(plot.tile_shifts)[1] != (0.0, 0.0)
+        plot.radial_centre = 1
+        @test Makie.to_value(plot.tile_shifts)[1] == (0.0, 0.0)
+        @test Makie.to_value(plot.tile_shifts)[2] == (3.0, 1.5)
+        plot.radial, plot.radial_centre = 0.0, nothing
+    end
+    @testset "radial moves each group away from the centre, as one" begin
+        plot.groups = [1, 2, 0]
+        plot.radial = 1.0
+        plot.radial_centre = 1
+        @test extrema(point[1] for point in vertices(die)[1:24]) == (0.0f0, 2.0f0)  # the centre stays
+        @test extrema(point[1] for point in vertices(die)[25:48]) == (6.0f0, 8.0f0)
+        plot.groups = [1, 2]
+        @test_throws "expected one per Tile" Makie.to_value(plot.tile_shifts)
+    end
+end
+
+@testset "stackplot3d draws edges, group outlines and names" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack)
+    lines = filter(child -> child isa Makie.LineSegments, plot.plots)
+    die_edges, die_groups = lines[1], lines[3]  # the halo is lines[2]
+    names = only(filter(child -> child isa Makie.Text, plot.plots))
+
+    @testset "the edges of each Tile, on its top and bottom faces" begin
+        @test length(die_edges[1][]) == 2 * 2 * 8  # two faces, two rectangles, four sides
+        @test Set(point[3] for point in die_edges[1][]) == Set([0.5f0, 1.2f0])
+    end
+    @testset "the edges follow the inset" begin
+        plot.inset = 1.0
+        @test minimum(point[1] for point in die_edges[1][]) == 0.140625f0
+        plot.inset = 0.0
+    end
+    @testset "no groups, no outlines and no names" begin
+        @test isempty(die_groups[1][]) && isempty(names[1][])
+    end
+    @testset "each group is outlined just inside its boundary, in its own colour" begin
+        plot.groups = [1, 2, 0]
+        plot.group_names = ["one", "two"]
+        @test length(die_groups[1][]) == 2 * 2 * 8
+        @test lines[2][1][] == die_groups[1][]  # its halo runs under it
+        @test minimum(point[1] for point in die_groups[1][]) == 0.125f0  # half the inset
+        palette = Makie.to_color.(Makie.wong_colors())
+        @test unique(die_groups.color[]) == palette[1:2]
+    end
+    @testset "each group's name sits at its centre, on its top face" begin
+        @test names.text[] == ["one", "two"]
+        @test names[1][][1] ≈ Makie.Point3f(1, 0.5, 1.2)
+        plot.show_names = false
+        @test !names.visible[]
+    end
+end
+
+@testset "hovering names the Tile, and a selection is outlined" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS; leaves=["/A", "/B", nothing])
+    figure, scene, plot = stackplot3d(stack; color=[50.0, 90.0])
+    die = first(meshes(plot))
+    lines = filter(child -> child isa Makie.LineSegments, plot.plots)
+
+    @testset "a vertex of the second box names the second Tile" begin
+        label = die.inspector_label[](die, 25, nothing)
+        @test label == "Tile 2, DIE\n/B\nvalue 90.0"
+    end
+    @testset "a Tile with no value or no Leaf says so" begin
+        @test CalvanaPlots._tile_label(last(stack), 1, [50.0, 90.0, NaN]) ==
+            "Tile 3, AMBIENT\nno Leaf\nvalue none"
+        @test CalvanaPlots._tile_label(last(stack), 1, nothing) ==
+            "Tile 3, AMBIENT\nno Leaf"
+    end
+    @testset "the lines and names leave the hover to the Tiles below" begin
+        @test !any(line.inspectable[] for line in lines)
+    end
+    @testset "the selected Tiles are outlined, on their top faces" begin
+        selection_lines = lines[4]
+        @test isempty(selection_lines[1][])
+        plot.selection = [2]
+        @test length(selection_lines[1][]) == 2 * 2 * 4
+        @test Set(point[3] for point in selection_lines[1][]) == Set([0.5f0, 1.2f0])
+        @test selection_lines.color[] == Makie.to_color(:red)
+    end
+end

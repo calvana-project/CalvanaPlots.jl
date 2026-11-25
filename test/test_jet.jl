@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using JET
+using Makie: Makie
 
 @testset "Code linting (JET.jl)" begin
     # Two passes, each blind to what the other sees. The first reports problems raised in
@@ -11,5 +12,9 @@ using JET
     # reports errors deep inside Base on paths no value can take, which change with each
     # new dependency and Julia release.
     JET.test_package(CalvanaPlots; target_modules=(CalvanaPlots,))
-    JET.test_package(CalvanaPlots; mode=:typo)
+    # The second pass leaves out what fails inside Makie: analysed at the types a call into it
+    # declares, Makie's layout and scene code reports field errors no value reaches, such as a
+    # `GridLayoutBase.Mixed` asked for its `padding`. A typo of this package's own still fails
+    # in Base, outside Makie, and is still reported.
+    JET.test_package(CalvanaPlots; mode=:typo, ignored_modules=(JET.AnyFrameModule(Makie),))
 end

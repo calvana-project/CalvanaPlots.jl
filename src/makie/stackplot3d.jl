@@ -1,0 +1,584 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# The 3D view of a chip's stack, drawn by Makie from what `stack_geometry` computes.
+
+"""
+    stackplot3d(layers::AbstractVector{LayerGeometry}; <keyword arguments>)
+    stackplot3d(chip::CompiledChip, catalog::CompiledCatalog; <keyword arguments>)
+    stackplot3d!(scene, layers; <keyword arguments>)
+
+Draw a chip's *Layers* in 3D, each *Tile* a box from its *Layer*'s bottom face to its top face,
+from what [`stack_geometry`](@ref) returns, or from the `chip` and `catalog` that `compile_chip`
+returns. `stackplot3d` returns the figure, an `LScene` to rotate and zoom, and the plot;
+`stackplot3d!` draws into an existing scene and returns the plot.
+
+Each *Layer* with *Tiles* is one mesh, whatever their number; a *Layer* with none draws
+nothing. A *Layer* held at a fixed temperature, such as the ambient air, is hidden unless
+`show_fixed` is set, since drawn opaque it covers the chip. A change of any attribute reaches
+the meshes; a new set of *Layers* needs a new plot. A value is checked where the plot is made;
+one given later is checked when the plot is next drawn, which is where its error appears.
+
+# Colouring by a value per *Tile*
+
+`color` takes one colour for every *Tile*, or a vector of numbers mapped through `colormap`:
+one per *Tile*, in *Tile* number order, or one per state, as a run's temperatures come, which
+leaves each *Boundary Tile* in `nan_color`, as it does any `NaN`. The colours span, the first
+that applies:
+
+- `colorrange`, where one is given;
+- the range of the values of the *Tiles* drawn, where `relative` is set or no `quantity` is
+  named;
+- the standard range of `quantity`, fixed whatever the values, so that two views of one
+  quantity compare: `:temperature` is `(0, 120)`, in °C.
+
+One range holds for every *Layer*, so a value has the same colour wherever it is drawn.
+`Colorbar(figure[1, 2], plot)` shows it. A vector can be replaced by another, a colour by
+another colour, but `color` keeps the kind it had when the plot was made.
+
+# Arranging the view
+
+The drawn heights need not be true: `thickness_blend` draws each *Layer* between its own
+thickness (`0`) and the stack's mean (`1`), each *Layer* on the one it rests on, and `explode`
+opens a gap above each; `inverted` draws the stack upside down, the highest *Layer* lowest, as
+papers often draw a chip under its heatsink. `hidden` names *Layers* not to draw, which also leave the colour range.
+`inset` shrinks every *Tile* by the same length, from none (`0`) to 9/64 of the shortest side
+of any *Tile* (`1`).
+
+# Groups
+
+`groups` holds one group number per *Tile*, `0` for a *Tile* in none, such as the *Tiles* of a
+selection or of a domain. Each group is outlined just inside its boundary in a colour of
+`group_colors` over a dark halo, and named at its centre by `group_names` where given. `radial`
+moves the groups apart in the plane, each as one, away from the group `radial_centre`, or from
+the centre of the chip; with no groups, each *Tile* moves on its own, and `radial_centre` is a
+*Tile*. Every *Tile*'s top and bottom faces are edged in `edge_color`.
+
+# Hover and selection
+
+With a `DataInspector` on the figure, hovering a *Tile* shows its number, its *Layer*, its
+*Leaf* and its value. `selection` holds the *Tiles* selected, outlined as one shape in
+`selection_color`; setting it is left to the caller, such as a click handler.
+
+# Coupled *Tiles*
+
+`couplings` holds pairs `(lower, upper)` of *Tiles* coupled vertically, as the engine's
+`vertical(chip)` gives them. Each pair whose *Layers* are drawn is joined by a thin line, from
+the centre of the area the two share on the lower *Tile*'s face to the same point on the upper
+*Tile*'s, so that once the stack is exploded the lines show which *Tile* lies on which. A line
+touching a selected *Tile* is drawn stronger; `show_couplings` hides them all.
+
+# Errors
+- `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state, and
+  for `groups` with not one number per *Tile*.
+- `ArgumentError` for an `inset` outside `0` to `1`, a `radial_centre` that is no group, and a
+  coupling naming a *Tile* the stack does not hold.
+- `ArgumentError` for a `quantity` with no standard range, and for a `color` changed from one
+  colour to a vector of values or back.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Geometry: AARect, AARegion
+
+julia> using Makie: Colorbar, Mesh
+
+julia> regions = [AARegion(AARect(0, 0, 4, 4)), AARegion(AARect(0, 0, 8, 8))];
+
+julia> layers = [
+           (name=:DIE, bottom=0.0, thickness=0.7, fixed=false),
+           (name=:AMBIENT, bottom=0.7, thickness=1.0, fixed=true),
+       ];
+
+julia> stack = stack_geometry(regions, [1, 2], layers);
+
+julia> figure, scene, plot = stackplot3d(stack; color=[85.0]);  # one value per state
+
+julia> [child.visible[] for child in plot.plots if child isa Mesh]  # the air is hidden
+2-element Vector{Bool}:
+ 1
+ 0
+
+julia> plot.quantity = :temperature;
+
+julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not the values'
+(0.0, 120.0)
+```
+"""
+Makie.@recipe StackPlot3D (layers,) begin
+    "One colour for every *Tile*, or a vector of numbers: one per *Tile*, or one per state."
+    color = :gray75
+    "The colormap a vector of values is drawn through."
+    colormap = @inherit colormap :viridis
+    "The range the colours span; left automatic, it follows `quantity` and `relative`."
+    colorrange = Makie.automatic
+    "The quantity the values are, such as `:temperature`, whose standard range they span."
+    quantity = nothing
+    "Whether the colours span the range of the values of the *Tiles* drawn."
+    relative = false
+    "The colour of a *Tile* whose value is `NaN`, or has no value."
+    nan_color = :gray40
+    "Whether *Layers* held at a fixed temperature, such as the ambient air, are drawn."
+    show_fixed = false
+    "The names of the *Layers* not drawn."
+    hidden = Symbol[]
+    "The gap opened between each *Layer* and the one it rests on."
+    explode = 0.0
+    "How far each *Layer*'s drawn thickness moves from its own (0) to the stack's mean (1)."
+    thickness_blend = 0.0
+    "Whether the stack is drawn upside down, the highest *Layer* lowest, as papers draw it."
+    inverted = false
+    "How far each *Tile* is shrunk, from none (0) to the largest inset (1)."
+    inset = 0.0
+    "Each *Tile*'s group, one number per *Tile*, `0` for none; `nothing` for no groups."
+    groups = nothing
+    "How far the groups move apart in the plane, as a multiple of their distance from the centre."
+    radial = 0.0
+    "The group the others move away from, a *Tile* where there are no groups, or `nothing` for the centre of the chip."
+    radial_centre = nothing
+    "The colour of the edges of each *Tile*'s top face."
+    edge_color = :gray80
+    "The width of the edges of each *Tile*'s top face."
+    edge_width = 0.5
+    "The colours of the groups' outlines, taken in turn by group number."
+    group_colors = Makie.wong_colors()
+    "The width of the groups' outlines."
+    group_width = 2.5
+    "The colour of the halo under the groups' outlines, which sets them off from the *Tiles*."
+    group_halo_color = (:black, 0.7)
+    "Each group's name, by group number, or `nothing` for no names."
+    group_names = nothing
+    "Whether the groups' names are drawn."
+    show_names = true
+    "The numbers of the *Tiles* selected, outlined as one shape on each *Layer*."
+    selection = Int[]
+    "The colour of the selection's outline."
+    selection_color = :red
+    "The width of the selection's outline."
+    selection_width = 4.0
+    "Pairs `(lower, upper)` of vertically coupled *Tiles*, joined by a line; `nothing` for none."
+    couplings = nothing
+    "Whether the lines joining coupled *Tiles* are drawn."
+    show_couplings = true
+    "The colour of the lines joining coupled *Tiles*."
+    coupling_color = (:gray50, 0.3)
+    "The width of the lines joining coupled *Tiles*."
+    coupling_width = 0.5
+    "The colour of a line that touches a selected *Tile*."
+    coupling_highlight_color = (:gray15, 0.9)
+    "The width of a line that touches a selected *Tile*."
+    coupling_highlight_width = 1.5
+end
+
+Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
+
+"""
+    Makie.convert_arguments(::Type{<:StackPlot3D}, chip::CompiledChip, catalog::CompiledCatalog)
+
+Let `stackplot3d(chip, catalog)` draw what `compile_chip` returns, through
+[`stack_geometry`](@ref).
+"""
+function Makie.convert_arguments(
+    ::Type{<:StackPlot3D}, chip::CompiledChip, catalog::CompiledCatalog
+)
+    return (stack_geometry(chip, catalog),)
+end
+
+function Makie.plot!(plot::StackPlot3D)
+    # The Layers are read once, so the meshes are built once; only the attributes are live,
+    # through Makie's compute graph: `map!` registers each derived attribute, and its inputs
+    # may change type later, as `quantity` does from `nothing` to a name. The graph is lazy,
+    # so the values a caller passes are read once here, to fail in the call that gave them
+    # rather than at the first render.
+    stack = plot[1][]
+    counts = _tile_counts(stack)
+    by_values = Makie.to_value(plot.color) isa AbstractVector
+    map!(plot.attributes, [:color], :tile_values) do color
+        (color isa AbstractVector) == by_values || throw(
+            ArgumentError(
+                "`color` was $(by_values ? "a vector of values" : "one colour") when the " *
+                "plot was made and cannot become $(by_values ? "one colour" : "a vector of values"); make a new plot",
+            ),
+        )
+        return by_values ? _tile_values(color, counts) : nothing
+    end
+    Makie.to_value(plot.tile_values)
+    map!(plot.attributes, [:show_fixed, :hidden], :drawn_tiles) do show_fixed, hidden
+        return _drawn_tiles(stack, show_fixed, hidden)
+    end
+    # One range for every mesh: each mesh left to its own would span its own values, and one
+    # temperature would take a different colour on each Layer.
+    map!(
+        plot.attributes,
+        [:tile_values, :drawn_tiles, :colorrange, :quantity, :relative],
+        :tile_colorrange,
+    ) do values, drawn, given, quantity, relative
+        values === nothing && return (0.0, 1.0)
+        given = given isa Makie.Automatic ? nothing : given
+        return _color_range(values, drawn, given, quantity, relative)
+    end
+    map!(
+        plot.attributes, [:explode, :thickness_blend, :inverted], :drawn_levels
+    ) do explode, blend, inverted
+        levels = _drawn_levels(stack, blend, explode)
+        # Upside down, each Layer's drawn bottom is minus its drawn top.
+        inverted || return levels
+        return [
+            (; bottom=(-(level.bottom + level.thickness)), level.thickness) for
+            level in levels
+        ]
+    end
+    largest_inset = _largest_inset(stack)
+    # A group's outline runs an eighth of the shortest side inside its boundary: inside every
+    # Tile's own rectangle, and clear of the outline of the group beside it.
+    group_offset = _shortest_side(stack) / 8
+    map!(plot.attributes, [:inset], :inset_length) do inset
+        0 <= inset <= 1 || throw(
+            ArgumentError(
+                "inset $inset is not a fraction of the largest inset; expected 0 to 1"
+            ),
+        )
+        return inset * largest_inset
+    end
+    Makie.to_value(plot.inset_length)
+    map!(
+        plot.attributes, [:groups, :radial, :radial_centre], :tile_shifts
+    ) do groups, radial, centre
+        # With no groups, each Tile is a group of its own, and the centre a Tile.
+        groups === nothing && return _group_shifts(stack, 1:(counts.ntiles), radial, centre)
+        return _group_shifts(stack, groups, radial, centre)
+    end
+    Makie.to_value(plot.tile_shifts)
+    for (code, geometry) in enumerate(stack)
+        # Makie cannot draw a mesh of no points, so a Layer with no Tiles gets no mesh.
+        isempty(geometry.rects) && continue
+        points = Symbol(:layer_points_, code)
+        map!(
+            plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], points
+        ) do levels, inset, shifts
+            (; bottom, thickness) = levels[code]
+            rects = _inset_rects(geometry, inset)
+            return _box_points(
+                rects, view(shifts, geometry.tiles), bottom, bottom + thickness
+            )
+        end
+        color = Symbol(:layer_color_, code)
+        map!(plot.attributes, [:tile_values, :color], color) do values, color
+            values === nothing && return color
+            return repeat(values[geometry.tiles]; inner=_VERTICES_PER_BOX)
+        end
+        visible = Symbol(:layer_visible_, code)
+        map!(plot.attributes, [:show_fixed, :hidden], visible) do show_fixed, hidden
+            return _is_drawn(geometry, show_fixed, hidden)
+        end
+        Makie.mesh!(
+            plot,
+            plot[points],
+            _box_faces(length(geometry.rects));
+            color=plot[color],
+            colormap=plot.colormap,
+            colorrange=plot.tile_colorrange,
+            nan_color=plot.nan_color,
+            visible=plot[visible],
+            inspector_label=(_, vertex, _) ->
+                _tile_label(geometry, _box_of(vertex), Makie.to_value(plot.tile_values)),
+        )
+        _plot_outlines!(plot, code, geometry, group_offset, plot[visible])
+    end
+    _plot_names!(plot, stack)
+    _plot_couplings!(plot, stack)
+    return plot
+end
+
+"""
+    _plot_couplings!(plot::StackPlot3D, stack::AbstractVector{LayerGeometry})
+
+Draw a line between each pair of coupled *Tiles* whose *Layers* are drawn, those touching the
+selection stronger, following the plot's attributes.
+"""
+function _plot_couplings!(plot, stack::AbstractVector{LayerGeometry})
+    map!(plot.attributes, [:couplings], :coupling_anchors) do couplings
+        return if couplings === nothing
+            _coupling_anchors(stack, ())
+        else
+            _coupling_anchors(stack, couplings)
+        end
+    end
+    Makie.to_value(plot.coupling_anchors)
+    map!(
+        plot.attributes,
+        [:coupling_anchors, :drawn_levels, :tile_shifts, :show_fixed, :hidden, :selection],
+        [:coupling_points, :coupling_selected_points],
+    ) do anchors, levels, shifts, show_fixed, hidden, selection
+        drawn = [_is_drawn(geometry, show_fixed, hidden) for geometry in stack]
+        (; ends, selected) = _coupling_lines(anchors, levels, shifts, drawn, selection)
+        points(keep) = [
+            Makie.Point3f(point...) for
+            (line, chosen) in zip(ends, selected) if keep(chosen) for point in line
+        ]
+        return points(!), points(identity)
+    end
+    Makie.linesegments!(
+        plot,
+        plot.coupling_points;
+        color=plot.coupling_color,
+        linewidth=plot.coupling_width,
+        visible=plot.show_couplings,
+        inspectable=false,
+    )
+    Makie.linesegments!(
+        plot,
+        plot.coupling_selected_points;
+        color=plot.coupling_highlight_color,
+        linewidth=plot.coupling_highlight_width,
+        visible=plot.show_couplings,
+        inspectable=false,
+    )
+    return nothing
+end
+
+# The lines sit on the top and bottom faces, which the meshes also draw; a small depth shift
+# towards the viewer keeps them from flickering in and out of the faces as the view turns.
+"""
+    _LINE_DEPTH_SHIFT
+
+How far the outlines are drawn towards the viewer, in Makie's depth units, so that they show
+over the faces they lie on.
+"""
+const _LINE_DEPTH_SHIFT = -1.0f-4
+
+"""
+    _plot_outlines!(plot::StackPlot3D, code, geometry::LayerGeometry, group_offset, visible)
+
+Draw, on the top and bottom faces of the *Layer* coded `code`, the edges of each *Tile*, each
+group's outline just inside its boundary over a dark halo, and the selection's outline, all
+following the plot's attributes.
+"""
+function _plot_outlines!(plot, code, geometry::LayerGeometry, group_offset, visible)
+    edges = Symbol(:layer_edges_, code)
+    map!(
+        plot.attributes, [:drawn_levels, :inset_length, :tile_shifts], edges
+    ) do levels, inset, shifts
+        rects = _inset_rects(geometry, inset)
+        (; ends, rects) = _outline(rects, geometry.tiles, 0)
+        return _face_points(ends, [shifts[geometry.tiles[k]] for k in rects], levels[code])
+    end
+    Makie.linesegments!(
+        plot,
+        plot[edges];
+        color=plot.edge_color,
+        linewidth=plot.edge_width,
+        depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
+    # A group's outline runs `group_offset` inside its boundary, so that where two groups meet
+    # both lines show.
+    outline, colours = Symbol(:layer_group_lines_, code), Symbol(:layer_group_colors_, code)
+    map!(
+        plot.attributes,
+        [:groups, :drawn_levels, :tile_shifts, :group_colors],
+        [outline, colours],
+    ) do groups, levels, shifts, palette
+        groups === nothing && return (Makie.Point3f[], Makie.RGBAf[])
+        owners = [groups[tile] for tile in geometry.tiles]
+        (; ends, rects) = _outline(geometry.rects, owners, group_offset)
+        points = _face_points(
+            ends, [shifts[geometry.tiles[k]] for k in rects], levels[code]
+        )
+        colors = Makie.to_color.(palette)
+        piece_colors = [colors[mod1(owners[k], length(colors))] for k in rects for _ in 1:2]
+        return points, [piece_colors; piece_colors]  # the top face's, then the bottom's
+    end
+    # A dark halo under each group's line keeps its colour apart from the colours of the
+    # Tiles it runs over, which a colormap may share.
+    halo_width = Symbol(:layer_group_halo_width_, code)
+    map!(width -> 2 * width, plot.attributes, [:group_width], halo_width)
+    Makie.linesegments!(
+        plot,
+        plot[outline];
+        color=plot.group_halo_color,
+        linewidth=plot[halo_width],
+        depth_shift=_LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
+    Makie.linesegments!(
+        plot,
+        plot[outline];
+        color=plot[colours],
+        linewidth=plot.group_width,
+        depth_shift=1.5 * _LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
+    selected = Symbol(:layer_selection_, code)
+    map!(
+        plot.attributes, [:selection, :drawn_levels, :inset_length, :tile_shifts], selected
+    ) do selection, levels, inset, shifts
+        chosen = Set(selection)
+        owners = [tile in chosen ? 1 : 0 for tile in geometry.tiles]
+        any(!iszero, owners) || return Makie.Point3f[]
+        (; ends, rects) = _outline(_inset_rects(geometry, inset), owners, 0)
+        return _face_points(ends, [shifts[geometry.tiles[k]] for k in rects], levels[code])
+    end
+    Makie.linesegments!(
+        plot,
+        plot[selected];
+        color=plot.selection_color,
+        linewidth=plot.selection_width,
+        depth_shift=2 * _LINE_DEPTH_SHIFT,
+        inspectable=false,
+        visible,
+    )
+    return nothing
+end
+
+"""
+    _box_of(vertex::Integer) -> Int
+
+Return the position, among a *Layer*'s rectangles, of the box that the mesh's vertex `vertex`
+belongs to.
+"""
+_box_of(vertex::Integer) = (vertex - 1) ÷ _VERTICES_PER_BOX + 1
+
+"""
+    _segment_points(ends, shifts, z::Real) -> Vector{Point3f}
+
+Return the pieces `ends` as the points `linesegments` draws, two per piece, at height `z`, each
+piece moved in the plane by its entry in `shifts`.
+"""
+function _segment_points(ends::AbstractVector, shifts::AbstractVector, z::Real)
+    points = Vector{Makie.Point3f}(undef, 2 * length(ends))
+    for (k, (((x1, y1), (x2, y2)), (dx, dy))) in enumerate(zip(ends, shifts))
+        points[2k - 1] = Makie.Point3f(x1 + dx, y1 + dy, z)
+        points[2k] = Makie.Point3f(x2 + dx, y2 + dy, z)
+    end
+    return points
+end
+
+"""
+    _face_points(ends, shifts, level) -> Vector{Point3f}
+
+Return the pieces `ends` as the points `linesegments` draws, once on the top face of `level`
+and once on its bottom face, in that order; `level` holds the face's `bottom` and `thickness`.
+"""
+function _face_points(ends::AbstractVector, shifts::AbstractVector, level)
+    top = _segment_points(ends, shifts, level.bottom + level.thickness)
+    return append!(top, _segment_points(ends, shifts, level.bottom))
+end
+
+"""
+    _plot_names!(plot::StackPlot3D, stack::AbstractVector{LayerGeometry})
+
+Draw each group's name at its centre, on the highest top face of the *Layers* drawn that hold
+it, following the plot's attributes.
+"""
+function _plot_names!(plot, stack::AbstractVector{LayerGeometry})
+    map!(
+        plot.attributes,
+        [:groups, :group_names, :drawn_levels, :tile_shifts, :show_fixed, :hidden],
+        [:name_positions, :name_texts],
+    ) do groups, names, levels, shifts, show_fixed, hidden
+        (groups === nothing || names === nothing) && return (Makie.Point3f[], String[])
+        centres = _group_centres(stack, groups).groups
+        positions, texts = Makie.Point3f[], String[]
+        for (group, (x, y)) in sort!(collect(centres))
+            checkbounds(Bool, names, group) || continue
+            tops = [
+                levels[code].bottom + levels[code].thickness for
+                (code, geometry) in enumerate(stack) if
+                _is_drawn(geometry, show_fixed, hidden) &&
+                    any(tile -> groups[tile] == group, geometry.tiles)
+            ]
+            isempty(tops) && continue
+            tile = findfirst(==(group), groups)
+            dx, dy = shifts[tile]
+            push!(positions, Makie.Point3f(x + dx, y + dy, maximum(tops)))
+            push!(texts, string(names[group]))
+        end
+        return positions, texts
+    end
+    Makie.text!(
+        plot,
+        plot.name_positions;
+        text=plot.name_texts,
+        align=(:center, :center),
+        visible=plot.show_names,
+        # A name is a label over the view, not a thing in it: drawn over everything, so that
+        # the boxes above its group never cut it.
+        overdraw=true,
+        inspectable=false,
+    )
+    return nothing
+end
+
+"""
+    Makie.extract_colormap(plot::StackPlot3D)
+
+Let `Colorbar(figure[1, 2], plot)` show the colours of a [`stackplot3d`](@ref), which every
+*Layer*'s mesh shares.
+"""
+Makie.extract_colormap(plot::StackPlot3D) = Makie.extract_colormap(first(plot.plots))
+
+"""
+    _VERTICES_PER_BOX
+
+The number of vertices [`_box_points`](@ref) gives each box: four for each of its six faces.
+"""
+const _VERTICES_PER_BOX = 24
+
+# Each box has 24 vertices, 4 for each face, rather than 8 shared by its faces: a vertex shared
+# by three faces takes the mean of their normals, and the box would be shaded as a rounded blob.
+"""
+    _box_points(rects, shifts, bottom::Real, top::Real) -> Vector{Point3f}
+
+Return the vertices of one box for each rectangle in `rects`, from `bottom` to `top`, each moved
+in the plane by its entry in `shifts`: 24 per box, 4 for each face in the order of
+[`_BOX_FACES`](@ref). `rects` holds `west`, `south`, `east` and `north` sides, and `shifts` a
+pair `(x, y)` for each rectangle.
+"""
+function _box_points(rects::AbstractVector, shifts::AbstractVector, bottom::Real, top::Real)
+    points = Vector{Makie.Point3f}(undef, _VERTICES_PER_BOX * length(rects))
+    vertex = 0
+    for (rect, (dx, dy)) in zip(rects, shifts)
+        xs = (rect.west + dx, rect.east + dx)
+        ys = (rect.south + dy, rect.north + dy)
+        zs = (bottom, top)
+        for quad in _BOX_FACES, (i, j, k) in quad
+            vertex += 1
+            points[vertex] = Makie.Point3f(xs[i], ys[j], zs[k])
+        end
+    end
+    return points
+end
+
+"""
+    _box_faces(nboxes::Integer) -> Matrix{Int}
+
+Return the triangles of `nboxes` boxes whose vertices [`_box_points`](@ref) gives, one per row:
+two for each face, wound counter-clockwise seen from outside.
+"""
+function _box_faces(nboxes::Integer)
+    faces = Matrix{Int}(undef, 12 * nboxes, 3)
+    for quad in 0:(6 * nboxes - 1)
+        start = 4 * quad
+        faces[2 * quad + 1, :] .= (start + 1, start + 2, start + 3)
+        faces[2 * quad + 2, :] .= (start + 1, start + 3, start + 4)
+    end
+    return faces
+end
+
+"""
+    _BOX_FACES
+
+The six faces of a box, each as its four corners `(i, j, k)`, where `i`, `j` and `k` pick the
+low (1) or high (2) value along x, y and z, in counter-clockwise order seen from outside.
+"""
+const _BOX_FACES = (
+    ((1, 1, 1), (1, 2, 1), (2, 2, 1), (2, 1, 1)),  # bottom, z low
+    ((1, 1, 2), (2, 1, 2), (2, 2, 2), (1, 2, 2)),  # top, z high
+    ((1, 1, 1), (2, 1, 1), (2, 1, 2), (1, 1, 2)),  # south, y low
+    ((1, 2, 1), (1, 2, 2), (2, 2, 2), (2, 2, 1)),  # north, y high
+    ((1, 1, 1), (1, 1, 2), (1, 2, 2), (1, 2, 1)),  # west, x low
+    ((2, 1, 1), (2, 2, 1), (2, 2, 2), (2, 1, 2)),  # east, x high
+)
