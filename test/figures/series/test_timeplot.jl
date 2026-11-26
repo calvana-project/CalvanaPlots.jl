@@ -168,9 +168,45 @@ end
         )
         @test Makie.to_value(third.points)[2][1] ≈ 2  # 7200 s in hours
     end
-    @testset "past the style's limit by default, the legend goes" begin
-        timeplot!(axis, [0.0, 1.0], ones(10, 2))
-        @test legend_labels(figure) === nothing
+    @testset "a call past the style's limit by default keeps its groups out" begin
+        timeplot!(axis, [0.0, 1.0], ones(11, 2))
+        @test legend_labels(figure) == ["slow", "fast", "Series 1"]
+    end
+end
+
+@testset "each call decides whether the legend names its own groups" begin
+    figure, axis, plot = timeplot([0.0, 1.0], [1.0, 2.0]; names=["off"], legend=false)
+    @test legend_labels(figure) === nothing
+    timeplot!(axis, [0.0, 1.0], [3.0, 4.0]; names=["on"])
+    @test legend_labels(figure) == ["on"]
+    @test_throws "legend is 1" timeplot([0.0, 1.0], [1.0, 2.0]; legend=1)
+end
+
+@testset "another quantity gets a value axis on the right, a third is refused" begin
+    power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0, nothing)
+    figure, axis, heat = timeplot(TIMEPLOT_RUN, 1)
+    watts = timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power, names=["P"])
+    right = only(
+        block for block in figure.content if block isa Makie.Axis && block !== axis
+    )
+    @test watts in right.scene.plots && !(watts in axis.scene.plots)
+    @test (right.yaxisposition[], right.ylabel[]) == (:right, "Power (W)")
+    @test axis.ylabel[] == "Temperature (°C)"
+    @test legend_labels(figure) == ["Tile 1", "P"]
+    @testset "the same quantity again joins its own axis" begin
+        more = timeplot!(axis, [0.0, 0.003], [3.0, 4.0]; quantity=power, names=["P2"])
+        @test more in right.scene.plots
+        again = timeplot!(axis, TIMEPLOT_RUN, 2)
+        @test again in axis.scene.plots
+    end
+    @testset "values with no quantity are drawn as given, on the left" begin
+        plain = timeplot!(axis, [0.0, 0.003], [50.0, 60.0]; names=["plain"])
+        @test plain in axis.scene.plots
+    end
+    @testset "a third quantity needs an axis of its own" begin
+        frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0, nothing)
+        message = "an axis shows two quantities at most, Temperature on the left and Power"
+        @test_throws message timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=frequency)
     end
 end
 
