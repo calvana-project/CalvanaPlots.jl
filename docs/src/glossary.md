@@ -15,6 +15,8 @@ what the engine's glossary says; each term below links to its entry there.
 | *Node* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
 | *Region* | [the plane](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-plane) |
 | *Root* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
+| *Run* | [simulation](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-simulation) |
+| *Step* | [simulation](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-simulation) |
 | *Tile* | [compile](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-compile) |
 
 ## Words of this package
@@ -24,7 +26,8 @@ docstrings; they are written plainly.
 
 | Word | Means |
 |---|---|
-| group | a set of *Tiles* a 3D view outlines and names together, and moves together in a radial explode, one number per *Tile* in `groups`: the *Tiles* of a selection of the tree, or of a domain |
+| group | a set of *Tiles*, or of series, a figure draws and names together, one number per *Tile* or per series in `groups`: the *Tiles* of a selection of the tree, or of a domain. A 3D view outlines a group and moves it as one in a radial explode; a figure over time draws a group's lines in one colour, with one legend entry |
+| series | one row of values over time, drawn as one line: a *Tile*'s temperature over a *Run*, or a row of numbers given |
 | selection | the *Tiles* a 3D view outlines in its highlight colour, in `selection`: what a click picked |
 | inset | the length every *Tile* of a 3D view is shrunk by on each side, so that neighbours stand apart |
 | explode | the gap a 3D view opens between each *Layer* and the one it rests on; a radial explode moves groups apart in the plane instead |
