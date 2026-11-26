@@ -1,0 +1,57 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# How Tiles are grouped, free of any plotting library: by the Node a given number of
+# levels below the Root on their Leaf's path.
+
+"""
+    _deepest_level(stack::AbstractVector{LayerGeometry}) -> Int
+
+Return the number of names in the longest *Leaf* path of `stack`, `0` where no *Tile* has
+one.
+"""
+function _deepest_level(stack::AbstractVector{LayerGeometry})
+    deepest = 0
+    for geometry in stack, leaf in geometry.leaves
+        leaf === nothing || (deepest = max(deepest, length(_path_names(leaf))))
+    end
+    return deepest
+end
+
+"""
+    _path_names(path::AbstractString) -> Vector{SubString{String}}
+
+Return the names in a *Leaf* path, from the *Root* down: `["GPU", "SM0"]` for `/GPU/SM0`.
+"""
+_path_names(path::AbstractString) = split(strip(path, '/'), '/'; keepempty=false)
+
+"""
+    _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
+        -> @NamedTuple{groups::Vector{Int}, names::Vector{String}}
+
+Group the *Tiles* of `stack` by the *Node* `level` names below the *Root* on their *Leaf*'s
+path: at level 1, every *Tile* under `/GPU` is one group. Return each *Tile*'s group, `0`
+for a *Tile* with no *Leaf* or a *Leaf* above `level`, and each group's path, by group
+number, numbered in the order of the *Tiles*.
+"""
+function _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
+    (; ntiles) = _tile_counts(stack)
+    groups = zeros(Int, ntiles)
+    names = String[]
+    numbers = Dict{String,Int}()
+    leaves = Vector{Union{String,Nothing}}(nothing, ntiles)
+    for geometry in stack, (tile, leaf) in zip(geometry.tiles, geometry.leaves)
+        leaves[tile] = leaf
+    end
+    for (tile, leaf) in enumerate(leaves)
+        leaf === nothing && continue
+        path_names = _path_names(leaf)
+        length(path_names) >= level || continue
+        node = "/" * join(path_names[1:level], '/')
+        groups[tile] = get!(numbers, node) do
+            push!(names, node)
+            return length(names)
+        end
+    end
+    return (; groups, names)
+end

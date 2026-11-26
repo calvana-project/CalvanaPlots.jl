@@ -28,10 +28,14 @@ which leaves each *Boundary Tile* in `nan_color`, as it does any `NaN`. The colo
 the first that applies:
 
 - `colorrange`, where one is given;
-- the range of the values of the *Tiles* drawn, where `relative` is set or no `quantity` is
-  named;
-- the standard range of `quantity`, fixed whatever the values, so that two views of one
-  quantity compare: `:temperature` is `(0, 120)`, in °C.
+- the range of the values of the *Tiles* drawn, where `relative` is set, or `quantity` is
+  `nothing` or has no range;
+- the range of `quantity`, fixed whatever the values, so that two views of one quantity
+  compare: [`TEMPERATURE`](@ref) spans 0 to 120 °C.
+
+`quantity`, a [`Quantity`](@ref), says what the values are. They are given in the engine's
+unit and shown in the quantity's: with `TEMPERATURE`, a value of `358.15`, in kelvin, is
+coloured and hovered as 85 °C. `colorrange` is in the unit shown.
 
 One range holds for every *Layer*, so a value has the same colour wherever it is drawn.
 `Colorbar(figure[1, 2], plot)` shows it. A vector can be replaced by another, a colour by
@@ -79,8 +83,8 @@ next drawn, where Makie reports the same message wrapped in an exception of its 
   for `groups` with not one number per *Tile*.
 - `ArgumentError` for an `inset` outside `0` to `1`, a `radial_centre` that is no group, and
   a coupling naming a *Tile* the stack does not hold.
-- `ArgumentError` for a `quantity` with no standard range, and for a `color` changed from
-  one colour to a vector of values or back.
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), and for a `color`
+  changed from one colour to a vector of values or back.
 
 # Examples
 ```jldoctest
@@ -97,14 +101,14 @@ julia> layers = [
 
 julia> stack = stack_geometry(regions, [1, 2], layers);
 
-julia> figure, scene, plot = stackplot3d(stack; color=[85.0]);  # one value per state
+julia> figure, scene, plot = stackplot3d(stack; color=[358.15]);  # one value per state
 
 julia> [child.visible[] for child in plot.plots if child isa Mesh]  # the air is hidden
 2-element Vector{Bool}:
  1
  0
 
-julia> plot.quantity = :temperature;
+julia> plot.quantity = CalvanaPlots.TEMPERATURE;
 
 julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not the values'
 (0.0, 120.0)
@@ -117,7 +121,7 @@ Makie.@recipe StackPlot3D (layers,) begin
     colormap = @inherit colormap :viridis
     "The range the colours span; left automatic, it follows `quantity` and `relative`."
     colorrange = Makie.automatic
-    "The quantity the values are, such as `:temperature`, whose standard range they span."
+    "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
     "Whether the colours span the range of the values of the *Tiles* drawn."
     relative = false
@@ -206,9 +210,10 @@ compute graph, so that a change of an attribute redraws only what follows from i
 function Makie.plot!(plot::StackPlot3D)
     # The Layers are read once, so the meshes are built once; only the attributes are live,
     # through Makie's compute graph: `map!` registers each derived attribute, and its inputs
-    # may change type later, as `quantity` does from `nothing` to a name. The graph is lazy
-    # and wraps what it throws in an exception of its own, so the values given are checked
-    # here first, to fail in the call that gave them with the errors the docstring names.
+    # may change type later, as `quantity` does from `nothing` to a `Quantity`. The graph is
+    # lazy and wraps what it throws in an exception of its own, so the values given are
+    # checked here first, to fail in the call that gave them with the errors the docstring
+    # names.
     stack = plot[1][]
     counts = _tile_counts(stack)
     _check_attributes(
@@ -224,7 +229,7 @@ function Makie.plot!(plot::StackPlot3D)
         ),
     )
     by_values = Makie.to_value(plot.color) isa AbstractVector
-    map!(plot.attributes, [:color], :tile_values) do color
+    map!(plot.attributes, [:color, :quantity], :tile_values) do color, quantity
         (color isa AbstractVector) == by_values || throw(
             ArgumentError(
                 "`color` was $(by_values ? "a vector of values" : "one colour") when the " *
@@ -233,7 +238,9 @@ function Makie.plot!(plot::StackPlot3D)
             ),
         )
         _check_color(color)
-        return by_values ? _tile_values(color, counts) : nothing
+        _check_quantity(quantity)
+        by_values || return nothing
+        return _to_shown_unit!(_tile_values(color, counts), quantity)
     end
     map!(plot.attributes, [:show_fixed, :hidden], :drawn_tiles) do show_fixed, hidden
         _check_hidden(hidden)
@@ -314,8 +321,12 @@ function Makie.plot!(plot::StackPlot3D)
             colorrange=plot.tile_colorrange,
             nan_color=plot.nan_color,
             visible=plot[visible],
-            inspector_label=(_, vertex, _) ->
-                _tile_label(geometry, _box_of(vertex), Makie.to_value(plot.tile_values)),
+            inspector_label=(_, vertex, _) -> _tile_label(
+                geometry,
+                _box_of(vertex),
+                Makie.to_value(plot.tile_values),
+                Makie.to_value(plot.quantity),
+            ),
         )
         _plot_outlines!(plot, code, geometry, touching, group_offset, plot[visible])
     end

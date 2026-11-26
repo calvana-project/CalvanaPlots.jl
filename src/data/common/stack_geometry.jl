@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# What a 3D view of a chip draws, free of any plotting library: each *Layer* as the
+# A chip's geometry as a figure draws it, free of any plotting library: each *Layer* as the
 # rectangles of its *Tiles*, placed between its bottom face and its top face.
 
 """
@@ -239,16 +239,25 @@ function _to_be_deleted_layer_names_and_bottoms(
 end
 
 """
-    _tile_label(geometry::LayerGeometry, box::Integer, values) -> String
+    _tile_label(geometry::LayerGeometry, box::Integer, values, quantity) -> String
 
 Return what hovering the `box`-th rectangle of `geometry` shows: its *Tile*'s number, its
-*Layer*, its *Leaf*, and its value where `values`, one per *Tile*, is not `nothing`.
+*Layer*, its *Leaf*, and its value where `values`, one per *Tile*, is not `nothing`, named
+and in the unit of `quantity` where it is a [`Quantity`](@ref).
 """
-function _tile_label(geometry::LayerGeometry, box::Integer, values)
+function _tile_label(geometry::LayerGeometry, box::Integer, values, quantity)
     tile = geometry.tiles[box]
     leaf = something(geometry.leaves[box], "no Leaf")
     label = "Tile $tile, $(geometry.name)\n$leaf"
     values === nothing && return label
     value = values[tile]
-    return label * "\nvalue " * (isnan(value) ? "none" : string(round(value; sigdigits=4)))
+    name = quantity === nothing ? "value" : quantity.label
+    isnan(value) && return label * "\n" * name * " none"
+    shown = string(round(value; sigdigits=4))
+    return label *
+           "\n" *
+           name *
+           " " *
+           shown *
+           (quantity === nothing ? "" : " " * quantity.unit)
 end

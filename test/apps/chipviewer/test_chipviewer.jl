@@ -41,13 +41,18 @@ tree:
         chip, catalog; metrics=(temperature=[60.0, 90.0], power=[1.0, 2.0])
     )
 
-    @testset "opens on the first metric, in its standard range" begin
-        @test plot.quantity[] === :temperature
+    colorbar = only(filter(block -> block isa Makie.Colorbar, figure.content))
+    @testset "opens on the first metric, as its standard quantity" begin
+        @test plot.quantity[] === CalvanaPlots.TEMPERATURE
         @test controls.metric.selection[] == "temperature"
+        @test colorbar.label[] == "Temperature (°C)"
     end
     @testset "the metric menu recolours, and none leaves the Tiles plain" begin
-        controls.metric.i_selected[] = 3  # power, which has no standard range
+        controls.metric.i_selected[] = 3  # power, which is no standard quantity
         @test plot.quantity[] === nothing
+        @test colorbar.label[] == "power"
+        controls.metric.i_selected[] = 2  # temperature again
+        @test colorbar.label[] == "Temperature (°C)"
         controls.metric.i_selected[] = 1  # none
         @test all(isnan, Makie.to_value(plot.tile_values))
     end

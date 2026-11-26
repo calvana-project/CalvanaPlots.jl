@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The outlines a 3D view of a chip draws on the Tiles' faces, free of any plotting library:
-# the edges of each Tile, and the boundary of each group.
+# The outlines a figure draws on the Tiles' faces, free of any plotting library: the edges
+# of each Tile, and the boundary of each group.
 
 """
     _outline(rects, owners, offset::Real)

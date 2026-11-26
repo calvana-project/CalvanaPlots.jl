@@ -1,0 +1,20 @@
+# Figures
+
+Internal names that decide what a figure draws, free of Makie (the colour range, the outlines,
+which *Layers* are drawn, where each box is placed, the coupling lines, the checks of what a
+caller gives), and the recipes that draw it with Makie. They are not part of the API and may
+change in any release.
+
+```@autodocs
+Modules = [CalvanaPlots]
+Public = false
+Pages = [
+    "figures/common/colors.jl",
+    "figures/common/outlines.jl",
+    "figures/stack3d/visibility.jl",
+    "figures/stack3d/placement.jl",
+    "figures/stack3d/couplings.jl",
+    "figures/stack3d/checks.jl",
+    "figures/stack3d/stackplot3d.jl",
+]
+```

@@ -6,40 +6,6 @@
 # and again whenever one changes.
 
 """
-    _check_color(color)
-
-Throw `ArgumentError` for a `color` that is a vector of anything but numbers: a vector
-colours by value, one colour is given alone.
-"""
-function _check_color(color)
-    color isa AbstractVector &&
-        !(eltype(color) <: Real) &&
-        throw(
-            ArgumentError(
-                "color is a vector of $(eltype(color)); expected numbers, " *
-                "one per Tile or one per state, or a single colour",
-            ),
-        )
-    return nothing
-end
-
-"""
-    _check_quantity(quantity)
-
-Throw `ArgumentError`, listing the quantities known, for a `quantity` with no standard
-range; `nothing` names none.
-"""
-function _check_quantity(quantity)
-    (quantity === nothing || haskey(_STANDARD_RANGES, quantity)) && return nothing
-    return throw(
-        ArgumentError(
-            "no standard colour range for quantity :$quantity; expected one of " *
-            join((":$name" for name in sort!(collect(keys(_STANDARD_RANGES)))), ", "),
-        ),
-    )
-end
-
-"""
     _check_inset(inset)
 
 Throw `ArgumentError` for an `inset` outside 0 to 1, the fraction of the largest inset it

@@ -7,6 +7,7 @@
 
 using CalvanaPlots
 using CalvanaPlots: LayerGeometry, stack_geometry
+using CalvanaEngine.Geometry: AARect, AARegion
 using Makie: Makie
 
 """
@@ -15,3 +16,35 @@ using Makie: Makie
 Return the meshes among `plot`'s children: one for each *Layer* drawn, in *Layer* order.
 """
 meshes(plot) = filter(child -> child isa Makie.Mesh, plot.plots)
+
+# Two die Tiles (states) and one Tile of ambient air (a Boundary Tile), numbered as compile
+# does.
+const STACK_WITH_BOUNDARY = stack_geometry(
+    [
+        AARegion(AARect(0, 0, 2, 2)),
+        AARegion(AARect(2, 0, 4, 2)),
+        AARegion(AARect(0, 0, 4, 2)),
+    ],
+    [1, 1, 2],
+    [
+        (name=:DIE, bottom=0.0, thickness=0.7, fixed=false),
+        (name=:AMBIENT, bottom=0.7, thickness=1.0, fixed=true),
+    ],
+)
+
+# Three die Tiles whose Leaf paths are two and three names deep, and a heat sink Tile with
+# none.
+const STACK_WITH_LEAVES = stack_geometry(
+    [
+        AARegion(AARect(0, 0, 1, 1)),
+        AARegion(AARect(1, 0, 2, 1)),
+        AARegion(AARect(0, 1, 2, 2)),
+        AARegion(AARect(-1, -1, 3, 3)),
+    ],
+    [1, 1, 1, 2],
+    [
+        (name=:DIE, bottom=0.0, thickness=0.1, fixed=false),
+        (name=:SINK, bottom=0.1, thickness=5.0, fixed=false),
+    ];
+    leaves=["/GPU/SM0/A", "/GPU/SM0/B", "/GPU/IO", nothing],
+)

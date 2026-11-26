@@ -87,8 +87,15 @@ end
         plot.color = [50.0, 90.0, 25.0]
         plot.show_fixed = true
         @test all(mesh.colorrange[] == Float32[25, 90] for mesh in meshes(plot))
-        plot.quantity = :temperature
+        plot.quantity = CalvanaPlots.TEMPERATURE
         @test die.colorrange[] == Float32[0, 120]
+        kelvin = [323.15, 363.15, 298.15]
+        plot.color = kelvin  # shown in °C
+        @test die.color[] ≈ [fill(50.0f0, 24); fill(90.0f0, 24)]
+        @test kelvin == [323.15, 363.15, 298.15]  # the caller's vector is left as it was
+        plot.quantity = nothing
+        @test die.color[] ≈ [fill(323.15f0, 24); fill(363.15f0, 24)]
+        plot.quantity = CalvanaPlots.TEMPERATURE
         plot.relative = true
         @test die.colorrange[] == Float32[25, 90]
         plot.colorrange = (0, 200)
@@ -106,6 +113,15 @@ end
     @testset "refuses a change from values to one colour, asking for a new plot" begin
         @test_throws "make a new plot" (plot.color = :red)
     end
+end
+
+@testset "a quantity set later as a Symbol is refused where it is resolved" begin
+    # A plot of its own, with no colour bar: one resolves the colours as soon as a value is
+    # set, which would raise the error at the assignment instead.
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; color=[1.0, 2.0])
+    plot.quantity = :temperature
+    @test_throws "expected a Quantity" Makie.to_value(plot.tile_values)
 end
 
 @testset "stackplot3d arranges the view live" begin
@@ -208,10 +224,22 @@ end
         @test label == "Tile 2, DIE\n/B\nvalue 90.0"
     end
     @testset "a Tile with no value or no Leaf says so" begin
-        @test CalvanaPlots._tile_label(last(stack), 1, [50.0, 90.0, NaN]) ==
+        @test CalvanaPlots._tile_label(last(stack), 1, [50.0, 90.0, NaN], nothing) ==
             "Tile 3, AMBIENT\nno Leaf\nvalue none"
-        @test CalvanaPlots._tile_label(last(stack), 1, nothing) ==
+        @test CalvanaPlots._tile_label(last(stack), 1, nothing, nothing) ==
             "Tile 3, AMBIENT\nno Leaf"
+    end
+    @testset "a value of a quantity is named, in the unit shown" begin
+        @test CalvanaPlots._tile_label(
+            first(stack), 2, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
+        ) == "Tile 2, DIE\n/B\nTemperature 90.0 °C"
+        @test CalvanaPlots._tile_label(
+            last(stack), 1, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
+        ) == "Tile 3, AMBIENT\nno Leaf\nTemperature none"
+        plot.color = [323.15, 363.15]
+        plot.quantity = CalvanaPlots.TEMPERATURE
+        @test die.inspector_label[](die, 25, nothing) ==
+            "Tile 2, DIE\n/B\nTemperature 90.0 °C"
     end
     @testset "the lines and names leave the hover to the Tiles below" begin
         @test !any(line.inspectable[] for line in lines)
@@ -229,7 +257,9 @@ end
 @testset "stackplot3d refuses a wrong value in the call that gives it, as documented" begin
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     @test_throws DimensionMismatch stackplot3d(stack; color=[1.0])
-    @test_throws ArgumentError stackplot3d(stack; color=[1.0, 2.0], quantity=:power)
+    @test_throws "expected a Quantity" stackplot3d(
+        stack; color=[1.0, 2.0], quantity=:temperature
+    )
     @test_throws ArgumentError stackplot3d(stack; color=[:red, :blue])
     @test_throws ArgumentError stackplot3d(stack; inset=-0.5)
     @test_throws ArgumentError stackplot3d(stack; hidden=:DIE)

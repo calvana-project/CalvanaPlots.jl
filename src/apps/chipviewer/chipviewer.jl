@@ -15,10 +15,11 @@ GLMakie for a window.
 
 `metrics` is a NamedTuple of vectors, each with one value per *Tile* or one per state, as
 [`stackplot3d`](@ref) takes them, listed in the metric menu in its order: for example
-`(temperature=T, power=P)`. A metric named like a quantity with a standard range spans that
-range unless "relative" is on: `temperature`, in °C, spans 0 to 120, so temperatures in
-kelvin are converted first. A *Tile* with no value, `NaN`, is drawn grey: give `NaN`, not
-`0`, for a *Tile* the quantity does not apply to, such as the power of a heatsink.
+`(temperature=T, power=P)`. A metric named like a standard [`Quantity`](@ref) is taken to be
+it: `temperature` is [`TEMPERATURE`](@ref), given in kelvin, as the engine gives it, shown
+in °C, and spanning 0 to 120 °C unless "relative" is on. The colour bar names it and its
+unit. A *Tile* with no value, `NaN`, is drawn grey: give `NaN`, not `0`, for a *Tile* the
+quantity does not apply to, such as the power of a heatsink.
 
 Throws `ArgumentError` for a metric named `none`, the menu's entry for no metric, and
 `DimensionMismatch` for one with neither one value per *Tile* nor one per state.
@@ -74,7 +75,7 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
     Makie.Colorbar(
         figure[1, 3],
         plot;
-        label=first_metric === nothing ? "" : string(first_metric),
+        label=_colorbar_label(first_metric),
         tellheight=false,
         height=Makie.Relative(0.6),
     )
@@ -137,12 +138,15 @@ function _check_metrics(metrics::NamedTuple, counts)
 end
 
 """
-    _standard_quantity(name) -> Union{Symbol,Nothing}
+    _colorbar_label(name) -> String
 
-Return `name` where it is a quantity with a standard colour range, and `nothing` otherwise.
+Return the colour bar's label for the metric `name`: a standard quantity's label and unit,
+the name itself for another metric, and nothing for none.
 """
-function _standard_quantity(name)
-    return name !== nothing && haskey(_STANDARD_RANGES, name) ? name : nothing
+function _colorbar_label(name)
+    name === nothing && return ""
+    quantity = _standard_quantity(name)
+    return quantity === nothing ? string(name) : "$(quantity.label) ($(quantity.unit))"
 end
 
 """
@@ -187,7 +191,7 @@ function _colour_controls!(panel, plot, figure, metrics, nothing_shown)
         name = choice == "none" ? nothing : Symbol(choice)
         plot.color = name === nothing ? nothing_shown : metrics[name]
         plot.quantity = _standard_quantity(name)
-        return colorbar.label = name === nothing ? "" : string(name)
+        return colorbar.label = _colorbar_label(name)
     end
     Makie.on(active -> plot.relative = active, relative.active)
     return metric, relative
