@@ -20,6 +20,14 @@ using CalvanaEngine.Simulation: tile_temperatures, times
         @test series.values == [record.start[[3]] tile_temperatures(record)[[3], :]]
         @test_throws "needs the chip's catalog" CalvanaPlots._run_series(record, "/CORE")
     end
+    @testset "a record of a later call starts where that call began" begin
+        simulate!(run, 0.001; F=(CLK=2e9,))
+        later = records(run)[2]
+        @test CalvanaPlots._run_series(later, 1).times[1] == later.first_step * later.dt > 0
+    end
+    @testset "the last Tile is on the chip" begin
+        @test size(CalvanaPlots._run_series(run, 5).values, 1) == 1
+    end
     @testset "a Tile the chip does not hold is refused, naming the count" begin
         @test_throws "Tile 9 is not on this chip, which has 5 Tiles" CalvanaPlots._run_series(
             run, 9

@@ -29,6 +29,7 @@ end
 @testset "a time unit named, or refused listing those known" begin
     @test CalvanaPlots._named_time_unit("min") == (unit="min", factor=60.0)
     @test CalvanaPlots._named_time_unit("µs") == (unit="µs", factor=1e-6)
+    @test CalvanaPlots._named_time_unit("ns") == (unit="ns", factor=1e-9)
     @test_throws "no time unit named \"days\"; expected one of \"ns\"" CalvanaPlots._named_time_unit(
         "days"
     )

@@ -32,10 +32,10 @@ catalog, which a `ChipRun` holds and a record does not.
 
 # From numbers
 
-`times` are in s, ascending and finite. `values` is one series as a vector, or several as the rows of a
-matrix, one column per time, as the engine lays out *Tiles* × *Steps*. `groups` holds one
-group number per series, from 1, and `names` one name per group; left out, each series is a
-group of its own, named `Series 1`, `Series 2`, …
+`times` are in s, ascending and finite. `values` is one series as a vector, or several as
+the rows of a matrix, one column per time, as the engine lays out *Tiles* × *Steps*.
+`groups` holds one group number per series, from 1, and `names` one name per group; left
+out, each series is a group of its own, named `Series 1`, `Series 2`, … across the axis.
 
 # What is drawn
 
@@ -50,11 +50,14 @@ group of its own, named `Series 1`, `Series 2`, …
   keeping, in each of $(_STYLE.columns) equal slices of the time span, the first, last,
   smallest and largest point, so that no peak is lost. Zooming in shows no more than that.
 - The legend stands to the right of the axis and names the groups of every `timeplot` in
-  it. `legend` shows it, by default where they hold $(_STYLE.legend_max_entries) groups or
-  fewer, and removes it otherwise. It is made with the plot: setting it later changes
-  nothing. An axis label already set is left as it is.
-- `timeplot!` into an axis that holds a `timeplot` already draws in the time unit there, and
-  its groups take the colours after those already used.
+  it. An axis `timeplot` makes has a layout of its own, which keeps the legend within the
+  cell asked for; beside an axis of the caller's, whatever is to its right moves one column
+  further. `legend` shows it, by default where they hold $(_STYLE.legend_max_entries)
+  groups or fewer, and removes it otherwise. It is made with the plot: setting it later
+  changes nothing. An axis label already set is left as it is.
+- `timeplot!` into an axis that holds a `timeplot` already draws in the time unit there,
+  warning where `time_unit` names another, and its groups take the colours after those
+  already used.
 - `figure` and `axis` hold attributes for the figure and the axis `timeplot` makes, as in
   Makie's own plotting functions: `axis=(; title="Die")`.
 
@@ -152,11 +155,19 @@ end
 """
     _shown_time_unit(time_unit, times) -> @NamedTuple{unit::String, factor::Float64}
 
-Return the unit the time axis is in: the one named `time_unit`, or, where it is `nothing`,
-the one that reads best for `times`, in s.
+Return the unit the time axis is in: the one named `time_unit`, a string or a `Symbol`, or,
+where it is `nothing`, the one that reads best for `times`, in s. Throws `ArgumentError` for
+a `time_unit` of any other kind, or naming no unit.
 """
-_shown_time_unit(time_unit::AbstractString, times) = _named_time_unit(time_unit)
+function _shown_time_unit(time_unit::Union{AbstractString,Symbol}, times)
+    return _named_time_unit(String(time_unit))
+end
 _shown_time_unit(::Nothing, times) = _time_unit(maximum(times; init=0.0))
+function _shown_time_unit(time_unit, times)
+    return throw(
+        ArgumentError("time_unit is $(repr(time_unit)); expected a name such as \"ms\"")
+    )
+end
 
 """
     _group_count(plot::TimePlot) -> Int
@@ -192,26 +203,40 @@ end
 Make the one legend of `axis`, in the cell to its right, naming the groups of every
 `timeplot` in it, in the order drawn; where `legend` is `false`, or `nothing` and they hold
 more groups than the style shows a legend for, remove it instead. A legend already in that
-cell is replaced.
+cell is replaced; anything else there is moved one column right, to make room. Groups with
+no name given are named `Series 1`, `Series 2`, … across the axis.
 """
 function _legend!(axis, legend)
-    content = Makie.GridLayoutBase.gridcontent(axis)
-    cell = content.parent[content.span.rows, last(content.span.cols) + 1]
+    cell = _legend_cell(axis)
     foreach(delete!, filter(block -> block isa Makie.Legend, Makie.contents(cell)))
-    plots = [plot for plot in axis.scene.plots if plot isa TimePlot]
     elements, names = Makie.LineElement[], String[]
-    for plot in plots
-        count = _group_count(plot)
+    for plot in axis.scene.plots
+        plot isa TimePlot || continue
         colors = Makie.to_value(plot.colors)
         given = Makie.to_value(plot.names)
-        for group in 1:count
-            push!(elements, Makie.LineElement(; color=_group_color(colors, group, 1)))
-            push!(names, given === nothing ? "Series $group" : string(given[group]))
+        for group in 1:_group_count(plot)
+            color = _group_color(colors, group, 1)
+            push!(elements, Makie.LineElement(; color, linewidth=2))
+            push!(names, given === nothing ? "Series $(length(names) + 1)" : given[group])
         end
     end
     something(legend, length(names) <= _STYLE.legend_max_entries) || return nothing
     Makie.Legend(cell, elements, names)
     return nothing
+end
+
+"""
+    _legend_cell(axis) -> Makie.GridPosition
+
+Return the cell to the right of `axis` in its layout, after inserting a column there where
+the cell holds anything but a legend.
+"""
+function _legend_cell(axis)
+    content = Makie.GridLayoutBase.gridcontent(axis)
+    layout, rows, column = content.parent, content.span.rows, last(content.span.cols) + 1
+    occupied = any(block -> !(block isa Makie.Legend), Makie.contents(layout[rows, column]))
+    occupied && Makie.GridLayoutBase.insertcols!(layout, column, 1)
+    return layout[rows, column]
 end
 
 function timeplot!(
@@ -226,9 +251,12 @@ function timeplot!(
     if !isempty(earlier)
         # Joining an axis that holds a timeplot: its time unit, and the colours after those
         # its groups used, so that the new lines neither rescale nor repeat a colour.
-        get!(attributes, :time_unit) do
-            return Makie.to_value(first(earlier).shown_time_unit).unit
-        end
+        unit = Makie.to_value(first(earlier).shown_time_unit).unit
+        given = get(attributes, :time_unit, nothing)
+        given === nothing ||
+            String(given) == unit ||
+            @warn "the axis's time is in $unit; drawing in $unit, not $(repr(given))"
+        attributes[:time_unit] = unit
         used = sum(_group_count, earlier)
         colors = collect(get(attributes, :colors, Makie.wong_colors()))
         attributes[:colors] = circshift(colors, -used)
@@ -267,8 +295,18 @@ function timeplot(
 end
 
 function timeplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    ax = Makie.Axis(position; axis...)
+    ax = _timeplot_axis(position, axis)
     return Makie.AxisPlot(ax, timeplot!(ax, args...; kwargs...))
+end
+
+"""
+    _timeplot_axis(position, attributes) -> Makie.Axis
+
+Make an axis with `attributes` in a layout of its own at `position`, so that its legend, to
+its right, stays within the cell asked for.
+"""
+function _timeplot_axis(position, attributes)
+    return Makie.Axis(Makie.GridLayout(position)[1, 1]; attributes...)
 end
 
 """
@@ -279,6 +317,6 @@ Make a figure with the attributes `figure`, an axis in its first cell with the a
 """
 function _timeplot_figure(figure, axis, args...; kwargs...)
     fig = Makie.Figure(; figure...)
-    ax = Makie.Axis(fig[1, 1]; axis...)
+    ax = _timeplot_axis(fig[1, 1], axis)
     return Makie.FigureAxisPlot(fig, ax, timeplot!(ax, args...; kwargs...))
 end

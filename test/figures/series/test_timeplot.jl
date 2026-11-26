@@ -118,7 +118,7 @@ end
     labelled = Makie.Axis(figure[2, 1]; xlabel="when")
     timeplot!(labelled, TIMEPLOT_RUN, 2)
     @test labelled.xlabel[] == "when"
-    placed = timeplot(figure[1, 2], [0.0, 120.0], [1.0, 2.0])
+    placed = timeplot(figure[3, 1], [0.0, 120.0], [1.0, 2.0])
     @test placed.axis.xlabel[] == "Time (min)"
 end
 
@@ -126,6 +126,32 @@ end
     figure, axis, plot = timeplot(TIMEPLOT_RUN, 1)
     legend = only(filter(block -> block isa Makie.Legend, figure.content))
     @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
+end
+
+@testset "two panels side by side each keep their legend in their own cell" begin
+    figure = Makie.Figure()
+    left = timeplot(figure[1, 1], [0.0, 1.0], [1.0, 2.0])
+    right = timeplot(figure[1, 2], [0.0, 1.0], [1.0, 2.0])
+    legends = filter(block -> block isa Makie.Legend, figure.content)
+    parents = [Makie.GridLayoutBase.gridcontent(legend).parent for legend in legends]
+    axes = [Makie.GridLayoutBase.gridcontent(ax).parent for ax in (left.axis, right.axis)]
+    @test length(legends) == 2 && Set(parents) == Set(axes) && !(axes[1] === axes[2])
+end
+
+@testset "beside an axis of the caller's, what stands to its right moves over" begin
+    figure = Makie.Figure()
+    mine, other = Makie.Axis(figure[1, 1]), Makie.Axis(figure[1, 2])
+    timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
+    @test Makie.GridLayoutBase.gridcontent(other).span.cols == 3:3
+    @testset "after the last column of an axis spanning several" begin
+        figure = Makie.Figure()
+        wide = Makie.Axis(figure[1, 1:2])
+        timeplot!(wide, [0.0, 1.0], [1.0, 2.0])
+        legend = only(filter(block -> block isa Makie.Legend, figure.content))
+        @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 3:3
+    end
 end
 
 @testset "a second timeplot in an axis keeps its unit, takes new colours, joins its legend" begin
@@ -136,6 +162,12 @@ end
     @test legend_labels(figure) == ["slow", "fast"]
     @test Makie.to_value(first_plot.point_colors)[1] !=
         Makie.to_value(second.point_colors)[1]
+    @testset "a unit given on the second call yields to the axis's, with a warning" begin
+        third = @test_logs (:warn, r"drawing in h, not \"ms\"") timeplot!(
+            axis, [0.0, 7200.0], [1.0, 2.0]; time_unit="ms"
+        )
+        @test Makie.to_value(third.points)[2][1] ≈ 2  # 7200 s in hours
+    end
     @testset "past the style's limit by default, the legend goes" begin
         timeplot!(axis, [0.0, 1.0], ones(10, 2))
         @test legend_labels(figure) === nothing
@@ -146,6 +178,20 @@ end
     figure, axis, plot = timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="µs")
     @test axis.xlabel[] == "Time (µs)"
     @test Makie.to_value(plot.points)[2][1] ≈ 2000
+    @test timeplot([0.0, 0.002], [1.0, 2.0]; time_unit=:ms).axis.xlabel[] == "Time (ms)"
+    @test_throws "time_unit is 3" timeplot([0.0, 1.0], [1.0, 2.0]; time_unit=3)
+end
+
+@testset "a second call's groups take the next colours, and the legend shows them" begin
+    figure, axis, first_plot = timeplot([0.0, 1.0], [1.0 2.0; 3.0 4.0])  # two groups
+    second = timeplot!(axis, [0.0, 1.0], [5.0, 6.0])
+    palette = Makie.wong_colors()
+    @test Makie.RGBf(Makie.to_value(second.point_colors)[1]) == Makie.RGBf(palette[3])
+    @test legend_labels(figure) == ["Series 1", "Series 2", "Series 3"]
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    swatches = [entry.elements[1] for entry in only(legend.entrygroups[])[2]]
+    @test Makie.RGBf(swatches[3].linecolor[]) == Makie.RGBf(palette[3])
+    @test all(swatch.linewidth[] == 2 for swatch in swatches)
 end
 
 @testset "a value given wrong is refused in the call that gives it, as documented" begin
