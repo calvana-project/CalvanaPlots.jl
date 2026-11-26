@@ -103,17 +103,17 @@ function Makie.plot!(plot::TimePlot)
     # The compute graph wraps what it throws in an exception of its own, so the values given
     # are checked here first, to fail in the call that gave them with the errors the
     # docstring names; a value set later is checked again where the graph resolves it.
-    _check_series(
+    _check_timeplot(
         Makie.to_value(plot.times),
-        _series_matrix(Makie.to_value(plot.values)),
-        Makie.to_value(plot.groups),
-        Makie.to_value(plot.names),
+        Makie.to_value(plot.values),
+        (;
+            groups=Makie.to_value(plot.groups),
+            names=Makie.to_value(plot.names),
+            quantity=Makie.to_value(plot.quantity),
+            time_unit=Makie.to_value(plot.time_unit),
+            legend=Makie.to_value(plot.legend),
+        ),
     )
-    _check_quantity(Makie.to_value(plot.quantity))
-    legend = Makie.to_value(plot.legend)
-    legend isa Union{Bool,Nothing} ||
-        throw(ArgumentError("legend is $(repr(legend)); expected true, false or nothing"))
-    _shown_time_unit(Makie.to_value(plot.time_unit), Makie.to_value(plot.times))
     map!(
         plot.attributes,
         [:times, :values, :groups, :names, :quantity, :colors, :time_unit],
@@ -157,6 +157,28 @@ function _group_color(colors, group::Integer, size::Integer)
     color = Makie.to_color(colors[mod1(group, length(colors))])
     size > _STYLE.crowded_group || return Makie.RGBAf(color)
     return Makie.RGBAf(Makie.RGBf(color), _STYLE.crowded_alpha)
+end
+
+"""
+    _check_timeplot(times, values, given)
+
+Throw the error each value in `given` would raise when drawn, so that a wrong value fails in
+the call that gave it, before anything is made: `given` holds what a `timeplot` takes beside
+`times` and `values`, each `nothing` where left out.
+"""
+function _check_timeplot(times, values, given)
+    _check_series(
+        times,
+        _series_matrix(values),
+        get(given, :groups, nothing),
+        get(given, :names, nothing),
+    )
+    _check_quantity(get(given, :quantity, nothing))
+    legend = get(given, :legend, nothing)
+    legend isa Union{Bool,Nothing} ||
+        throw(ArgumentError("legend is $(repr(legend)); expected true, false or nothing"))
+    _shown_time_unit(get(given, :time_unit, nothing), times)
+    return nothing
 end
 
 """
@@ -301,13 +323,13 @@ end
 Make the one legend of `axis`, in the cell to its right, naming the groups of every
 `timeplot` in it and in the axis sharing its cell whose `legend` asks for one: where it is
 `nothing`, a plot of no more groups than the style shows a legend for. With none to name,
-there is no legend. A legend already in that cell is replaced; anything else there is moved
-one column right, to make room. Groups with no name given are named `Series 1`, `Series 2`,
-… across the axis.
+there is no legend. The legend made for `axis` before is replaced; anything else in that
+cell, a legend of the caller's among it, is moved one column right, to make room. Groups
+with no name given are named `Series 1`, `Series 2`, … across the axis.
 """
 function _legend!(axis)
-    cell = _legend_cell(axis)
-    foreach(delete!, filter(block -> block isa Makie.Legend, Makie.contents(cell)))
+    old = pop!(_LEGENDS, axis, nothing)
+    old === nothing || delete!(old)
     elements, names = Makie.LineElement[], String[]
     unnamed = 0
     for plot in _timeplots(axis)
@@ -320,24 +342,39 @@ function _legend!(axis)
         for group in 1:count
             color = _group_color(colors, group, 1)
             push!(elements, Makie.LineElement(; color, linewidth=2))
-            name = given === nothing ? "Series $(unnamed - count + group)" : given[group]
+            name = if given === nothing
+                "Series $(unnamed - count + group)"
+            else
+                string(given[group])
+            end
             push!(names, name)
         end
     end
-    isempty(names) || Makie.Legend(cell, elements, names)
+    isempty(names) || (_LEGENDS[axis] = Makie.Legend(_legend_cell(axis), elements, names))
     return nothing
 end
+
+"""
+    _LEGENDS
+
+The legend `timeplot` made for each axis, so that a later call replaces it and leaves any
+other legend alone.
+"""
+const _LEGENDS = WeakKeyDict{Makie.Axis,Makie.Legend}()
 
 """
     _legend_cell(axis) -> Makie.GridPosition
 
 Return the cell to the right of `axis` in its layout, after inserting a column there where
-the cell holds anything but a legend.
+anything stands in that cell, whatever its span.
 """
 function _legend_cell(axis)
     (; layout, rows, cols) = _cell(axis)
     column = last(cols) + 1
-    occupied = any(block -> !(block isa Makie.Legend), Makie.contents(layout[rows, column]))
+    occupied = any(Makie.contents(layout)) do block
+        span = Makie.GridLayoutBase.gridcontent(block).span
+        return column in span.cols && !isdisjoint(span.rows, rows)
+    end
     occupied && Makie.GridLayoutBase.insertcols!(layout, column, 1)
     return layout[rows, column]
 end
@@ -349,6 +386,8 @@ function timeplot!(
     kwargs...,
 )
     attributes = Dict{Symbol,Any}(kwargs)
+    # Checked before anything is made, so that a call refused leaves the figure as it was.
+    _check_timeplot(times, values, NamedTuple(attributes))
     earlier = _timeplots(axis)
     if !isempty(earlier)
         # Joining an axis that holds a timeplot: its time unit, and the colours after those
@@ -356,7 +395,7 @@ function timeplot!(
         unit = Makie.to_value(first(earlier).shown_time_unit).unit
         given = get(attributes, :time_unit, nothing)
         given === nothing ||
-            String(given) == unit ||
+            _shown_time_unit(given, times).unit == unit ||
             @warn "the axis's time is in $unit; drawing in $unit, not $(repr(given))"
         attributes[:time_unit] = unit
         used = sum(_group_count, earlier)

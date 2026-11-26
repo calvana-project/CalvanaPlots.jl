@@ -12,16 +12,9 @@ using Makie: Makie
     # reports errors deep inside Base on paths no value can take, which change with each
     # new dependency and Julia release.
     JET.test_package(CalvanaPlots; target_modules=(CalvanaPlots,))
-    # The second pass leaves out what fails inside Makie and its layout package,
-    # GridLayoutBase: analysed at the types a call into them declares, their layout and
-    # scene code reports field errors no value reaches, such as a `GridLayoutBase.Mixed`
-    # asked for its `padding`. A typo of this package's own still fails in Base, outside
-    # both, and is still reported.
-    JET.test_package(
-        CalvanaPlots;
-        mode=:typo,
-        ignored_modules=(
-            JET.AnyFrameModule(Makie), JET.AnyFrameModule(Makie.GridLayoutBase)
-        ),
-    )
+    # The second pass leaves out what fails inside Makie: analysed at the types a call into
+    # it declares, Makie's layout and scene code reports field errors no value reaches, such
+    # as a `GridLayoutBase.Mixed` asked for its `padding`. A typo of this package's own
+    # still fails in Base, outside Makie, and is still reported.
+    JET.test_package(CalvanaPlots; mode=:typo, ignored_modules=(JET.AnyFrameModule(Makie),))
 end

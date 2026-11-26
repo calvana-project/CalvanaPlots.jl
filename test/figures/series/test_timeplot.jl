@@ -145,6 +145,20 @@ end
     legend = only(filter(block -> block isa Makie.Legend, figure.content))
     @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
     @test Makie.GridLayoutBase.gridcontent(other).span.cols == 3:3
+    @testset "a neighbour spanning several rows moves over too" begin
+        figure = Makie.Figure()
+        mine, tall = Makie.Axis(figure[1, 1]), Makie.Axis(figure[1:2, 2])
+        timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
+        @test Makie.GridLayoutBase.gridcontent(tall).span.cols == 3:3
+    end
+    @testset "a legend of the caller's beside the axis stays, moved over" begin
+        figure = Makie.Figure()
+        mine = Makie.Axis(figure[1, 1])
+        theirs = Makie.Legend(figure[1, 2], [Makie.LineElement(; color=:red)], ["theirs"])
+        timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
+        @test theirs in figure.content
+        @test Makie.GridLayoutBase.gridcontent(theirs).span.cols == 3:3
+    end
     @testset "after the last column of an axis spanning several" begin
         figure = Makie.Figure()
         wide = Makie.Axis(figure[1, 1:2])
@@ -162,6 +176,15 @@ end
     @test legend_labels(figure) == ["slow", "fast"]
     @test Makie.to_value(first_plot.point_colors)[1] !=
         Makie.to_value(second.point_colors)[1]
+    @testset "a unit given on the second call that matches the axis's gives no warning" begin
+        @test_logs timeplot!(axis, [0.0, 3600.0], [1.0, 2.0]; time_unit="h", legend=false)
+    end
+    @testset "a unit given on the second call is checked like any other" begin
+        @test_throws "time_unit is 3" timeplot!(axis, [0.0, 1.0], [1.0, 2.0]; time_unit=3)
+        @test_throws "no time unit named" timeplot!(
+            axis, [0.0, 1.0], [1.0, 2.0]; time_unit="days"
+        )
+    end
     @testset "a unit given on the second call yields to the axis's, with a warning" begin
         third = @test_logs (:warn, r"drawing in h, not \"ms\"") timeplot!(
             axis, [0.0, 7200.0], [1.0, 2.0]; time_unit="ms"
@@ -170,8 +193,22 @@ end
     end
     @testset "a call past the style's limit by default keeps its groups out" begin
         timeplot!(axis, [0.0, 1.0], ones(11, 2))
-        @test legend_labels(figure) == ["slow", "fast", "Series 1"]
+        # Series 1 is the unnamed series drawn with legend=false above.
+        @test legend_labels(figure) == ["slow", "fast", "Series 2"]
     end
+end
+
+@testset "a name can be any value, shown as text" begin
+    figure, axis, plot = timeplot([0.0, 1.0], [1.0 2.0; 3.0 4.0]; names=[:a, 7])
+    @test legend_labels(figure) == ["a", "7"]
+end
+
+@testset "a figure timeplot makes keeps its axis and legend in a layout of their own" begin
+    figure, axis, plot = timeplot([0.0, 1.0], [1.0, 2.0])
+    layout = Makie.GridLayoutBase.gridcontent(axis).parent
+    @test layout !== figure.layout
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    @test Makie.GridLayoutBase.gridcontent(legend).parent === layout
 end
 
 @testset "each call decides whether the legend names its own groups" begin
@@ -179,6 +216,11 @@ end
     @test legend_labels(figure) === nothing
     timeplot!(axis, [0.0, 1.0], [3.0, 4.0]; names=["on"])
     @test legend_labels(figure) == ["on"]
+    @testset "unnamed groups are numbered across the axis, shown or not" begin
+        figure, axis, plot = timeplot([0.0, 1.0], [1.0, 2.0]; legend=false)
+        timeplot!(axis, [0.0, 1.0], [3.0, 4.0])
+        @test legend_labels(figure) == ["Series 2"]
+    end
     @test_throws "legend is 1" timeplot([0.0, 1.0], [1.0, 2.0]; legend=1)
 end
 
@@ -193,6 +235,13 @@ end
     @test (right.yaxisposition[], right.ylabel[]) == (:right, "Power (W)")
     @test axis.ylabel[] == "Temperature (°C)"
     @test legend_labels(figure) == ["Tile 1", "P"]
+    @testset "the two axes share their time, and the right one draws in the next colours" begin
+        Makie.xlims!(axis, 0, 1)
+        @test right.finallimits[].origin[1] ≈ 0 && right.finallimits[].widths[1] ≈ 1
+        next = timeplot!(axis, [0.0, 0.003], [5.0, 6.0]; names=["later"])
+        palette = Makie.wong_colors()
+        @test Makie.RGBf(Makie.to_value(next.point_colors)[1]) == Makie.RGBf(palette[3])
+    end
     @testset "the same quantity again joins its own axis" begin
         more = timeplot!(axis, [0.0, 0.003], [3.0, 4.0]; quantity=power, names=["P2"])
         @test more in right.scene.plots
@@ -207,6 +256,17 @@ end
         frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0, nothing)
         message = "an axis shows two quantities at most, Temperature on the left and Power"
         @test_throws message timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=frequency)
+    end
+    @testset "a call refused leaves no axis behind" begin
+        figure, axis, plot = timeplot(TIMEPLOT_RUN, 1)
+        @test_throws DimensionMismatch timeplot!(axis, [0.0, 1.0], [1.0]; quantity=power)
+        @test count(block -> block isa Makie.Axis, figure.content) == 1
+    end
+    @testset "the axis's quantity is its first plot's that has one" begin
+        figure, axis, plain = timeplot([0.0, 0.003], [1.0, 2.0])
+        timeplot!(axis, TIMEPLOT_RUN, 1)
+        timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power)
+        @test count(block -> block isa Makie.Axis, figure.content) == 2
     end
 end
 
