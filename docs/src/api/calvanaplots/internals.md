@@ -8,11 +8,11 @@ in any release.
 Modules = [CalvanaPlots]
 Public = false
 Pages = [
-    "scene/stack_geometry.jl",
+    "data/common/stack_geometry.jl",
     "scene/tile_colors.jl",
-    "scene/placement.jl",
-    "scene/outlines.jl",
-    "scene/couplings.jl",
+    "figures/stack3d/placement.jl",
+    "figures/common/outlines.jl",
+    "figures/stack3d/couplings.jl",
     "scene/viewer_logic.jl",
     "scene/checks.jl",
 ]

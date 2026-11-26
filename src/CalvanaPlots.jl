@@ -20,15 +20,15 @@ using CalvanaEngine.Geometry: AARect, AARegion, shapes
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
 
-include("scene/stack_geometry.jl")
+include("data/common/stack_geometry.jl")
 include("scene/tile_colors.jl")
-include("scene/placement.jl")
-include("scene/outlines.jl")
+include("figures/stack3d/placement.jl")
+include("figures/common/outlines.jl")
 include("scene/viewer_logic.jl")
-include("scene/couplings.jl")
+include("figures/stack3d/couplings.jl")
 include("scene/checks.jl")
-include("makie/stackplot3d.jl")
-include("makie/chipviewer.jl")
+include("figures/stack3d/stackplot3d.jl")
+include("apps/chipviewer/chipviewer.jl")
 
 # --- the 3D view of a chip's stack ------------------------------------------------------
 export stackplot3d, stackplot3d!

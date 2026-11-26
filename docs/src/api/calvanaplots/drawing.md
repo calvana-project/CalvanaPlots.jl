@@ -6,5 +6,5 @@ are not part of the API and may change in any release.
 ```@autodocs
 Modules = [CalvanaPlots]
 Public = false
-Pages = ["makie/stackplot3d.jl", "makie/chipviewer.jl"]
+Pages = ["figures/stack3d/stackplot3d.jl", "apps/chipviewer/chipviewer.jl"]
 ```
