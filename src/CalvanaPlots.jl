@@ -8,9 +8,10 @@ Plots of what CalvanaEngine describes and runs, drawn with Makie. Load a Makie b
 (GLMakie for a window, WGLMakie for the browser, CairoMakie for files) to display them.
 
 Exports `stackplot3d` and `stackplot3d!`, the 3D view of a chip's stack, `chipviewer`, that
-view with its controls, and `timeplot` and `timeplot!`, values over time; [`stack_geometry`](@ref) and [`LayerGeometry`](@ref), what the
-view draws, are public, and so are [`Quantity`](@ref) and [`TEMPERATURE`](@ref), what a
-figure's values are and the unit they are shown in.
+view with its controls, and `timeplot` and `timeplot!`, values over time.
+[`stack_geometry`](@ref) and [`LayerGeometry`](@ref), what the 3D view draws, are public,
+and so are [`Quantity`](@ref) and [`TEMPERATURE`](@ref), what a figure's values are and the
+unit they are shown in.
 """
 module CalvanaPlots
 

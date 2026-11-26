@@ -34,7 +34,9 @@ end
     )
     @test check([1.0, 2.0]) === nothing
     @test_throws "3 values per series for 2 times" check([1.0, 2.0, 3.0])
+    @test_throws DimensionMismatch check([1.0, 2.0, 3.0])
     @test_throws "1 groups for 2 series" check([1.0 2.0; 3.0 4.0]; groups=[1])
+    @test_throws DimensionMismatch check([1.0 2.0; 3.0 4.0]; groups=[1, 1, 2])
     @test_throws "a group number is 0" check([1.0 2.0; 3.0 4.0]; groups=[0, 1])
     @test_throws "1 names for 2 groups" check(
         [1.0 2.0; 3.0 4.0]; groups=[1, 2], names=["a"]

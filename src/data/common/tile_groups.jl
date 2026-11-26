@@ -26,7 +26,8 @@ find it in; `Catalog.tiles` throws for one the chip does not hold.
 function _tile_groups(catalog, selection::AbstractVector)
     isempty(selection) && throw(
         ArgumentError(
-            "the selection is empty; expected a Tile, a path or a domain, or a vector of them",
+            "the selection is empty; " *
+            "expected a Tile, a path or a domain, or a vector of them",
         ),
     )
     tiles, groups, names = Int[], Int[], String[]
@@ -51,7 +52,8 @@ _group_tiles(catalog, tile::Integer) = [Int(tile)]
 function _group_tiles(catalog, item)
     catalog === nothing && throw(
         ArgumentError(
-            "$(repr(item)) names Tiles by path or domain, which needs the chip's catalog; " *
+            "$(repr(item)) names Tiles by path or domain, " *
+            "which needs the chip's catalog; " *
             "pass the run, which holds it, or Tile numbers",
         ),
     )

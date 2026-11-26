@@ -19,4 +19,9 @@ end
     @test CalvanaPlots._time_unit(59.0).unit == "s"
     @test CalvanaPlots._time_unit(60.0) == (unit="min", factor=60.0)
     @test CalvanaPlots._time_unit(7200.0) == (unit="h", factor=3600.0)
+    @testset "each unit from its own one: 1 s is s, 1 ms is ms, an hour is h" begin
+        @test CalvanaPlots._time_unit(1.0).unit == "s"
+        @test CalvanaPlots._si_unit(1e-3, "s").unit == "ms"
+        @test CalvanaPlots._time_unit(3600.0) == (unit="h", factor=3600.0)
+    end
 end

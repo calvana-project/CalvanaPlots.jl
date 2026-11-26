@@ -40,22 +40,25 @@ group of its own, named `Series 1`, `Series 2`, …
 - The time axis is in the unit that reads best for the times, from ns to s, then `min` and
   `h`, and is labelled with it; the value axis is labelled with `quantity` and its unit,
   where one is given, and the values are converted into that unit.
-- Each group takes one colour of `colors` in turn. A group of more than 10 lines draws them
-  faint, so that they read as one band.
+- Each group takes one colour of `colors` in turn. A group of more than
+  $(_STYLE.crowded_group) lines draws them faint, so that they read as one band.
 - A `NaN` value leaves a gap in its line.
-- A series longer than a few thousand points is downsampled before it is drawn, keeping, in
-  each of 2000 equal slices of the time span, the first, last, smallest and largest point,
-  so that the line looks as it would with every point and no peak is lost. Zooming in shows
-  no more than that.
-- `legend` shows the legend, by default where there are 10 groups or fewer. It is made with
-  the plot: setting it later changes nothing. An axis label already set is left as it is.
+- A series of more than $(4 * _STYLE.columns) points is downsampled before it is drawn,
+  keeping, in each of $(_STYLE.columns) equal slices of the time span, the first, last,
+  smallest and largest point, so that no peak is lost. Zooming in shows no more than that.
+- `legend` shows the legend, by default where there are $(_STYLE.legend_max_entries) groups
+  or fewer. It is made with the plot: setting it later changes nothing. An axis label
+  already set is left as it is.
+- `figure` and `axis` hold attributes for the figure and the axis `timeplot` makes, as in
+  Makie's own plotting functions: `axis=(; title="Die")`.
 
 # Errors
 
 - `DimensionMismatch` for `values` with not one column per time, and for `groups` with not
   one number per series.
-- `ArgumentError` for a group number below 1, `names` too few for the groups, an empty
-  selection, and a path or domain given with a record.
+- `ArgumentError` for a group number below 1, `names` too few for the groups, a `quantity`
+  that is not a [`Quantity`](@ref), an empty selection, and a path or domain given with a
+  record.
 
 # Examples
 ```jldoctest
@@ -81,6 +84,16 @@ Makie.@recipe TimePlot (times, values) begin
 end
 
 function Makie.plot!(plot::TimePlot)
+    # The compute graph wraps what it throws in an exception of its own, so the values given
+    # are checked here first, to fail in the call that gave them with the errors the
+    # docstring names; a value set later is checked again where the graph resolves it.
+    _check_series(
+        Makie.to_value(plot.times),
+        _series_matrix(Makie.to_value(plot.values)),
+        Makie.to_value(plot.groups),
+        Makie.to_value(plot.names),
+    )
+    _check_quantity(Makie.to_value(plot.quantity))
     map!(
         plot.attributes,
         [:times, :values, :groups, :names, :quantity, :colors],

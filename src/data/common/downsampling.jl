@@ -11,9 +11,8 @@
 Return, ascending, the indices of the points of the series `y` over `x` that a line drawn
 `columns` pixels wide needs: in each of `columns` equal slices of `x`'s span, the first
 point, the last, the smallest and the largest (M4: Jugel et al., *M4: a
-visualization-oriented time series data aggregation*, VLDB 2014). The line then draws the
-same pixels as with every point, and no peak is lost. The first `NaN` of a slice is kept
-too, so that a gap in the series stays a gap.
+visualization-oriented time series data aggregation*, VLDB 2014), so that no peak is lost.
+The first `NaN` of a slice is kept too, so that a gap in the series stays a gap.
 
 A series of at most `4 * columns` points, or whose `x` spans nothing, is returned whole.
 `x` must be ascending, as a run's times are.

@@ -4,11 +4,11 @@
 # A run's values over time, for the Tiles a selection names, free of any plotting library.
 
 """
-    _run_series(run, selection)
-        -> @NamedTuple{times, values::Matrix{Float64}, groups::Vector{Int}, names::Vector{String}}
+    _run_series(run, selection) -> @NamedTuple{times, values, groups, names}
 
 Return the time, in s, at the end of every *Step* of `run`, a `ChipRun` or a simulation
-record, and the temperatures, in K, of the *Tiles* `selection` names, one row per *Tile*
+record, and the temperatures, in K, of the *Tiles* `selection` names, as a `Matrix{Float64}`
+with one row per *Tile*
 and one column per *Step*, with the group of each row and the name of each group, as
 [`_tile_groups`](@ref) gives them. The temperatures are copied out of the run, one read per
 *Tile* and *Step*.

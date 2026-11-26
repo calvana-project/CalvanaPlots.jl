@@ -1,9 +1,9 @@
 # Figures
 
 Internal names that decide what a figure draws, free of Makie (the common style, the colour
-range, the outlines, which *Layers* are drawn, where each box is placed, the coupling lines, the
-lines of series over time, the checks of what a caller gives), and the recipes that draw it
-with Makie. They are not part of the API and may change in any release.
+range, the outlines, which *Layers* are drawn, where each box is placed, the coupling lines,
+the lines of series over time, the checks of what a caller gives), and the recipes that draw
+it with Makie. They are not part of the API and may change in any release.
 
 ```@autodocs
 Modules = [CalvanaPlots]
