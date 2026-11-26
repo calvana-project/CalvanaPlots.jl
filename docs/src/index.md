@@ -35,6 +35,7 @@ display(figure)
 
 `examples/chipviewer.jl` opens it on an accelerator of realistic dimensions.
 
-The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on two
-pages of their own: [what is drawn](@ref "What is drawn") and [how Makie draws it](@ref "How
-Makie draws it").
+The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on a page
+for each part of the package: [data](@ref "Data"), the numbers a figure needs;
+[figures](@ref "Figures"), what a figure draws and its recipe; and [apps](@ref "Apps"), the
+viewer.
