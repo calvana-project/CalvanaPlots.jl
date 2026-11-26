@@ -110,14 +110,18 @@ end
             stack; color=[1.0]
         )
     end
-    @testset "a quantity set later as a Symbol is refused where it is resolved" begin
-        plot.quantity = :temperature
-        @test_throws "expected a Quantity" Makie.to_value(plot.tile_values)
-        plot.quantity = CalvanaPlots.TEMPERATURE
-    end
     @testset "refuses a change from values to one colour, asking for a new plot" begin
         @test_throws "make a new plot" (plot.color = :red)
     end
+end
+
+@testset "a quantity set later as a Symbol is refused where it is resolved" begin
+    # A plot of its own, with no colour bar: one resolves the colours as soon as a value is
+    # set, which would raise the error at the assignment instead.
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    figure, scene, plot = stackplot3d(stack; color=[1.0, 2.0])
+    plot.quantity = :temperature
+    @test_throws "expected a Quantity" Makie.to_value(plot.tile_values)
 end
 
 @testset "stackplot3d arranges the view live" begin
