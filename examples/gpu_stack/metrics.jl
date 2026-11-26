@@ -12,10 +12,11 @@ using CalvanaEngine.Geometry: shapes
     gpu_stack_metrics(chip, catalog) -> @NamedTuple{temperature, power}
 
 Return an illustrative temperature, in K as the engine gives it, and power, in W, for each
-*Tile* of the accelerator in `chip.yaml` and `floorplan.yaml`. The die runs two hot spots over
-its compute blocks, which fade through the spreader and the sink, and the air holds 25 °C. Power is spread over each
-block by area, the compute blocks drawing most; a *Tile* whose *Leaf* draws none, or that has
-no *Leaf*, such as one of the heatsink's, has no power value, `NaN`, and is drawn grey.
+*Tile* of the accelerator in `chip.yaml` and `floorplan.yaml`. The die runs two hot spots
+over its compute blocks, which fade through the spreader and the sink, and the air holds
+25 °C. Power is spread over each block by area, the compute blocks drawing most; a *Tile*
+whose *Leaf* draws none, or that has no *Leaf*, such as one of the heatsink's, has no power
+value, `NaN`, and is drawn grey.
 """
 function gpu_stack_metrics(chip, catalog)
     # Power density, in W/mm², of each block, by the block's name in the Leaf's path.

@@ -89,8 +89,13 @@ end
         @test all(mesh.colorrange[] == Float32[25, 90] for mesh in meshes(plot))
         plot.quantity = CalvanaPlots.TEMPERATURE
         @test die.colorrange[] == Float32[0, 120]
-        plot.color = [323.15, 363.15, 298.15]  # in kelvin, shown in °C
+        kelvin = [323.15, 363.15, 298.15]
+        plot.color = kelvin  # shown in °C
         @test die.color[] ≈ [fill(50.0f0, 24); fill(90.0f0, 24)]
+        @test kelvin == [323.15, 363.15, 298.15]  # the caller's vector is left as it was
+        plot.quantity = nothing
+        @test die.color[] ≈ [fill(323.15f0, 24); fill(363.15f0, 24)]
+        plot.quantity = CalvanaPlots.TEMPERATURE
         plot.relative = true
         @test die.colorrange[] == Float32[25, 90]
         plot.colorrange = (0, 200)
@@ -104,6 +109,11 @@ end
         @test_throws "expected 3 values, one per Tile, or 2, one per state" stackplot3d(
             stack; color=[1.0]
         )
+    end
+    @testset "a quantity set later as a Symbol is refused where it is resolved" begin
+        plot.quantity = :temperature
+        @test_throws "expected a Quantity" Makie.to_value(plot.tile_values)
+        plot.quantity = CalvanaPlots.TEMPERATURE
     end
     @testset "refuses a change from values to one colour, asking for a new plot" begin
         @test_throws "make a new plot" (plot.color = :red)
@@ -219,6 +229,13 @@ end
         @test CalvanaPlots._tile_label(
             first(stack), 2, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
         ) == "Tile 2, DIE\n/B\nTemperature 90.0 °C"
+        @test CalvanaPlots._tile_label(
+            last(stack), 1, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
+        ) == "Tile 3, AMBIENT\nno Leaf\nTemperature none"
+        plot.color = [323.15, 363.15]
+        plot.quantity = CalvanaPlots.TEMPERATURE
+        @test die.inspector_label[](die, 25, nothing) ==
+            "Tile 2, DIE\n/B\nTemperature 90.0 °C"
     end
     @testset "the lines and names leave the hover to the Tiles below" begin
         @test !any(line.inspectable[] for line in lines)

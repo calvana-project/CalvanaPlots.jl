@@ -11,6 +11,13 @@
     end
 end
 
+@testset "a conversion scales first, then adds the offset" begin
+    fahrenheit = CalvanaPlots.Quantity(
+        :temperature, "Temperature", "°F", 1.8, -459.67, nothing
+    )
+    @test CalvanaPlots._to_shown_unit!([273.15, 373.15], fahrenheit) ≈ [32.0, 212.0]
+end
+
 @testset "a metric's name finds its standard quantity" begin
     @test CalvanaPlots._standard_quantity(:temperature) === CalvanaPlots.TEMPERATURE
     @test CalvanaPlots._standard_quantity(:power) === nothing
@@ -18,8 +25,7 @@ end
 end
 
 @testset "a quantity named by a Symbol, as before Quantity, is refused" begin
-    @test_throws "quantity is :temperature; expected a Quantity" CalvanaPlots._check_quantity(
-        :temperature
-    )
+    message = "quantity is :temperature; expected a Quantity"
+    @test_throws message CalvanaPlots._check_quantity(:temperature)
     @test CalvanaPlots._check_quantity(nothing) === nothing
 end

@@ -51,6 +51,8 @@ tree:
         controls.metric.i_selected[] = 3  # power, which is no standard quantity
         @test plot.quantity[] === nothing
         @test colorbar.label[] == "power"
+        controls.metric.i_selected[] = 2  # temperature again
+        @test colorbar.label[] == "Temperature (°C)"
         controls.metric.i_selected[] = 1  # none
         @test all(isnan, Makie.to_value(plot.tile_values))
     end
