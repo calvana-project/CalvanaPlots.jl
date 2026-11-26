@@ -42,3 +42,30 @@ function _time_unit(longest::Real)
     longest >= 60 && return (; unit="min", factor=60.0)
     return _si_unit(longest, "s")
 end
+
+"""
+    _TIME_UNITS
+
+The units a time axis can be in, by name, each with its length in seconds.
+"""
+const _TIME_UNITS = (
+    "ns" => 1e-9, "µs" => 1e-6, "ms" => 1e-3, "s" => 1.0, "min" => 60.0, "h" => 3600.0
+)
+
+"""
+    _named_time_unit(name::AbstractString) -> @NamedTuple{unit::String, factor::Float64}
+
+Return the time unit named `name`, one of [`_TIME_UNITS`](@ref), and its length in seconds.
+Throws `ArgumentError`, listing the units known, for any other name.
+"""
+function _named_time_unit(name::AbstractString)
+    for (unit, factor) in _TIME_UNITS
+        unit == name && return (; unit, factor)
+    end
+    return throw(
+        ArgumentError(
+            "no time unit named $(repr(name)); expected one of " *
+            join((repr(first(unit)) for unit in _TIME_UNITS), ", "),
+        ),
+    )
+end

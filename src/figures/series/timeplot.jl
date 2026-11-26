@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A metric over time, drawn by Makie from what `_series_lines` computes; the methods that
-# take a run gather its series, and every form labels its axes and adds the legend.
+# take a run gather its series, and every form fits the axis it joins, labels it and keeps
+# one legend for every line in it.
 
 """
     timeplot(times, values; <keyword arguments>)
@@ -25,30 +26,35 @@ legend naming the groups. `timeplot` returns the figure, the axis and the plot, 
 - a vector of these, one group each: `[3, 5, 8]`, `["/GPU/SM0", "/GPU/SM1"]`.
 
 The values are the *Tiles*' temperatures, given in kelvin and shown in °C, as `quantity`
-defaults to [`TEMPERATURE`](@ref) here. A path or a domain needs the chip's catalog, which a
-`ChipRun` holds and a record does not.
+defaults to [`TEMPERATURE`](@ref) here, from the run's start: a `ChipRun` at time 0 and its
+initial temperature, a record where its call began. A path or a domain needs the chip's
+catalog, which a `ChipRun` holds and a record does not.
 
 # From numbers
 
-`times` are in s, ascending. `values` is one series as a vector, or several as the rows of a
+`times` are in s, ascending and finite. `values` is one series as a vector, or several as the rows of a
 matrix, one column per time, as the engine lays out *Tiles* × *Steps*. `groups` holds one
 group number per series, from 1, and `names` one name per group; left out, each series is a
 group of its own, named `Series 1`, `Series 2`, …
 
 # What is drawn
 
-- The time axis is in the unit that reads best for the times, from ns to s, then `min` and
-  `h`, and is labelled with it; the value axis is labelled with `quantity` and its unit,
-  where one is given, and the values are converted into that unit.
+- The time axis is in `time_unit`, one of `"ns"`, `"µs"`, `"ms"`, `"s"`, `"min"` and
+  `"h"`; left out, the one that reads best for the times. It is labelled with it, and the
+  value axis with `quantity` and its unit, where one is given; the values are converted
+  into that unit.
 - Each group takes one colour of `colors` in turn. A group of more than
   $(_STYLE.crowded_group) lines draws them faint, so that they read as one band.
 - A `NaN` value leaves a gap in its line.
 - A series of more than $(4 * _STYLE.columns) points is downsampled before it is drawn,
   keeping, in each of $(_STYLE.columns) equal slices of the time span, the first, last,
   smallest and largest point, so that no peak is lost. Zooming in shows no more than that.
-- `legend` shows the legend, by default where there are $(_STYLE.legend_max_entries) groups
-  or fewer. It is made with the plot: setting it later changes nothing. An axis label
-  already set is left as it is.
+- The legend stands to the right of the axis and names the groups of every `timeplot` in
+  it. `legend` shows it, by default where they hold $(_STYLE.legend_max_entries) groups or
+  fewer, and removes it otherwise. It is made with the plot: setting it later changes
+  nothing. An axis label already set is left as it is.
+- `timeplot!` into an axis that holds a `timeplot` already draws in the time unit there, and
+  its groups take the colours after those already used.
 - `figure` and `axis` hold attributes for the figure and the axis `timeplot` makes, as in
   Makie's own plotting functions: `axis=(; title="Die")`.
 
@@ -56,9 +62,10 @@ group of its own, named `Series 1`, `Series 2`, …
 
 - `DimensionMismatch` for `values` with not one column per time, and for `groups` with not
   one number per series.
-- `ArgumentError` for a group number below 1, `names` too few for the groups, a `quantity`
-  that is not a [`Quantity`](@ref), an empty selection, and a path or domain given with a
-  record.
+- `ArgumentError` for a time that is `NaN` or infinite, a group number below 1, `names` too
+  few for the groups, a `quantity` that is not a [`Quantity`](@ref), a `time_unit` not in
+  the list above, an empty selection, a *Tile* number the chip does not hold, and a path
+  or domain given with a record.
 
 # Examples
 ```jldoctest
@@ -79,6 +86,8 @@ Makie.@recipe TimePlot (times, values) begin
     quantity = nothing
     "The colours the groups take in turn."
     colors = Makie.wong_colors()
+    "The unit of the time axis, such as `\"ms\"`; left out, the one that reads best."
+    time_unit = nothing
     "The width of a line."
     linewidth = 1.5
 end
@@ -94,16 +103,17 @@ function Makie.plot!(plot::TimePlot)
         Makie.to_value(plot.names),
     )
     _check_quantity(Makie.to_value(plot.quantity))
+    _shown_time_unit(Makie.to_value(plot.time_unit), Makie.to_value(plot.times))
     map!(
         plot.attributes,
-        [:times, :values, :groups, :names, :quantity, :colors],
-        [:time_unit, :points, :point_colors],
-    ) do times, values, groups, names, quantity, colors
+        [:times, :values, :groups, :names, :quantity, :colors, :time_unit],
+        [:shown_time_unit, :points, :point_colors],
+    ) do times, values, groups, names, quantity, colors, time_unit
         series = _series_matrix(values)
         _check_series(times, series, groups, names)
         _check_quantity(quantity)
         groups = something(groups, 1:size(series, 1))
-        unit = _time_unit(maximum(times; init=0.0))
+        unit = _shown_time_unit(time_unit, times)
         lines = _series_lines(times, series, groups, quantity, unit.factor, _STYLE.columns)
         points = [Makie.Point2f(x, y) for (x, y) in zip(lines.x, lines.y)]
         sizes = _group_sizes(groups)
@@ -140,33 +150,67 @@ function _group_color(colors, group::Integer, size::Integer)
 end
 
 """
-    _decorate!(axis, plot::TimePlot, legend)
+    _shown_time_unit(time_unit, times) -> @NamedTuple{unit::String, factor::Float64}
 
-Label the axes of `axis` that have no label, the time with its unit and the values with
-their quantity, and add the legend naming the groups of `plot` where `legend` asks for it,
-or, where it is `nothing`, where there are no more groups than the style shows a legend for.
+Return the unit the time axis is in: the one named `time_unit`, or, where it is `nothing`,
+the one that reads best for `times`, in s.
 """
-function _decorate!(axis, plot::TimePlot, legend)
-    unit = Makie.to_value(plot.time_unit)
+_shown_time_unit(time_unit::AbstractString, times) = _named_time_unit(time_unit)
+_shown_time_unit(::Nothing, times) = _time_unit(maximum(times; init=0.0))
+
+"""
+    _group_count(plot::TimePlot) -> Int
+
+Return how many groups `plot` draws: its highest group number, or, with no `groups`, one
+per series.
+"""
+function _group_count(plot::TimePlot)
+    groups = Makie.to_value(plot.groups)
+    groups === nothing || return maximum(groups; init=0)
+    return size(_series_matrix(Makie.to_value(plot.values)), 1)
+end
+
+"""
+    _label_axes!(axis, plot::TimePlot)
+
+Label the axes of `axis` that have no label: the time with the unit `plot` draws it in, the
+values with their quantity and its unit, where `plot` has one.
+"""
+function _label_axes!(axis, plot::TimePlot)
+    unit = Makie.to_value(plot.shown_time_unit)
     isempty(axis.xlabel[]) && (axis.xlabel = "Time ($(unit.unit))")
     quantity = Makie.to_value(plot.quantity)
     isempty(axis.ylabel[]) &&
         quantity !== nothing &&
         (axis.ylabel = "$(quantity.label) ($(quantity.unit))")
-    groups = Makie.to_value(plot.groups)
-    count = if groups === nothing
-        size(_series_matrix(Makie.to_value(plot.values)), 1)
-    else
-        maximum(groups; init=0)
+    return nothing
+end
+
+"""
+    _legend!(axis, legend)
+
+Make the one legend of `axis`, in the cell to its right, naming the groups of every
+`timeplot` in it, in the order drawn; where `legend` is `false`, or `nothing` and they hold
+more groups than the style shows a legend for, remove it instead. A legend already in that
+cell is replaced.
+"""
+function _legend!(axis, legend)
+    content = Makie.GridLayoutBase.gridcontent(axis)
+    cell = content.parent[content.span.rows, last(content.span.cols) + 1]
+    foreach(delete!, filter(block -> block isa Makie.Legend, Makie.contents(cell)))
+    plots = [plot for plot in axis.scene.plots if plot isa TimePlot]
+    elements, names = Makie.LineElement[], String[]
+    for plot in plots
+        count = _group_count(plot)
+        colors = Makie.to_value(plot.colors)
+        given = Makie.to_value(plot.names)
+        for group in 1:count
+            push!(elements, Makie.LineElement(; color=_group_color(colors, group, 1)))
+            push!(names, given === nothing ? "Series $group" : string(given[group]))
+        end
     end
-    something(legend, count <= _STYLE.legend_max_entries) || return nothing
-    names = something(Makie.to_value(plot.names), ["Series $group" for group in 1:count])
-    colors = Makie.to_value(plot.colors)
-    elements = [
-        Makie.LineElement(; color=_group_color(colors, group, 1), linewidth=2) for
-        group in 1:count
-    ]
-    Makie.axislegend(axis, elements, names[1:count]; position=:rb)
+    something(legend, length(names) <= _STYLE.legend_max_entries) || return nothing
+    Makie.Legend(cell, elements, names)
     return nothing
 end
 
@@ -177,8 +221,21 @@ function timeplot!(
     legend::Union{Bool,Nothing}=nothing,
     kwargs...,
 )
-    plot = Makie.plot!(axis, TimePlot((times, values), Dict{Symbol,Any}(kwargs)))
-    _decorate!(axis, plot, legend)
+    attributes = Dict{Symbol,Any}(kwargs)
+    earlier = [plot for plot in axis.scene.plots if plot isa TimePlot]
+    if !isempty(earlier)
+        # Joining an axis that holds a timeplot: its time unit, and the colours after those
+        # its groups used, so that the new lines neither rescale nor repeat a colour.
+        get!(attributes, :time_unit) do
+            return Makie.to_value(first(earlier).shown_time_unit).unit
+        end
+        used = sum(_group_count, earlier)
+        colors = collect(get(attributes, :colors, Makie.wong_colors()))
+        attributes[:colors] = circshift(colors, -used)
+    end
+    plot = Makie.plot!(axis, TimePlot((times, values), attributes))
+    _label_axes!(axis, plot)
+    _legend!(axis, legend)
     return plot
 end
 

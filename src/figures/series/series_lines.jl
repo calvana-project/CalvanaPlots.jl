@@ -15,11 +15,16 @@ _series_matrix(values::AbstractMatrix{<:Real}) = values
 """
     _check_series(times, values::AbstractMatrix, groups, names)
 
-Throw `DimensionMismatch` for `values` with not one column per time, or `groups` with not
-one number per series; `ArgumentError` for a group number below 1, and for `names` with no
-name for some group, each series being a group of its own where `groups` is `nothing`.
+Throw `ArgumentError` for a time that is `NaN` or infinite; `DimensionMismatch` for `values`
+with not one column per time, or `groups` with not one number per series; `ArgumentError`
+for a group number below 1, and for `names` with no name for some group, each series being a
+group of its own where `groups` is `nothing`.
 """
 function _check_series(times, values::AbstractMatrix, groups, names)
+    for time in times
+        isfinite(time) ||
+            throw(ArgumentError("a time is $time; expected finite times, in s"))
+    end
     size(values, 2) == length(times) || throw(
         DimensionMismatch(
             "$(size(values, 2)) values per series for $(length(times)) times; " *

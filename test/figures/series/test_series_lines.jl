@@ -33,6 +33,12 @@ end
         [1, 2], CalvanaPlots._series_matrix(values), groups, names
     )
     @test check([1.0, 2.0]) === nothing
+    @test_throws "a time is NaN; expected finite times" CalvanaPlots._check_series(
+        [1.0, NaN], ones(1, 2), nothing, nothing
+    )
+    @test_throws "a time is Inf" CalvanaPlots._check_series(
+        [1.0, Inf], ones(1, 2), nothing, nothing
+    )
     @test_throws "3 values per series for 2 times" check([1.0, 2.0, 3.0])
     @test_throws DimensionMismatch check([1.0, 2.0, 3.0])
     @test_throws "1 groups for 2 series" check([1.0 2.0; 3.0 4.0]; groups=[1])

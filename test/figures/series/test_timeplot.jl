@@ -23,17 +23,18 @@ const TIMEPLOT_RUN = small_run().run
     figure, axis, plot = timeplot(TIMEPLOT_RUN, [1, "/CORE", VoltageDomain(:VDD)])
     @test (axis.xlabel[], axis.ylabel[]) == ("Time (ms)", "Temperature (°C)")
     @test legend_labels(figure) == ["Tile 1", "/CORE", "VDD"]
-    @testset "in °C, over the run's times in ms" begin
+    @testset "in °C, over the run's times in ms, from its start" begin
         points = filter(point -> !isnan(point[1]), Makie.to_value(plot.points))
-        @test extrema(point[1] for point in points) == (0.5f0, 3.0f0)
+        @test extrema(point[1] for point in points) == (0.0f0, 3.0f0)
+        @test first(points)[2] ≈ 45  # the initial 318.15 K
         @test all(30 < point[2] < 60 for point in points)  # from 45 °C, gently
     end
     @testset "a group takes one colour, whatever its Tiles" begin
-        # Six Steps: Tile 1's line is points 1 to 7 with its break, /CORE's four 8 to 35,
-        # VDD's four 36 to 63.
+        # The start and six Steps: Tile 1's line is points 1 to 8 with its break, /CORE's
+        # four 9 to 40, VDD's four 41 to 72.
         colors = Makie.to_value(plot.point_colors)
-        @test allunique(colors[[1, 8, 36]])
-        @test all(==(colors[8]), colors[8:35]) && all(==(colors[36]), colors[36:63])
+        @test allunique(colors[[1, 9, 41]])
+        @test all(==(colors[9]), colors[9:40]) && all(==(colors[41]), colors[41:72])
     end
 end
 
@@ -121,6 +122,32 @@ end
     @test placed.axis.xlabel[] == "Time (min)"
 end
 
+@testset "the legend stands to the right of the axis" begin
+    figure, axis, plot = timeplot(TIMEPLOT_RUN, 1)
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
+end
+
+@testset "a second timeplot in an axis keeps its unit, takes new colours, joins its legend" begin
+    figure, axis, first_plot = timeplot([0.0, 7200.0], [1.0, 2.0]; names=["slow"])
+    second = timeplot!(axis, [0.0, 0.001], [3.0, 4.0]; names=["fast"])
+    @test axis.xlabel[] == "Time (h)"
+    @test Makie.to_value(second.points)[2][1] ≈ 0.001 / 3600  # in hours, as the axis
+    @test legend_labels(figure) == ["slow", "fast"]
+    @test Makie.to_value(first_plot.point_colors)[1] !=
+        Makie.to_value(second.point_colors)[1]
+    @testset "past the style's limit by default, the legend goes" begin
+        timeplot!(axis, [0.0, 1.0], ones(10, 2))
+        @test legend_labels(figure) === nothing
+    end
+end
+
+@testset "a time unit given is the axis's" begin
+    figure, axis, plot = timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="µs")
+    @test axis.xlabel[] == "Time (µs)"
+    @test Makie.to_value(plot.points)[2][1] ≈ 2000
+end
+
 @testset "a value given wrong is refused in the call that gives it, as documented" begin
     @test_throws DimensionMismatch timeplot(1:3, [1.0, 2.0])
     @test_throws DimensionMismatch timeplot(1:2, ones(2, 2); groups=[1])
@@ -128,4 +155,12 @@ end
     @test_throws ArgumentError timeplot(1:2, ones(2, 2); names=["one"])
     @test_throws ArgumentError timeplot(1:2, [1.0, 2.0]; quantity=:temperature)
     @test_throws ArgumentError timeplot(TIMEPLOT_RUN, Int[])
+    @test_throws ArgumentError timeplot(TIMEPLOT_RUN, 99)
+    @test_throws ArgumentError timeplot([0.0, 1.0], [1.0, 2.0]; time_unit="days")
+    @testset "a time not finite, in a short series and in a long one alike" begin
+        @test_throws ArgumentError timeplot([0.0, NaN], [1.0, 2.0])
+        long = collect(1.0:(4 * CalvanaPlots._STYLE.columns + 10))
+        long[end] = Inf
+        @test_throws ArgumentError timeplot(long, ones(length(long)))
+    end
 end

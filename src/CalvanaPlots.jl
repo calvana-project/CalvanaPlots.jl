@@ -20,7 +20,7 @@ using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, layername, leaf
 using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, ntiles
 using CalvanaEngine.Compile: regions, vertical
 using CalvanaEngine.Geometry: AARect, AARegion, shapes
-using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord
+using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord, SimulationRecord
 using CalvanaEngine.Vocabulary:
     AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
