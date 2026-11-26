@@ -7,13 +7,13 @@
         CalvanaPlots._color_range(values, drawn, given, quantity, relative)
 
     @testset "a range given wins over everything" begin
-        @test range((10, 20), :temperature, true) == (10.0, 20.0)
+        @test range((10, 20), CalvanaPlots.TEMPERATURE, true) == (10.0, 20.0)
     end
-    @testset "a quantity spans its standard range, whatever the values" begin
-        @test range(nothing, :temperature, false) == (0.0, 120.0)
+    @testset "a quantity spans its range, whatever the values" begin
+        @test range(nothing, CalvanaPlots.TEMPERATURE, false) == (0.0, 120.0)
     end
     @testset "relative spans the Tiles drawn, and is the default" begin
-        @test range(nothing, :temperature, true) == (60.0, 90.0)
+        @test range(nothing, CalvanaPlots.TEMPERATURE, true) == (60.0, 90.0)
         @test range(nothing, nothing, false) == (60.0, 90.0)
         @test range(nothing, nothing, false; drawn=[1, 2, 3]) == (25.0, 90.0)
     end
@@ -22,8 +22,9 @@
             (60.0, 61.0)
         @test CalvanaPlots._color_range([NaN], [1], nothing, nothing, false) == (0.0, 1.0)
     end
-    @testset "refuses a quantity with no standard range, listing those known" begin
-        @test_throws ":power; expected one of :temperature" range(nothing, :power, false)
+    @testset "a quantity with no range leaves it to the values" begin
+        power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0, nothing)
+        @test range(nothing, power, false) == (60.0, 90.0)
     end
 end
 

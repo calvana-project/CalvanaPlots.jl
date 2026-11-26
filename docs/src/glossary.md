@@ -29,3 +29,4 @@ docstrings; they are written plainly.
 | inset | the length every *Tile* of a 3D view is shrunk by on each side, so that neighbours stand apart |
 | explode | the gap a 3D view opens between each *Layer* and the one it rests on; a radial explode moves groups apart in the plane instead |
 | coupling line | a line a 3D view draws between two *Tiles* the engine couples vertically, from the centre of the area they share |
+| quantity | what a figure's values are, a `Quantity`: its name and label, the unit it is shown in, how a value in the engine's unit converts to it, and the colour range it spans; `TEMPERATURE` is given in kelvin and shown in °C |

@@ -9,7 +9,8 @@ Plots of what CalvanaEngine describes and runs, drawn with Makie. Load a Makie b
 
 Exports `stackplot3d` and `stackplot3d!`, the 3D view of a chip's stack, and `chipviewer`,
 that view with its controls; [`stack_geometry`](@ref) and [`LayerGeometry`](@ref), what the
-view draws, are public.
+view draws, are public, and so are [`Quantity`](@ref) and [`TEMPERATURE`](@ref), what a
+figure's values are and the unit they are shown in.
 """
 module CalvanaPlots
 
@@ -46,5 +47,8 @@ public LayerGeometry, stack_geometry
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer
+
+# --- the quantities a figure's values can be --------------------------------------------
+public Quantity, TEMPERATURE
 
 end

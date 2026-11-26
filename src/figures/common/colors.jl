@@ -28,25 +28,22 @@ end
 Return the range the colours of `values` span, the first that applies of:
 
 - `colorrange`, where it is not `nothing`;
-- the range of the finite values of the *Tiles* in `drawn`, where `relative` is set or
-  `quantity` is `nothing`;
-- the standard range of `quantity`.
+- the range of the finite values of the *Tiles* in `drawn`, where `relative` is set, or
+  `quantity` is `nothing` or has no range;
+- the range of `quantity`, a [`Quantity`](@ref).
 
 A relative range with no finite value is `(0, 1)`, and one of a single value `v` is
 `(v, v + 1)`, so that every *Tile* takes the colour at the low end.
-
-Throws `ArgumentError`, listing the quantities known, for a `quantity` with no standard
-range.
 """
 function _color_range(
     values::AbstractVector{Float64},
     drawn::AbstractVector{Int},
     colorrange,
-    quantity::Union{Symbol,Nothing},
+    quantity::Union{Quantity,Nothing},
     relative::Bool,
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
-    if relative || quantity === nothing
+    if relative || quantity === nothing || quantity.range === nothing
         low, high = Inf, -Inf
         for tile in drawn
             value = values[tile]
@@ -56,6 +53,5 @@ function _color_range(
         low > high && return (0.0, 1.0)
         return low == high ? (low, low + 1) : (low, high)
     end
-    _check_quantity(quantity)
-    return _STANDARD_RANGES[quantity]
+    return quantity.range
 end

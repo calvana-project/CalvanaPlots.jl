@@ -11,9 +11,9 @@ using CalvanaEngine.Geometry: shapes
 """
     gpu_stack_metrics(chip, catalog) -> @NamedTuple{temperature, power}
 
-Return an illustrative temperature, in °C, and power, in W, for each *Tile* of the accelerator
-in `chip.yaml` and `floorplan.yaml`. The die runs two hot spots over its compute blocks, which
-fade through the spreader and the sink, and the air holds 25 °C. Power is spread over each
+Return an illustrative temperature, in K as the engine gives it, and power, in W, for each
+*Tile* of the accelerator in `chip.yaml` and `floorplan.yaml`. The die runs two hot spots over
+its compute blocks, which fade through the spreader and the sink, and the air holds 25 °C. Power is spread over each
 block by area, the compute blocks drawing most; a *Tile* whose *Leaf* draws none, or that has
 no *Leaf*, such as one of the heatsink's, has no power value, `NaN`, and is drawn grey.
 """
@@ -27,7 +27,7 @@ function gpu_stack_metrics(chip, catalog)
         x, y = (rect.west + rect.east) / 2, (rect.south + rect.north) / 2
         leaf = leafpath(catalog, tile)
         if tile > nstates(chip)  # the air, held at a fixed temperature
-            push!(temperature, 25.0)
+            push!(temperature, 298.15)
             push!(power, NaN)
             continue
         end
@@ -36,7 +36,7 @@ function gpu_stack_metrics(chip, catalog)
         spots =
             50 * exp(-((x - 10)^2 + (y - 5)^2) / 30) +
             30 * exp(-((x - 20)^2 + (y - 5)^2) / 20)
-        push!(temperature, 45 + spots / fade)
+        push!(temperature, 318.15 + spots / fade)  # 45 °C, and the spots above it
         block = leaf === nothing ? nothing : split(string(leaf), '/')[3]
         area = (rect.east - rect.west) * (rect.north - rect.south)
         push!(power, block === nothing ? NaN : density[block] * area)
