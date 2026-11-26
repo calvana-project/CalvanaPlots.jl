@@ -1,42 +1,6 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-using CalvanaEngine.Geometry: AARect, AARegion
-
-# Two die Tiles (states) and one Tile of ambient air (a Boundary Tile), numbered as compile
-# does.
-const COLOR_STACK = stack_geometry(
-    [
-        AARegion(AARect(0, 0, 2, 2)),
-        AARegion(AARect(2, 0, 4, 2)),
-        AARegion(AARect(0, 0, 4, 2)),
-    ],
-    [1, 1, 2],
-    [
-        (name=:DIE, bottom=0.0, thickness=0.7, fixed=false),
-        (name=:AMBIENT, bottom=0.7, thickness=1.0, fixed=true),
-    ],
-)
-
-@testset "counting Tiles and states" begin
-    @test CalvanaPlots._tile_counts(COLOR_STACK) == (ntiles=3, nstates=2)
-end
-
-@testset "the Tiles drawn" begin
-    @test CalvanaPlots._drawn_tiles(COLOR_STACK, false, Symbol[]) == [1, 2]
-    @test CalvanaPlots._drawn_tiles(COLOR_STACK, true, Symbol[]) == [1, 2, 3]
-    @test CalvanaPlots._drawn_tiles(COLOR_STACK, true, [:DIE]) == [3]
-end
-
-@testset "one value per Tile, from a vector per Tile or per state" begin
-    counts = CalvanaPlots._tile_counts(COLOR_STACK)
-    @test CalvanaPlots._tile_values([60, 90, 25], counts) == [60.0, 90.0, 25.0]
-    per_state = CalvanaPlots._tile_values([60.0, 90.0], counts)
-    @test per_state[1:2] == [60.0, 90.0] && isnan(per_state[3])
-    message = "1 values for a chip of 3 Tiles, 2 of them states"
-    @test_throws message CalvanaPlots._tile_values([60.0], counts)
-end
-
 @testset "the colour range, in order of precedence" begin
     values = [60.0, 90.0, 25.0]
     range(given, quantity, relative; drawn=[1, 2]) =

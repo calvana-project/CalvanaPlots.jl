@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# What a 3D view of a chip draws, free of any plotting library: each *Layer* as the
+# A chip's geometry as a figure draws it, free of any plotting library: each *Layer* as the
 # rectangles of its *Tiles*, placed between its bottom face and its top face.
 
 """

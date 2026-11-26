@@ -20,14 +20,24 @@ using CalvanaEngine.Geometry: AARect, AARegion, shapes
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
 
+# --- data: from the engine's data to the numbers a figure needs, free of Makie ----------
 include("data/common/stack_geometry.jl")
-include("scene/tile_colors.jl")
-include("figures/stack3d/placement.jl")
+include("data/common/quantities.jl")
+include("data/common/tile_values.jl")
+include("data/common/groupings.jl")
+
+# --- figures: what a figure draws, and the recipe that draws it -------------------------
+include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
-include("scene/viewer_logic.jl")
+include("figures/stack3d/visibility.jl")
+include("figures/stack3d/placement.jl")
 include("figures/stack3d/couplings.jl")
-include("scene/checks.jl")
+include("figures/stack3d/checks.jl")
 include("figures/stack3d/stackplot3d.jl")
+
+# --- apps: interactive applications with controls ---------------------------------------
+include("apps/chipviewer/interaction.jl")
+include("apps/chipviewer/floor.jl")
 include("apps/chipviewer/chipviewer.jl")
 
 # --- the 3D view of a chip's stack ------------------------------------------------------
