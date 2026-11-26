@@ -1,8 +1,9 @@
 # Data
 
-Internal names that turn the engine's data into the numbers a figure needs, free of Makie: each
-*Layer*'s geometry, the quantities and their colour ranges, one value per *Tile*, and how
-*Tiles* are grouped. They are not part of the API and may change in any release.
+Internal names that turn the engine's data into the numbers a figure needs, free of Makie:
+each *Layer*'s geometry, the quantities and their colour ranges, one value per *Tile*, how
+*Tiles* are grouped, the units values are shown in, the downsampling of a long series, and a
+run's series. They are not part of the API and may change in any release.
 
 ```@autodocs
 Modules = [CalvanaPlots]
@@ -12,5 +13,9 @@ Pages = [
     "data/common/quantities.jl",
     "data/common/tile_values.jl",
     "data/common/groupings.jl",
+    "data/common/units.jl",
+    "data/common/downsampling.jl",
+    "data/common/tile_groups.jl",
+    "data/series/run_series.jl",
 ]
 ```

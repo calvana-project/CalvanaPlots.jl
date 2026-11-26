@@ -35,6 +35,25 @@ display(figure)
 
 `examples/chipviewer.jl` opens it on an accelerator of realistic dimensions.
 
+## Values over time
+
+[`timeplot`](@ref) draws a run's temperatures over time, in one call, with the axes
+labelled, the [*Tiles*](@ref "Glossary") grouped as they were asked for, and a legend naming
+the groups:
+
+```julia
+using CalvanaEngine, CalvanaPlots, GLMakie
+
+timeplot(run, 5)                         # Tile 5 of a ChipRun, in °C over the run
+timeplot(run, [3, 5, 8])                 # three Tiles, three groups
+timeplot(run, ["/GPU/SM0", "/GPU/SM1"])  # every Tile of each, one colour a Node
+```
+
+From plain numbers, `timeplot(times, values)` takes the times in s and a vector, or a matrix
+with one series a row; `groups` and `names` group and name them, and `quantity` labels them
+and converts them into the unit it is shown in. A long run is downsampled before it is
+drawn, keeping every peak.
+
 The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on a page
 for each part of the package: [data](@ref "Data"), the numbers a figure needs;
 [figures](@ref "Figures"), what a figure draws and its recipe; and [apps](@ref "Apps"), the

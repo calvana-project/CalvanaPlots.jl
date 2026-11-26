@@ -1,0 +1,36 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+@testset "a unit is picked so the largest value reads from 1 to 1000" begin
+    @test CalvanaPlots._si_unit(0.0025, "s") == (unit="ms", factor=1e-3)
+    @test CalvanaPlots._si_unit(2.5e-7, "m") == (unit="nm", factor=1e-9)
+    @test CalvanaPlots._si_unit(1500.0, "W") == (unit="kW", factor=1e3)
+    @test CalvanaPlots._si_unit(-0.004, "W") == (unit="mW", factor=1e-3)  # by magnitude
+    @testset "beyond the prefixes, the nearest; zero or no number, the base unit" begin
+        @test CalvanaPlots._si_unit(1e-12, "s").unit == "ns"
+        @test CalvanaPlots._si_unit(1e7, "W").unit == "kW"
+        @test CalvanaPlots._si_unit(0.0, "s") == (unit="s", factor=1.0)
+        @test CalvanaPlots._si_unit(Inf, "s") == (unit="s", factor=1.0)
+    end
+end
+
+@testset "time reads in SI units below a minute, then in minutes and hours" begin
+    @test CalvanaPlots._time_unit(0.003).unit == "ms"
+    @test CalvanaPlots._time_unit(59.0).unit == "s"
+    @test CalvanaPlots._time_unit(60.0) == (unit="min", factor=60.0)
+    @test CalvanaPlots._time_unit(7200.0) == (unit="h", factor=3600.0)
+    @testset "each unit from its own one: 1 s is s, 1 ms is ms, an hour is h" begin
+        @test CalvanaPlots._time_unit(1.0).unit == "s"
+        @test CalvanaPlots._si_unit(1e-3, "s").unit == "ms"
+        @test CalvanaPlots._time_unit(3600.0) == (unit="h", factor=3600.0)
+    end
+end
+
+@testset "a time unit named, or refused listing those known" begin
+    @test CalvanaPlots._named_time_unit("min") == (unit="min", factor=60.0)
+    @test CalvanaPlots._named_time_unit("µs") == (unit="µs", factor=1e-6)
+    @test CalvanaPlots._named_time_unit("ns") == (unit="ns", factor=1e-9)
+    @test_throws "no time unit named \"days\"; expected one of \"ns\"" CalvanaPlots._named_time_unit(
+        "days"
+    )
+end
