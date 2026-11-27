@@ -47,7 +47,8 @@ function _color_range(
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
     look = _look(quantity)
-    relative || look.range === nothing || return _shown_range(look.range, quantity)
+    fixed = look.range
+    relative || fixed === nothing || return _shown_range(fixed, quantity)
     low, high = Inf, -Inf
     for tile in drawn
         value = values[tile]
@@ -58,11 +59,12 @@ function _color_range(
 end
 
 """
-    _shown_range(range, quantity::Quantity) -> Tuple{Float64,Float64}
+    _shown_range(range, quantity) -> Tuple{Float64,Float64}
 
 Return `range`, given in the engine's unit, in the unit `quantity` is shown in, low end
-first.
+first; for plain numbers, `quantity` `nothing`, as it is given.
 """
+_shown_range(range, ::Nothing) = (Float64(range[1]), Float64(range[2]))
 function _shown_range(range, quantity::Quantity)
     ends = quantity.scale .* range .+ quantity.offset
     return (Float64(minimum(ends)), Float64(maximum(ends)))

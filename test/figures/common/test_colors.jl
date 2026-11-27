@@ -19,6 +19,9 @@
         reversed = CalvanaPlots.Quantity(:temperature, "Cold", "", -1, 0)
         @test range(nothing, reversed, false) == (-393.15, -273.15)
     end
+    @testset "plain numbers take a fixed range as it is given" begin
+        @test CalvanaPlots._shown_range((10, 20), nothing) == (10.0, 20.0)
+    end
     @testset "relative spans the Tiles drawn, and is the default" begin
         @test range(nothing, CalvanaPlots.TEMPERATURE, true) == (60.0, 90.0)
         @test range(nothing, nothing, false) == (60.0, 90.0)
