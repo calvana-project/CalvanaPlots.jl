@@ -2,23 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The quantities a figure's values can be, free of any plotting library: how each is named
-# and labelled, the unit it is shown in, and the colour range it spans.
+# and labelled, and the unit it is shown in. How each looks is the style's.
 
 """
-    Quantity(name, label, unit, scale, offset, range)
+    Quantity(name, label, unit, scale, offset)
 
-A quantity a figure's values can be: its name, how it is labelled, the unit it is shown in,
-and the colour range it spans. A caller reads its fields:
+A quantity a figure's values can be: its name, how it is labelled, and the unit it is shown
+in. A caller reads its fields:
 
 - `name`, a `Symbol`, as a metric of [`chipviewer`](@ref) is named: `:temperature`.
 - `label` and `unit`, which label an axis or a colour bar: `"Temperature"`, `"°C"`.
 - `scale` and `offset`, which convert a value given in the engine's unit into the unit
   shown: shown = `scale * value + offset`.
-- `range`, the colour range in the unit shown, fixed whatever the values, so that two
-  figures of one quantity compare; `nothing` leaves the range to the values.
 
-[`TEMPERATURE`](@ref) is the standard one. Another is made with the constructor, and is
-given to a figure wherever a quantity is taken.
+How a quantity looks, its colour range and colormap, is set for every figure at once by
+the package's style, by the quantity's name. A quantity of a name the style does not know
+takes its colour range from the values.
+
+The standard quantities are [`TEMPERATURE`](@ref), [`POWER`](@ref),
+[`POWER_DENSITY`](@ref), [`HEAT_FLUX`](@ref), [`TEMPERATURE_DIFFERENCE`](@ref),
+[`MARGIN`](@ref) and [`ENERGY`](@ref). Another is made with the constructor, and is given to
+a figure wherever a quantity is taken.
 
 # Examples
 ```jldoctest
@@ -27,10 +31,10 @@ julia> using CalvanaPlots: Quantity, TEMPERATURE
 julia> TEMPERATURE.scale * 373.15 + TEMPERATURE.offset  # 373.15 K, shown in °C
 100.0
 
-julia> power_density = Quantity(:power_density, "Power density", "W/mm²", 1e-6, 0, nothing);
+julia> milliwatts = Quantity(:power, "Power", "mW", 1000, 0);  # looks as power does
 
-julia> power_density.scale * 2.5e5  # 2.5e5 W/m², shown in W/mm²
-0.25
+julia> milliwatts.scale * 0.25  # 0.25 W, shown in mW
+250.0
 ```
 """
 struct Quantity
@@ -44,32 +48,134 @@ struct Quantity
     scale::Float64
     "The term added after `scale`, in the unit shown."
     offset::Float64
-    "The colour range in the unit shown, or `nothing` to leave it to the values."
-    range::Union{Nothing,NTuple{2,Float64}}
 end
 
 """
     TEMPERATURE
 
 The standard [`Quantity`](@ref) of temperature: given in kelvin, as the engine gives it,
-shown in °C, and spanning 0 to 120 °C.
+and shown in °C. Its colours span a fixed range, 0 to 120 °C, whatever the values, so that
+two figures of it compare.
 
 # Examples
 ```jldoctest
 julia> using CalvanaPlots: TEMPERATURE
 
-julia> (TEMPERATURE.unit, TEMPERATURE.range)
-("°C", (0.0, 120.0))
+julia> (TEMPERATURE.label, TEMPERATURE.unit)
+("Temperature", "°C")
 ```
 """
-const TEMPERATURE = Quantity(:temperature, "Temperature", "°C", 1.0, -273.15, (0.0, 120.0))
+const TEMPERATURE = Quantity(:temperature, "Temperature", "°C", 1.0, -273.15)
+
+"""
+    POWER
+
+The standard [`Quantity`](@ref) of power: given and shown in watts. Its colours span the
+range of the values.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: POWER
+
+julia> (POWER.label, POWER.unit)
+("Power", "W")
+```
+"""
+const POWER = Quantity(:power, "Power", "W", 1.0, 0.0)
+
+"""
+    POWER_DENSITY
+
+The standard [`Quantity`](@ref) of power density, the power made per area: given in W/m²,
+as the engine gives it, and shown in W/mm².
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: POWER_DENSITY
+
+julia> POWER_DENSITY.scale * 2.5e5  # 2.5e5 W/m², shown in W/mm²
+0.25
+```
+"""
+const POWER_DENSITY = Quantity(:power_density, "Power density", "W/mm²", 1e-6, 0.0)
+
+"""
+    HEAT_FLUX
+
+The standard [`Quantity`](@ref) of heat flux, the heat crossing a face per area: given in
+W/m² and shown in W/mm², as [`POWER_DENSITY`](@ref) is, and coloured apart from it, so that
+heat made and heat leaving read apart side by side.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: HEAT_FLUX, POWER_DENSITY
+
+julia> (HEAT_FLUX.unit, HEAT_FLUX.unit == POWER_DENSITY.unit)
+("W/mm²", true)
+```
+"""
+const HEAT_FLUX = Quantity(:heat_flux, "Heat flux", "W/mm²", 1e-6, 0.0)
+
+"""
+    TEMPERATURE_DIFFERENCE
+
+The standard [`Quantity`](@ref) of a difference of temperatures, such as one run's minus
+another's: given and shown in kelvin, with no offset, since a difference is the same in K
+and in °C. Its colours are kept symmetric about zero.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: TEMPERATURE_DIFFERENCE
+
+julia> TEMPERATURE_DIFFERENCE.scale * -3.5 + TEMPERATURE_DIFFERENCE.offset  # 3.5 K cooler
+-3.5
+```
+"""
+const TEMPERATURE_DIFFERENCE = Quantity(
+    :temperature_difference, "Temperature difference", "K", 1.0, 0.0
+)
+
+"""
+    MARGIN
+
+The standard [`Quantity`](@ref) of a margin to a limit, the room left below it: given and
+shown in kelvin, positive below the limit and negative over it. Its colours are kept
+symmetric about zero.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: MARGIN
+
+julia> (MARGIN.label, MARGIN.unit)
+("Margin", "K")
+```
+"""
+const MARGIN = Quantity(:margin, "Margin", "K", 1.0, 0.0)
+
+"""
+    ENERGY
+
+The standard [`Quantity`](@ref) of energy: given and shown in joules. Its colours span the
+range of the values.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots: ENERGY
+
+julia> (ENERGY.label, ENERGY.unit)
+("Energy", "J")
+```
+"""
+const ENERGY = Quantity(:energy, "Energy", "J", 1.0, 0.0)
 
 """
     _STANDARD_QUANTITIES
 
 The standard quantities, which a metric named like one of them is taken to be.
 """
-const _STANDARD_QUANTITIES = (TEMPERATURE,)
+const _STANDARD_QUANTITIES = (
+    TEMPERATURE, POWER, POWER_DENSITY, HEAT_FLUX, TEMPERATURE_DIFFERENCE, MARGIN, ENERGY
+)
 
 """
     _check_quantity(quantity)

@@ -67,7 +67,6 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
         stack;
         color=first_metric === nothing ? nothing_shown : metrics[first_metric],
         quantity=_standard_quantity(first_metric),
-        nan_color=:gray75,
         show_fixed=true,
         hidden=[geometry.name for geometry in stack if geometry.fixed],
         couplings=[(row.a, row.b) for row in edges(vertical(chip))],
@@ -89,8 +88,8 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
     Makie.Label(
         panel[6, 1:2],
         "drag: rotate · scroll: zoom · right drag: pan · click: select";
-        fontsize=12,
-        color=:gray40,
+        fontsize=_STYLE.label_fontsize,
+        color=_STYLE.hint_color,
     )
     Makie.colsize!(figure.layout, 2, Makie.Relative(0.62))
     _add_floor!(scene, plot, stack)
@@ -300,7 +299,11 @@ function _add_floor!(scene, plot, stack)
         return [Makie.Point3f(point...) for line in _floor_grid(stack, z) for point in line]
     end
     Makie.linesegments!(
-        scene, plot.floor_points; color=(:gray60, 0.5), linewidth=0.5, inspectable=false
+        scene,
+        plot.floor_points;
+        color=_STYLE.chipviewer.floor_color,
+        linewidth=_STYLE.chipviewer.floor_width,
+        inspectable=false,
     )
     return nothing
 end
@@ -358,7 +361,7 @@ function _add_gizmo!(cell, main)
         Makie.Point3f.(1.35 .* directions[1:3]);
         text=["x", "y", "z"],
         align=(:center, :center),
-        fontsize=12,
+        fontsize=_STYLE.label_fontsize,
         inspectable=false,
     )
     camera = Makie.cameracontrols(main.scene)

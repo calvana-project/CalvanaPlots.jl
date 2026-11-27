@@ -24,14 +24,15 @@ error appears.
 
 `color` takes one colour for every *Tile*, or a vector of numbers mapped through `colormap`:
 one per *Tile*, in *Tile* number order, or one per state, as a run's temperatures come,
-which leaves each *Boundary Tile* in `nan_color`, as it does any `NaN`. The colours span,
-the first that applies:
+which leaves each *Boundary Tile* in `nan_color`, as it does any `NaN`. Left out, the
+colormap is the one the package's style gives `quantity`. The colours span, the first that
+applies:
 
 - `colorrange`, where one is given;
-- the range of the values of the *Tiles* drawn, where `relative` is set, or `quantity` is
-  `nothing` or has no range;
-- the range of `quantity`, fixed whatever the values, so that two views of one quantity
-  compare: [`TEMPERATURE`](@ref) spans 0 to 120 °C.
+- the range of the values of the *Tiles* drawn, where `relative` is set, or the style gives
+  `quantity` no fixed range; kept symmetric about zero for a difference or a margin;
+- the fixed range the style gives `quantity`, whatever the values, so that two views of one
+  quantity compare: [`TEMPERATURE`](@ref) spans 0 to 120 °C.
 
 `quantity`, a [`Quantity`](@ref), says what the values are. They are given in the engine's
 unit and shown in the quantity's: with `TEMPERATURE`, a value of `358.15`, in kelvin, is
@@ -116,9 +117,9 @@ julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not t
 """
 Makie.@recipe StackPlot3D (layers,) begin
     "One colour for every *Tile*, or a vector of numbers: one per *Tile*, or one per state."
-    color = :gray75
-    "The colormap a vector of values is drawn through."
-    colormap = @inherit colormap :viridis
+    color = _STYLE.stack3d.tile_color
+    "The colormap a vector of values is drawn through; left out, the one `quantity` takes."
+    colormap = nothing
     "The range the colours span; left automatic, it follows `quantity` and `relative`."
     colorrange = Makie.automatic
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
@@ -126,7 +127,7 @@ Makie.@recipe StackPlot3D (layers,) begin
     "Whether the colours span the range of the values of the *Tiles* drawn."
     relative = false
     "The colour of a *Tile* whose value is `NaN`, or has no value."
-    nan_color = :gray40
+    nan_color = _STYLE.no_value
     "Whether *Layers* held at a fixed temperature, such as the ambient air, are drawn."
     show_fixed = false
     "The names of the *Layers* not drawn."
@@ -146,15 +147,15 @@ Makie.@recipe StackPlot3D (layers,) begin
     "The group the others move away from, a *Tile* with no groups, `nothing` for the chip."
     radial_centre = nothing
     "The colour of the edges of each *Tile*'s top and bottom faces."
-    edge_color = :gray80
+    edge_color = _STYLE.stack3d.edge_color
     "The width of the edges of each *Tile*'s top and bottom faces."
-    edge_width = 0.5
+    edge_width = _STYLE.stack3d.edge_width
     "The colours of the groups' outlines, taken in turn by group number."
-    group_colors = Makie.wong_colors()
+    group_colors = _group_colors()
     "The width of the groups' outlines."
-    group_width = 2.5
+    group_width = _STYLE.stack3d.group_width
     "The colour of the halo under the groups' outlines, setting them off from the *Tiles*."
-    group_halo_color = (:black, 0.7)
+    group_halo_color = _STYLE.stack3d.group_halo_color
     "Each group's name, by group number, or `nothing` for no names."
     group_names = nothing
     "Whether the groups' names are drawn."
@@ -162,21 +163,21 @@ Makie.@recipe StackPlot3D (layers,) begin
     "The numbers of the *Tiles* selected, outlined as one shape on each *Layer*."
     selection = Int[]
     "The colour of the selection's outline."
-    selection_color = :red
+    selection_color = _STYLE.stack3d.selection_color
     "The width of the selection's outline."
-    selection_width = 4.0
+    selection_width = _STYLE.stack3d.selection_width
     "Pairs `(lower, upper)` of vertically coupled *Tiles*, joined by lines; or `nothing`."
     couplings = nothing
     "Whether the lines joining coupled *Tiles* are drawn."
     show_couplings = true
     "The colour of the lines joining coupled *Tiles*."
-    coupling_color = (:gray50, 0.3)
+    coupling_color = _STYLE.stack3d.coupling_color
     "The width of the lines joining coupled *Tiles*."
-    coupling_width = 0.5
+    coupling_width = _STYLE.stack3d.coupling_width
     "The colour of a line that touches a selected *Tile*."
-    coupling_highlight_color = (:gray15, 0.9)
+    coupling_highlight_color = _STYLE.stack3d.coupling_highlight_color
     "The width of a line that touches a selected *Tile*."
-    coupling_highlight_width = 1.5
+    coupling_highlight_width = _STYLE.stack3d.coupling_highlight_width
 end
 
 """
@@ -257,6 +258,9 @@ function Makie.plot!(plot::StackPlot3D)
         given = given isa Makie.Automatic ? nothing : given
         return _color_range(values, drawn, given, quantity, relative)
     end
+    map!(plot.attributes, [:colormap, :quantity], :tile_colormap) do colormap, quantity
+        return something(colormap, _look(quantity).colormap)
+    end
     map!(
         plot.attributes, [:explode, :thickness_blend, :inverted], :drawn_levels
     ) do explode, blend, inverted
@@ -317,7 +321,7 @@ function Makie.plot!(plot::StackPlot3D)
             plot[points],
             _box_faces(length(geometry.rects));
             color=plot[color],
-            colormap=plot.colormap,
+            colormap=plot.tile_colormap,
             colorrange=plot.tile_colorrange,
             nan_color=plot.nan_color,
             visible=plot[visible],

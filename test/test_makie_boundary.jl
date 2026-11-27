@@ -5,7 +5,8 @@ using CalvanaPlots
 using Test
 
 # What a figure draws is computed in plain Julia values, and Makie is reached only from the
-# files that draw, so that the rest survives a change of plotting library. The package
+# files that draw, and from the one file that turns the style into Makie's colours and Theme,
+# so that the rest survives a change of plotting library. The package
 # imports Makie's module name alone (`using Makie: Makie`), so every use of Makie is written
 # `Makie.…`, and that prefix is what is searched for; prose that mentions Makie is not.
 
@@ -31,9 +32,20 @@ end
     @testset "no file under data/ uses Makie" begin
         @test isempty(sources_using_makie("data"))
     end
-    @testset "under figures/, only a file defining a recipe uses Makie" begin
+    @testset "under figures/, only a recipe's file and the style's plug use Makie" begin
         src = joinpath(pkgdir(CalvanaPlots), "src")
         defines_recipe(path) = occursin("Makie.@recipe", read(joinpath(src, path), String))
-        @test isempty(filter(!defines_recipe, sources_using_makie("figures")))
+        plug = joinpath("figures", "common", "makie_style.jl")
+        @test isempty(
+            filter(
+                path -> !defines_recipe(path) && path != plug,
+                sources_using_makie("figures"),
+            ),
+        )
+    end
+    @testset "the style itself is plain values" begin
+        src = joinpath(pkgdir(CalvanaPlots), "src")
+        style = read(joinpath(src, "figures", "common", "style.jl"), String)
+        @test !occursin("Makie.", style)
     end
 end

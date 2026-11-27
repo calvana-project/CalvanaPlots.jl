@@ -10,8 +10,9 @@ Plots of what CalvanaEngine describes and runs, drawn with Makie. Load a Makie b
 Exports `stackplot3d` and `stackplot3d!`, the 3D view of a chip's stack, `chipviewer`, that
 view with its controls, and `timeplot` and `timeplot!`, values over time.
 [`stack_geometry`](@ref) and [`LayerGeometry`](@ref), what the 3D view draws, are public,
-and so are [`Quantity`](@ref) and [`TEMPERATURE`](@ref), what a figure's values are and the
-unit they are shown in.
+and so are [`Quantity`](@ref) and the standard quantities, such as [`TEMPERATURE`](@ref),
+what a figure's values are and the unit they are shown in, and [`calvana_theme`](@ref), the
+package's look for plots made with Makie's own functions.
 """
 module CalvanaPlots
 
@@ -37,6 +38,7 @@ include("data/series/run_series.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
+include("figures/common/makie_style.jl")
 include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
 include("figures/stack3d/visibility.jl")
@@ -63,6 +65,11 @@ export timeplot, timeplot!
 export chipviewer
 
 # --- the quantities a figure's values can be --------------------------------------------
-public Quantity, TEMPERATURE
+public Quantity,
+    TEMPERATURE, POWER, POWER_DENSITY, HEAT_FLUX, TEMPERATURE_DIFFERENCE, MARGIN
+public ENERGY
+
+# --- the style --------------------------------------------------------------------------
+public calvana_theme
 
 end

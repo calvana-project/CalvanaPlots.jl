@@ -12,15 +12,14 @@
 end
 
 @testset "a conversion scales first, then adds the offset" begin
-    fahrenheit = CalvanaPlots.Quantity(
-        :temperature, "Temperature", "°F", 1.8, -459.67, nothing
-    )
+    fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
     @test CalvanaPlots._to_shown_unit!([273.15, 373.15], fahrenheit) ≈ [32.0, 212.0]
 end
 
 @testset "a metric's name finds its standard quantity" begin
     @test CalvanaPlots._standard_quantity(:temperature) === CalvanaPlots.TEMPERATURE
-    @test CalvanaPlots._standard_quantity(:power) === nothing
+    @test CalvanaPlots._standard_quantity(:power) === CalvanaPlots.POWER
+    @test CalvanaPlots._standard_quantity(:frequency) === nothing
     @test CalvanaPlots._standard_quantity(nothing) === nothing
 end
 

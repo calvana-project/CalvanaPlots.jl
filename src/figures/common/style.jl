@@ -1,18 +1,91 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The common style: the numbers that shape every figure and depend on where it is shown, a
-# screen or a page, kept in one place.
+# The style: every figure's look, kept in one place, so that a change made here reaches every
+# figure. It holds plain values (numbers, names of colours and colormaps, colours written as
+# hex strings), free of any plotting library; `makie_style.jl` turns them into Makie's.
 
 """
     _STYLE
 
-The numbers every figure takes its look from:
+The look of every figure:
 
-- `legend_max_entries`, the most entries a legend is shown with by default;
-- `columns`, the width, in pixel columns, a long series is downsampled to;
-- `crowded_group`, the number of lines above which a group's lines are drawn faint, so that
-  they read as one band;
-- `crowded_alpha`, the opacity of those lines.
+- `quantities`, how each standard quantity looks, by the quantity's name: its colour
+  `range` in the unit shown, or `nothing` to take the range from the values; its
+  `colormap`; and its `centre`, a value the range is kept symmetric about, or `nothing`.
+- `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
+- `no_value`, the colour of a *Tile* with no value.
+- `group_colors`, the colours groups take in turn: `first`, then the colours of the
+  colormap named `then`, in its order.
+- `line_width` and `legend_line_width`, the width of a line of data and of its legend
+  entry.
+- `compared_linestyle` and `compared_alpha`, the mark of a run compared against.
+- `reference_linestyle`, the mark of a reference value, such as a steady state.
+- `limit_linestyle` and `limit_color`, the mark of a limit.
+- `band_alpha`, the opacity of a band showing the spread within a group.
+- `crowded_group` and `crowded_alpha`: a group of more lines than `crowded_group` draws
+  them at `crowded_alpha`, so that they read as one band.
+- `markersize`, the size of a measurement's markers, in pixels.
+- `label_fontsize` and `hint_color`, the size of a small label and the colour of a hint.
+- `legend_max_entries`, the most entries a legend is shown with by default.
+- `columns`, the width, in pixel columns, a long series is downsampled to.
+- `stack3d`, the marks of the 3D view of a stack; `chipviewer`, those of the viewer.
 """
-const _STYLE = (; legend_max_entries=10, columns=2000, crowded_group=10, crowded_alpha=0.4)
+const _STYLE = (;
+    quantities=(;
+        temperature=(; range=(0.0, 120.0), colormap=:turbo, centre=nothing),
+        power=(; range=nothing, colormap=:viridis, centre=nothing),
+        power_density=(; range=nothing, colormap=:plasma, centre=nothing),
+        heat_flux=(; range=nothing, colormap=:cividis, centre=nothing),
+        temperature_difference=(; range=nothing, colormap=:balance, centre=0.0),
+        margin=(; range=nothing, colormap=:balance, centre=0.0),
+        energy=(; range=nothing, colormap=:viridis, centre=nothing),
+    ),
+    other_quantity=(; range=nothing, colormap=:viridis, centre=nothing),
+    no_value=:gray75,
+    # Wong's colours, which readers who do not see every colour still tell apart, then
+    # Glasbey's, chosen to be as distinct from each other as colours can be.
+    group_colors=(;
+        first=("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442"),
+        then=:glasbey_bw_n256,
+    ),
+    line_width=1.5,
+    legend_line_width=2.0,
+    compared_linestyle=:dash,
+    compared_alpha=0.5,
+    reference_linestyle=:dot,
+    limit_linestyle=:dot,
+    limit_color=:black,
+    band_alpha=0.2,
+    crowded_group=10,
+    crowded_alpha=0.4,
+    markersize=6,
+    label_fontsize=12,
+    hint_color=:gray40,
+    legend_max_entries=10,
+    columns=2000,
+    stack3d=(;
+        tile_color=:gray75,
+        edge_color=:gray80,
+        edge_width=0.5,
+        group_width=2.5,
+        group_halo_color=(:black, 0.7),
+        selection_color=:red,
+        selection_width=4.0,
+        coupling_color=(:gray50, 0.3),
+        coupling_width=0.5,
+        coupling_highlight_color=(:gray15, 0.9),
+        coupling_highlight_width=1.5,
+    ),
+    chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
+)
+
+"""
+    _look(quantity) -> NamedTuple
+
+Return how `quantity` looks, its `range`, `colormap` and `centre`, from the style: a
+[`Quantity`](@ref) the style names by its name, any other quantity and `nothing` as the
+style's other quantity.
+"""
+_look(quantity::Quantity) = get(_STYLE.quantities, quantity.name, _STYLE.other_quantity)
+_look(::Nothing) = _STYLE.other_quantity

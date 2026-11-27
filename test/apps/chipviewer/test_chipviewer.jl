@@ -38,7 +38,9 @@ tree:
         )
     end
     (; figure, scene, plot, controls) = chipviewer(
-        chip, catalog; metrics=(temperature=[60.0, 90.0], power=[1.0, 2.0])
+        chip,
+        catalog;
+        metrics=(temperature=[60.0, 90.0], activity=[1.0, 2.0], power=[1.0, 2.0]),
     )
 
     colorbar = only(filter(block -> block isa Makie.Colorbar, figure.content))
@@ -48,9 +50,12 @@ tree:
         @test colorbar.label[] == "Temperature (°C)"
     end
     @testset "the metric menu recolours, and none leaves the Tiles plain" begin
-        controls.metric.i_selected[] = 3  # power, which is no standard quantity
+        controls.metric.i_selected[] = 3  # activity, which is no standard quantity
         @test plot.quantity[] === nothing
-        @test colorbar.label[] == "power"
+        @test colorbar.label[] == "activity"
+        controls.metric.i_selected[] = 4  # power, a standard quantity
+        @test plot.quantity[] === CalvanaPlots.POWER
+        @test colorbar.label[] == "Power (W)"
         controls.metric.i_selected[] = 2  # temperature again
         @test colorbar.label[] == "Temperature (°C)"
         controls.metric.i_selected[] = 1  # none

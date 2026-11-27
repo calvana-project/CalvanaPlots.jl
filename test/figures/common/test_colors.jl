@@ -22,14 +22,28 @@
             (60.0, 61.0)
         @test CalvanaPlots._color_range([NaN], [1], nothing, nothing, false) == (0.0, 1.0)
     end
-    @testset "a quantity spans its own range, not temperature's" begin
-        tens = CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0, (10, 20))
-        @test range(nothing, tens, false) == (10.0, 20.0)
+    @testset "a quantity the style gives no fixed range leaves it to the values" begin
+        @test range(nothing, CalvanaPlots.POWER, false) == (60.0, 90.0)
     end
-    @testset "a quantity with no range leaves it to the values" begin
-        power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0, nothing)
-        @test range(nothing, power, false) == (60.0, 90.0)
+    @testset "a quantity the style does not name leaves it to the values" begin
+        tens = CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)
+        @test range(nothing, tens, false) == (60.0, 90.0)
     end
+end
+
+@testset "a difference's range is symmetric about zero" begin
+    difference = CalvanaPlots.TEMPERATURE_DIFFERENCE
+    centred(values) =
+        CalvanaPlots._color_range(values, eachindex(values), nothing, difference, false)
+    @test centred([-2.0, 5.0]) == (-5.0, 5.0)
+    @test centred([1.0, 3.0]) == (-3.0, 3.0)
+    @testset "no value, or only zero, spans one either side" begin
+        @test centred([NaN]) == (-1.0, 1.0)
+        @test centred([0.0]) == (-1.0, 1.0)
+    end
+    @test CalvanaPlots._color_range(
+        [-2.0, 5.0], [1, 2], nothing, CalvanaPlots.MARGIN, false
+    ) == (-5.0, 5.0)
 end
 
 @testset "relative colours skip an infinite value" begin
