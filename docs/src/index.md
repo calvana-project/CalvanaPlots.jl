@@ -57,10 +57,11 @@ drawn, keeping every peak.
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
-colormap ([`TEMPERATURE`](@ref) spans 0 to 120 °C, whatever the values, so that two figures of
-it compare), the colours groups take in turn, line widths and sizes. A figure given a
-[`Quantity`](@ref) finds its look there. [`calvana_theme`](@ref) gives the same look to plots
-made with Makie's own functions, such as a bar chart beside a CalvanaPlots figure:
+colormap ([`TEMPERATURE`](@ref) spans 0 to 120 °C, whatever the values, so that two
+figures of it compare), the colours groups take in turn, line widths and sizes. A figure
+given a [`Quantity`](@ref) finds its look there. [`calvana_theme`](@ref) gives the same
+look to plots made with Makie's own functions, such as a bar chart beside a CalvanaPlots
+figure:
 
 ```julia
 using CalvanaPlots: calvana_theme
