@@ -54,6 +54,10 @@ end
         colors = Makie.to_value(timeplot(1:3, [1.0 2 3; 4 5 6; 7 8 9]).plot.point_colors)
         @test allunique(colors[[1, 5, 9]])  # three points and a break each
     end
+    @testset "the ninth group takes the style's ninth colour" begin
+        nine = timeplot(1:3, reshape(1.0:27.0, 9, 3)).plot
+        @test Makie.to_value(nine.point_colors)[33] == CalvanaPlots._group_colors()[9]
+    end
     @testset "no times draws an empty line, in seconds" begin
         figure, axis, plot = timeplot(Float64[], Float64[])
         @test axis.xlabel[] == "Time (s)"
@@ -225,7 +229,7 @@ end
 end
 
 @testset "another quantity gets a value axis on the right, a third is refused" begin
-    power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0, nothing)
+    power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0)
     figure, axis, heat = timeplot(TIMEPLOT_RUN, 1)
     watts = timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power, names=["P"])
     right = only(
@@ -239,7 +243,7 @@ end
         Makie.xlims!(axis, 0, 1)
         @test right.finallimits[].origin[1] ≈ 0 && right.finallimits[].widths[1] ≈ 1
         next = timeplot!(axis, [0.0, 0.003], [5.0, 6.0]; names=["later"])
-        palette = Makie.wong_colors()
+        palette = CalvanaPlots._group_colors()
         @test Makie.RGBf(Makie.to_value(next.point_colors)[1]) == Makie.RGBf(palette[3])
     end
     @testset "the same quantity again joins its own axis" begin
@@ -253,7 +257,7 @@ end
         @test plain in axis.scene.plots
     end
     @testset "a third quantity needs an axis of its own" begin
-        frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0, nothing)
+        frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0)
         message = "an axis shows two quantities at most, Temperature on the left and Power"
         @test_throws message timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=frequency)
     end
@@ -281,7 +285,7 @@ end
 @testset "a second call's groups take the next colours, and the legend shows them" begin
     figure, axis, first_plot = timeplot([0.0, 1.0], [1.0 2.0; 3.0 4.0])  # two groups
     second = timeplot!(axis, [0.0, 1.0], [5.0, 6.0])
-    palette = Makie.wong_colors()
+    palette = CalvanaPlots._group_colors()
     @test Makie.RGBf(Makie.to_value(second.point_colors)[1]) == Makie.RGBf(palette[3])
     @test legend_labels(figure) == ["Series 1", "Series 2", "Series 3"]
     legend = only(filter(block -> block isa Makie.Legend, figure.content))

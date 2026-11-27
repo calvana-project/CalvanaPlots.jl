@@ -90,13 +90,13 @@ Makie.@recipe TimePlot (times, values) begin
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
     "The colours the groups take in turn."
-    colors = Makie.wong_colors()
+    colors = _group_colors()
     "The unit of the time axis, such as `\"ms\"`; left out, the one that reads best."
     time_unit = nothing
     "Whether the legend names this plot's groups; left out, where they are few enough."
     legend = nothing
     "The width of a line."
-    linewidth = 1.5
+    linewidth = _STYLE.line_width
 end
 
 function Makie.plot!(plot::TimePlot)
@@ -341,7 +341,7 @@ function _legend!(axis)
         colors = Makie.to_value(plot.colors)
         for group in 1:count
             color = _group_color(colors, group, 1)
-            push!(elements, Makie.LineElement(; color, linewidth=2))
+            push!(elements, Makie.LineElement(; color, linewidth=_STYLE.legend_line_width))
             name = if given === nothing
                 "Series $(unnamed - count + group)"
             else
@@ -399,7 +399,7 @@ function timeplot!(
             @warn "the axis's time is in $unit; drawing in $unit, not $(repr(given))"
         attributes[:time_unit] = unit
         used = sum(_group_count, earlier)
-        colors = collect(get(attributes, :colors, Makie.wong_colors()))
+        colors = collect(get(_group_colors, attributes, :colors))
         attributes[:colors] = circshift(colors, -used)
     end
     target = _value_axis(axis, get(attributes, :quantity, nothing))

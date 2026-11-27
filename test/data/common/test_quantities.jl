@@ -12,15 +12,25 @@
 end
 
 @testset "a conversion scales first, then adds the offset" begin
-    fahrenheit = CalvanaPlots.Quantity(
-        :temperature, "Temperature", "°F", 1.8, -459.67, nothing
-    )
+    fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
     @test CalvanaPlots._to_shown_unit!([273.15, 373.15], fahrenheit) ≈ [32.0, 212.0]
 end
 
 @testset "a metric's name finds its standard quantity" begin
+    @testset "$(quantity.name)" for quantity in (
+        CalvanaPlots.TEMPERATURE,
+        CalvanaPlots.POWER,
+        CalvanaPlots.POWER_DENSITY,
+        CalvanaPlots.HEAT_FLUX,
+        CalvanaPlots.TEMPERATURE_DIFFERENCE,
+        CalvanaPlots.MARGIN,
+        CalvanaPlots.ENERGY,
+    )
+        @test CalvanaPlots._standard_quantity(quantity.name) === quantity
+    end
     @test CalvanaPlots._standard_quantity(:temperature) === CalvanaPlots.TEMPERATURE
-    @test CalvanaPlots._standard_quantity(:power) === nothing
+    @test CalvanaPlots._standard_quantity(:power) === CalvanaPlots.POWER
+    @test CalvanaPlots._standard_quantity(:frequency) === nothing
     @test CalvanaPlots._standard_quantity(nothing) === nothing
 end
 
@@ -28,4 +38,20 @@ end
     message = "quantity is :temperature; expected a Quantity"
     @test_throws message CalvanaPlots._check_quantity(:temperature)
     @test CalvanaPlots._check_quantity(nothing) === nothing
+end
+
+@testset "the standard quantities' labels, units and conversions" begin
+    shown(value, quantity) = only(CalvanaPlots._to_shown_unit!([value], quantity))
+    @testset "$(quantity.name)" for (quantity, label, unit, value, expected) in (
+        (CalvanaPlots.TEMPERATURE, "Temperature", "°C", 373.15, 100.0),
+        (CalvanaPlots.POWER, "Power", "W", 2.5, 2.5),
+        (CalvanaPlots.POWER_DENSITY, "Power density", "W/mm²", 2.5e5, 0.25),
+        (CalvanaPlots.HEAT_FLUX, "Heat flux", "W/mm²", 2.5e5, 0.25),
+        (CalvanaPlots.TEMPERATURE_DIFFERENCE, "Temperature difference", "K", -3.5, -3.5),
+        (CalvanaPlots.MARGIN, "Margin", "K", -3.5, -3.5),
+        (CalvanaPlots.ENERGY, "Energy", "J", 7.0, 7.0),
+    )
+        @test (quantity.label, quantity.unit) == (label, unit)
+        @test shown(value, quantity) ≈ expected
+    end
 end

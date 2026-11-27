@@ -202,7 +202,7 @@ end
         @test length(die_groups[1][]) == 2 * 2 * 8
         @test lines[2][1][] == die_groups[1][]  # its halo runs under it
         @test minimum(point[1] for point in die_groups[1][]) == 0.125f0  # half the inset
-        palette = Makie.to_color.(Makie.wong_colors())
+        palette = CalvanaPlots._group_colors()
         @test unique(die_groups.color[]) == palette[1:2]
     end
     @testset "each group's name sits at its centre, on its top face" begin
@@ -326,15 +326,14 @@ end
     end
 end
 
-@testset "the group palette cycles past its last colour" begin
+@testset "the ninth group takes the style's ninth colour" begin
     nine = [AARegion(AARect(2k, 0, 2k + 1, 1)) for k in 0:8]
     stack = stack_geometry(nine, fill(1, 9), BOX_LAYERS[1:1])
     plot = stackplot3d(stack; groups=collect(1:9)).plot
     group_lines = filter(child -> child isa Makie.LineSegments, plot.plots)[3]
-    palette = Makie.to_color.(Makie.wong_colors())
     # Each group's outline is four pieces, two points each, on two faces: the ninth group's
     # first point on the top face is point 8 × 8 + 1.
-    @test group_lines.color[][8 * 8 + 1] == palette[mod1(9, length(palette))]
+    @test group_lines.color[][8 * 8 + 1] == CalvanaPlots._group_colors()[9]
 end
 
 @testset "a group's name sits on the highest top face that holds it" begin
@@ -348,4 +347,24 @@ end
     ).plot
     names = only(filter(child -> child isa Makie.Text, plot.plots))
     @test names[1][][1][3] == 2.5f0
+end
+
+@testset "a quantity's colormap comes from the style, and one given wins" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    values = [358.15, 330.0, 300.0]
+    colormap(plot) = first(meshes(plot)).colormap[]
+    @test colormap(
+        stackplot3d(stack; color=values, quantity=CalvanaPlots.TEMPERATURE).plot
+    ) === :turbo
+    @test colormap(stackplot3d(stack; color=values, quantity=CalvanaPlots.MARGIN).plot) ===
+        :RdBu
+    @test colormap(stackplot3d(stack; color=values).plot) === :viridis
+    given = stackplot3d(stack; color=values, quantity=CalvanaPlots.MARGIN, colormap=:magma)
+    @test colormap(given.plot) === :magma
+end
+
+@testset "a Tile with no value is the style's light grey, by default" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    plot = stackplot3d(stack; color=[NaN, 1.0, 2.0]).plot
+    @test all(mesh.nan_color[] == Makie.to_color(:gray75) for mesh in meshes(plot))
 end

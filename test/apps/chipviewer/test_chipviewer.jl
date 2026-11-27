@@ -38,7 +38,9 @@ tree:
         )
     end
     (; figure, scene, plot, controls) = chipviewer(
-        chip, catalog; metrics=(temperature=[60.0, 90.0], power=[1.0, 2.0])
+        chip,
+        catalog;
+        metrics=(temperature=[60.0, 90.0], activity=[1.0, 2.0], power=[1.0, 2.0]),
     )
 
     colorbar = only(filter(block -> block isa Makie.Colorbar, figure.content))
@@ -48,13 +50,24 @@ tree:
         @test colorbar.label[] == "Temperature (°C)"
     end
     @testset "the metric menu recolours, and none leaves the Tiles plain" begin
-        controls.metric.i_selected[] = 3  # power, which is no standard quantity
+        controls.metric.i_selected[] = 3  # activity, which is no standard quantity
         @test plot.quantity[] === nothing
-        @test colorbar.label[] == "power"
+        @test colorbar.label[] == "activity"
+        controls.metric.i_selected[] = 4  # power, a standard quantity
+        @test plot.quantity[] === CalvanaPlots.POWER
+        @test colorbar.label[] == "Power (W)"
         controls.metric.i_selected[] = 2  # temperature again
         @test colorbar.label[] == "Temperature (°C)"
         controls.metric.i_selected[] = 1  # none
         @test all(isnan, Makie.to_value(plot.tile_values))
+    end
+    @testset "the hint and the titles take the style's look" begin
+        labels = filter(block -> block isa Makie.Label, figure.content)
+        hint = only(filter(label -> startswith(label.text[], "drag:"), labels))
+        @test hint.fontsize[] == CalvanaPlots._STYLE.label_fontsize
+        @test hint.color[] == Makie.to_color(CalvanaPlots._STYLE.hint_color)
+        title = only(filter(label -> label.text[] == "Layers", labels))
+        @test title.font[] === CalvanaPlots._STYLE.title_font
     end
     @testset "the air starts hidden, and each Layer has a toggle" begin
         @test plot.hidden[] == [:AMBIENT]

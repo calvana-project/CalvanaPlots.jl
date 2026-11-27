@@ -28,12 +28,15 @@ end
 Return the range the colours of `values` span, the first that applies of:
 
 - `colorrange`, where it is not `nothing`;
-- the range of the finite values of the *Tiles* in `drawn`, where `relative` is set, or
-  `quantity` is `nothing` or has no range;
-- the range of `quantity`, a [`Quantity`](@ref).
+- the range of the finite values of the *Tiles* in `drawn`, where `relative` is set, or the
+  style gives `quantity` no fixed range; widened to be symmetric about the quantity's
+  centre, where the style gives it one, as it does a difference;
+- the fixed range the style gives `quantity`, a [`Quantity`](@ref), converted into the unit
+  the quantity is shown in.
 
-A relative range with no finite value is `(0, 1)`, and one of a single value `v` is
-`(v, v + 1)`, so that every *Tile* takes the colour at the low end.
+A range from values with no finite value is `(0, 1)`, and one of a single value `v` is
+`(v, v + 1)`, so that every *Tile* takes the colour at the low end; with a centre `c`, they
+are `(c - 1, c + 1)`.
 """
 function _color_range(
     values::AbstractVector{Float64},
@@ -43,15 +46,42 @@ function _color_range(
     relative::Bool,
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
-    if relative || quantity === nothing || quantity.range === nothing
-        low, high = Inf, -Inf
-        for tile in drawn
-            value = values[tile]
-            isfinite(value) || continue
-            low, high = min(low, value), max(high, value)
-        end
-        low > high && return (0.0, 1.0)
-        return low == high ? (low, low + 1) : (low, high)
+    look = _look(quantity)
+    fixed = look.range
+    relative || fixed === nothing || return _shown_range(fixed, quantity)
+    low, high = Inf, -Inf
+    for tile in drawn
+        value = values[tile]
+        isfinite(value) || continue
+        low, high = min(low, value), max(high, value)
     end
-    return quantity.range
+    return _spanned_range(low, high, look.centre)
+end
+
+"""
+    _shown_range(range, quantity) -> Tuple{Float64,Float64}
+
+Return `range`, given in the engine's unit, in the unit `quantity` is shown in, low end
+first; for plain numbers, `quantity` `nothing`, as it is given.
+"""
+_shown_range(range, ::Nothing) = (Float64(range[1]), Float64(range[2]))
+function _shown_range(range, quantity::Quantity)
+    ends = quantity.scale .* range .+ quantity.offset
+    return (Float64(minimum(ends)), Float64(maximum(ends)))
+end
+
+"""
+    _spanned_range(low, high, centre) -> Tuple{Float64,Float64}
+
+Return the colour range of values from `low` to `high`, symmetric about `centre` where it is
+not `nothing`; `low > high` means no value.
+"""
+function _spanned_range(low, high, ::Nothing)
+    low > high && return (0.0, 1.0)
+    return low == high ? (low, low + 1) : (low, high)
+end
+function _spanned_range(low, high, centre::Real)
+    reach = low > high ? 0.0 : max(abs(low - centre), abs(high - centre))
+    reach = reach == 0 ? 1.0 : reach
+    return (centre - reach, centre + reach)
 end

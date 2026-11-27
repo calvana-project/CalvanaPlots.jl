@@ -1,9 +1,9 @@
 # Data
 
 Internal names that turn the engine's data into the numbers a figure needs, free of Makie:
-each *Layer*'s geometry, the quantities and their colour ranges, one value per *Tile*, how
-*Tiles* are grouped, the units values are shown in, the downsampling of a long series, and a
-run's series. They are not part of the API and may change in any release.
+each *Layer*'s geometry, the quantities, one value per *Tile*, how *Tiles* are grouped, the
+units values are shown in, the downsampling of a long series, and a run's series. They are
+not part of the API and may change in any release.
 
 ```@autodocs
 Modules = [CalvanaPlots]
