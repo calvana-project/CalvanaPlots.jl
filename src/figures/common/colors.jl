@@ -31,7 +31,8 @@ Return the range the colours of `values` span, the first that applies of:
 - the range of the finite values of the *Tiles* in `drawn`, where `relative` is set, or the
   style gives `quantity` no fixed range; widened to be symmetric about the quantity's
   centre, where the style gives it one, as it does a difference;
-- the fixed range the style gives `quantity`, a [`Quantity`](@ref).
+- the fixed range the style gives `quantity`, a [`Quantity`](@ref), converted into the unit
+  the quantity is shown in.
 
 A range from values with no finite value is `(0, 1)`, and one of a single value `v` is
 `(v, v + 1)`, so that every *Tile* takes the colour at the low end; with a centre `c`, they
@@ -46,7 +47,7 @@ function _color_range(
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
     look = _look(quantity)
-    relative || look.range === nothing || return look.range
+    relative || look.range === nothing || return _shown_range(look.range, quantity)
     low, high = Inf, -Inf
     for tile in drawn
         value = values[tile]
@@ -54,6 +55,17 @@ function _color_range(
         low, high = min(low, value), max(high, value)
     end
     return _spanned_range(low, high, look.centre)
+end
+
+"""
+    _shown_range(range, quantity::Quantity) -> Tuple{Float64,Float64}
+
+Return `range`, given in the engine's unit, in the unit `quantity` is shown in, low end
+first.
+"""
+function _shown_range(range, quantity::Quantity)
+    ends = quantity.scale .* range .+ quantity.offset
+    return (Float64(minimum(ends)), Float64(maximum(ends)))
 end
 
 """

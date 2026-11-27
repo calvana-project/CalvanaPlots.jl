@@ -1,14 +1,14 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The style's plug into Makie: the one place outside a recipe where the style's plain values
-# become Makie's colours and Theme.
+# The style's plug into Makie: the one place outside a recipe where the style's plain
+# values become Makie's colours and Theme.
 
 """
     _group_colors() -> Vector{Makie.RGBAf}
 
-Return the colours groups take in turn, in the style's order: its first colours, then those
-of the colormap it names after them.
+Return the colours groups take in turn, in the style's order: its first colours, then
+every colour of the colormap it names after them, in the colormap's order.
 """
 function _group_colors()
     (; first, then) = _STYLE.group_colors

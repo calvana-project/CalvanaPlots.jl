@@ -66,8 +66,7 @@ export chipviewer
 
 # --- the quantities a figure's values can be --------------------------------------------
 public Quantity,
-    TEMPERATURE, POWER, POWER_DENSITY, HEAT_FLUX, TEMPERATURE_DIFFERENCE, MARGIN
-public ENERGY
+    TEMPERATURE, POWER, POWER_DENSITY, HEAT_FLUX, TEMPERATURE_DIFFERENCE, MARGIN, ENERGY
 
 # --- the style --------------------------------------------------------------------------
 public calvana_theme

@@ -399,7 +399,7 @@ function timeplot!(
             @warn "the axis's time is in $unit; drawing in $unit, not $(repr(given))"
         attributes[:time_unit] = unit
         used = sum(_group_count, earlier)
-        colors = collect(get(attributes, :colors, _group_colors()))
+        colors = collect(get(_group_colors, attributes, :colors))
         attributes[:colors] = circshift(colors, -used)
     end
     target = _value_axis(axis, get(attributes, :quantity, nothing))

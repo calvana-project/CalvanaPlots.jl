@@ -54,6 +54,10 @@ end
         colors = Makie.to_value(timeplot(1:3, [1.0 2 3; 4 5 6; 7 8 9]).plot.point_colors)
         @test allunique(colors[[1, 5, 9]])  # three points and a break each
     end
+    @testset "the ninth group takes the style's ninth colour" begin
+        nine = timeplot(1:3, reshape(1.0:27.0, 9, 3)).plot
+        @test Makie.to_value(nine.point_colors)[33] == CalvanaPlots._group_colors()[9]
+    end
     @testset "no times draws an empty line, in seconds" begin
         figure, axis, plot = timeplot(Float64[], Float64[])
         @test axis.xlabel[] == "Time (s)"

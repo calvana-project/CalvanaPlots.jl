@@ -61,6 +61,14 @@ tree:
         controls.metric.i_selected[] = 1  # none
         @test all(isnan, Makie.to_value(plot.tile_values))
     end
+    @testset "the hint and the titles take the style's look" begin
+        labels = filter(block -> block isa Makie.Label, figure.content)
+        hint = only(filter(label -> startswith(label.text[], "drag:"), labels))
+        @test hint.fontsize[] == CalvanaPlots._STYLE.label_fontsize
+        @test hint.color[] == Makie.to_color(CalvanaPlots._STYLE.hint_color)
+        title = only(filter(label -> label.text[] == "Layers", labels))
+        @test title.font[] === CalvanaPlots._STYLE.title_font
+    end
     @testset "the air starts hidden, and each Layer has a toggle" begin
         @test plot.hidden[] == [:AMBIENT]
         controls.layers[1].active[] = false

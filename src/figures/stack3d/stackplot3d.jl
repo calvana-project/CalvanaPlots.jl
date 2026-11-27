@@ -25,7 +25,8 @@ error appears.
 `color` takes one colour for every *Tile*, or a vector of numbers mapped through `colormap`:
 one per *Tile*, in *Tile* number order, or one per state, as a run's temperatures come,
 which leaves each *Boundary Tile* in `nan_color`, as it does any `NaN`. Left out, the
-colormap is the one the package's style gives `quantity`. The colours span, the first that
+colormap is the one the package's style gives `quantity`; a Makie Theme's colormap does not
+reach it. The colours span, the first that
 applies:
 
 - `colorrange`, where one is given;

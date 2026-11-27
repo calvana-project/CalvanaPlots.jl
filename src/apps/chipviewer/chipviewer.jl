@@ -156,7 +156,7 @@ off, and return them in the order of `stack`.
 """
 function _layer_toggles!(cell, plot, stack)
     layout = cell[] = Makie.GridLayout(; valign=:center, tellheight=false)
-    Makie.Label(layout[1, 1:2], "Layers"; font=:bold, halign=:left)
+    Makie.Label(layout[1, 1:2], "Layers"; font=_STYLE.title_font, halign=:left)
     toggles = Vector{Any}(undef, length(stack))
     for (row, code) in enumerate(reverse(eachindex(stack)))
         geometry = stack[code]
@@ -180,7 +180,7 @@ Lay out the metric menu and the *relative* toggle in `panel`, and return them.
 """
 function _colour_controls!(panel, plot, figure, metrics, nothing_shown)
     section = panel[1, 1:2] = Makie.GridLayout()
-    Makie.Label(section[1, 1:2], "Colour"; font=:bold, halign=:left)
+    Makie.Label(section[1, 1:2], "Colour"; font=_STYLE.title_font, halign=:left)
     options = ["none"; [string(name) for name in keys(metrics)]]
     metric = Makie.Menu(section[2, 1:2]; options, default=options[min(2, end)], width=220)
     relative = Makie.Toggle(section[3, 1])
@@ -203,7 +203,7 @@ Lay out the sliders for explode, thickness, inset and radial explode, and the *i
 and *coupling lines* toggles, in `panel`, and return them.
 """
 function _view_controls!(panel, plot, stack)
-    Makie.Label(panel[2, 1:2], "View"; font=:bold, halign=:left, valign=:bottom)
+    Makie.Label(panel[2, 1:2], "View"; font=_STYLE.title_font, halign=:left, valign=:bottom)
     # Explode reaches twice the stack's height, so that every Layer can stand well apart.
     height = sum(geometry -> geometry.thickness, stack; init=0.0)
     explode_range = range(0, 2 * max(height, eps()); length=201)
@@ -238,7 +238,7 @@ grouping clears the selection.
 """
 function _group_controls!(panel, plot, chip, catalog, stack)
     section = panel[5, 1:2] = Makie.GridLayout()
-    Makie.Label(section[1, 1:2], "Groups"; font=:bold, halign=:left)
+    Makie.Label(section[1, 1:2], "Groups"; font=_STYLE.title_font, halign=:left)
     levels = ["path level $level" for level in 1:_deepest_level(stack)]
     domains = ["voltage domain", "clock domain", "power model"]
     grouping = Makie.Menu(section[2, 1:2]; options=["none"; levels; domains], width=220)

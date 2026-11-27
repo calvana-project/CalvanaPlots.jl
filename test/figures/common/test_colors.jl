@@ -12,6 +12,13 @@
     @testset "a quantity spans its range, whatever the values" begin
         @test range(nothing, CalvanaPlots.TEMPERATURE, false) == (0.0, 120.0)
     end
+    @testset "a fixed range spans the same temperatures in any unit shown" begin
+        fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
+        low, high = range(nothing, fahrenheit, false)
+        @test low ≈ 32 && high ≈ 248
+        reversed = CalvanaPlots.Quantity(:temperature, "Cold", "", -1, 0)
+        @test range(nothing, reversed, false) == (-393.15, -273.15)
+    end
     @testset "relative spans the Tiles drawn, and is the default" begin
         @test range(nothing, CalvanaPlots.TEMPERATURE, true) == (60.0, 90.0)
         @test range(nothing, nothing, false) == (60.0, 90.0)
@@ -36,7 +43,11 @@ end
     centred(values) =
         CalvanaPlots._color_range(values, eachindex(values), nothing, difference, false)
     @test centred([-2.0, 5.0]) == (-5.0, 5.0)
+    @test centred([-5.0, 2.0]) == (-5.0, 5.0)
     @test centred([1.0, 3.0]) == (-3.0, 3.0)
+    @testset "about the centre the style gives, whatever it is" begin
+        @test CalvanaPlots._spanned_range(1.0, 3.0, 10.0) == (1.0, 19.0)
+    end
     @testset "no value, or only zero, spans one either side" begin
         @test centred([NaN]) == (-1.0, 1.0)
         @test centred([0.0]) == (-1.0, 1.0)

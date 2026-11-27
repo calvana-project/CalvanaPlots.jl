@@ -16,8 +16,10 @@ in. A caller reads its fields:
   shown: shown = `scale * value + offset`.
 
 How a quantity looks, its colour range and colormap, is set for every figure at once by
-the package's style, by the quantity's name. A quantity of a name the style does not know
-takes its colour range from the values.
+the package's style, by the quantity's name, whatever unit the quantity is shown in: a
+quantity named `:temperature` and shown in °F spans the standard temperatures, 32 to
+248 °F. A quantity of a name the style does not know takes its colour range from the
+values.
 
 The standard quantities are [`TEMPERATURE`](@ref), [`POWER`](@ref),
 [`POWER_DENSITY`](@ref), [`HEAT_FLUX`](@ref), [`TEMPERATURE_DIFFERENCE`](@ref),
@@ -103,8 +105,7 @@ const POWER_DENSITY = Quantity(:power_density, "Power density", "W/mm²", 1e-6, 
     HEAT_FLUX
 
 The standard [`Quantity`](@ref) of heat flux, the heat crossing a face per area: given in
-W/m² and shown in W/mm², as [`POWER_DENSITY`](@ref) is, and coloured apart from it, so that
-heat made and heat leaving read apart side by side.
+W/m² and shown in W/mm², as [`POWER_DENSITY`](@ref) is, and coloured apart from it.
 
 # Examples
 ```jldoctest

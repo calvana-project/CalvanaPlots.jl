@@ -5,9 +5,9 @@ using CalvanaPlots
 using Test
 
 # What a figure draws is computed in plain Julia values, and Makie is reached only from the
-# files that draw, and from the one file that turns the style into Makie's colours and Theme,
-# so that the rest survives a change of plotting library. The package
-# imports Makie's module name alone (`using Makie: Makie`), so every use of Makie is written
+# files that draw, and from the one file that turns the style into Makie's colours and
+# Theme, so that the rest survives a change of plotting library. The package imports
+# Makie's module name alone (`using Makie: Makie`), so every use of Makie is written
 # `Makie.…`, and that prefix is what is searched for; prose that mentions Makie is not.
 
 """

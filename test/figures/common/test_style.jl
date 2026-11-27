@@ -16,8 +16,24 @@ end
 
 @testset "the looks the owner chose" begin
     look = CalvanaPlots._look
-    @test look(CalvanaPlots.TEMPERATURE).range == (0.0, 120.0)
-    @test look(CalvanaPlots.TEMPERATURE).colormap === :turbo
+    @test look(CalvanaPlots.TEMPERATURE).range == (273.15, 393.15)  # 0 to 120 °C
+    @testset "$(quantity.name) is drawn through $colormap" for (quantity, colormap) in (
+        (CalvanaPlots.TEMPERATURE, :turbo),
+        (CalvanaPlots.POWER, :viridis),
+        (CalvanaPlots.POWER_DENSITY, :plasma),
+        (CalvanaPlots.HEAT_FLUX, :cividis),
+        (CalvanaPlots.TEMPERATURE_DIFFERENCE, :balance),
+        (CalvanaPlots.MARGIN, :RdBu),
+        (CalvanaPlots.ENERGY, :viridis),
+    )
+        @test look(quantity).colormap === colormap
+    end
+    @testset "only temperature has a fixed range" begin
+        fixed = [
+            q.name for q in CalvanaPlots._STANDARD_QUANTITIES if look(q).range !== nothing
+        ]
+        @test fixed == [:temperature]
+    end
     @testset "heat made and heat leaving are coloured apart" begin
         @test look(CalvanaPlots.HEAT_FLUX).colormap !==
             look(CalvanaPlots.POWER_DENSITY).colormap
@@ -26,4 +42,16 @@ end
         @test look(CalvanaPlots.TEMPERATURE_DIFFERENCE).centre == 0
         @test look(CalvanaPlots.MARGIN).centre == 0
     end
+end
+
+@testset "the marks' numbers the owner chose" begin
+    style = CalvanaPlots._STYLE
+    @test style.line_width == 1.5
+    @test style.compared_linestyle === :dash && style.compared_alpha == 0.5
+    @test style.reference_linestyle === :dot
+    @test style.limit_linestyle === :dot && style.limit_color === :black
+    @test style.band_alpha == 0.2
+    @test style.crowded_alpha == 0.4
+    @test style.markersize == 6
+    @test style.no_value === :gray75
 end

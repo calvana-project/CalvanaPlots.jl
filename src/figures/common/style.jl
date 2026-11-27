@@ -1,17 +1,17 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The style: every figure's look, kept in one place, so that a change made here reaches every
-# figure. It holds plain values (numbers, names of colours and colormaps, colours written as
-# hex strings), free of any plotting library; `makie_style.jl` turns them into Makie's.
+# The style: every figure's look, kept in one place, so that a change made here reaches
+# every figure. It holds plain values (numbers, names of colours and colormaps, colours written
+# as hex strings), free of any plotting library; `makie_style.jl` turns them into Makie's.
 
 """
     _STYLE
 
 The look of every figure:
 
-- `quantities`, how each standard quantity looks, by the quantity's name: its colour
-  `range` in the unit shown, or `nothing` to take the range from the values; its
+- `quantities`, how each standard quantity looks, by the quantity's name: its fixed colour
+  `range`, in the engine's unit, or `nothing` to take the range from the values; its
   `colormap`; and its `centre`, a value the range is kept symmetric about, or `nothing`.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
 - `no_value`, the colour of a *Tile* with no value.
@@ -26,19 +26,23 @@ The look of every figure:
 - `crowded_group` and `crowded_alpha`: a group of more lines than `crowded_group` draws
   them at `crowded_alpha`, so that they read as one band.
 - `markersize`, the size of a measurement's markers, in pixels.
-- `label_fontsize` and `hint_color`, the size of a small label and the colour of a hint.
+- `label_fontsize` and `hint_color`, the size of a small label and the colour of a hint;
+  `title_font`, the font of a section's title.
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
-        temperature=(; range=(0.0, 120.0), colormap=:turbo, centre=nothing),
+        # 0 to 120 °C, written in kelvin, the engine's unit, so that a temperature shown in
+        # any unit spans the same temperatures.
+        temperature=(; range=(0.0, 120.0) .+ 273.15, colormap=:turbo, centre=nothing),
         power=(; range=nothing, colormap=:viridis, centre=nothing),
         power_density=(; range=nothing, colormap=:plasma, centre=nothing),
         heat_flux=(; range=nothing, colormap=:cividis, centre=nothing),
         temperature_difference=(; range=nothing, colormap=:balance, centre=0.0),
-        margin=(; range=nothing, colormap=:balance, centre=0.0),
+        # Red at the low end, where a margin is negative: over the limit.
+        margin=(; range=nothing, colormap=:RdBu, centre=0.0),
         energy=(; range=nothing, colormap=:viridis, centre=nothing),
     ),
     other_quantity=(; range=nothing, colormap=:viridis, centre=nothing),
@@ -62,6 +66,7 @@ const _STYLE = (;
     markersize=6,
     label_fontsize=12,
     hint_color=:gray40,
+    title_font=:bold,
     legend_max_entries=10,
     columns=2000,
     stack3d=(;
