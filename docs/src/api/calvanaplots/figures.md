@@ -14,6 +14,7 @@ Pages = [
     "figures/common/makie_style.jl",
     "figures/common/colors.jl",
     "figures/common/outlines.jl",
+    "figures/common/group_centres.jl",
     "figures/stack3d/visibility.jl",
     "figures/stack3d/placement.jl",
     "figures/stack3d/couplings.jl",
