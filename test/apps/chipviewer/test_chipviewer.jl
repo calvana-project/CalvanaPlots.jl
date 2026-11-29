@@ -110,6 +110,27 @@ tree:
         controls.names.active[] = false
         @test !plot.show_names[]
     end
+    events = Makie.events(figure)
+    function click!(position)
+        events.mouseposition[] = Tuple(Float64.(position))
+        events.mousebutton[] = Makie.MouseButtonEvent(Makie.Mouse.left, Makie.Mouse.press)
+        events.mousebutton[] = Makie.MouseButtonEvent(Makie.Mouse.left, Makie.Mouse.release)
+        return nothing
+    end
+    @testset "a click beside the chip clears the selection, ahead of the camera" begin
+        # The camera takes the clicks in the scene, so the viewer once never saw one there.
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        (; origin, widths) = scene.scene.viewport[]
+        click!(origin .+ widths ./ 2)
+        @test isempty(plot.selection[])
+    end
+    @testset "a click outside the scene, the mouse at a tuple, leaves the selection" begin
+        # Makie gives the mouse position as a tuple, which a release once subtracted from a
+        # point, throwing on every click on the panel.
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        click!((1, 1))
+        @test plot.selection[] == [1]
+    end
     @testset "a click's selection sets the selection and the explode's centre" begin
         CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
         @test plot.selection[] == [1] && plot.radial_centre[] == 1

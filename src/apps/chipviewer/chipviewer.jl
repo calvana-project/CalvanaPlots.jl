@@ -384,9 +384,12 @@ function _handle_clicks!(figure, scene, plot, stack, gizmo)
     drawn = [geometry for geometry in stack if !isempty(geometry.rects)]
     layer_of = Dict(zip(filter(child -> child isa Makie.Mesh, plot.plots), drawn))
     pressed = Ref(Makie.Point2f(NaN))
-    Makie.on(Makie.events(figure).mousebutton) do event
+    # Ahead of the camera, which takes every left press and release in the scene to rotate
+    # the view: this handler takes none, so the camera still gets them all.
+    Makie.on(Makie.events(figure).mousebutton; priority=1) do event
         event.button == Makie.Mouse.left || return Makie.Consume(false)
-        position = Makie.events(figure).mouseposition[]
+        # Makie gives the position as a tuple, which does not subtract from a point.
+        position = Makie.Point2f(Makie.events(figure).mouseposition[])
         if event.action == Makie.Mouse.press
             pressed[] = position
             return Makie.Consume(false)
