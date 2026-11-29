@@ -27,22 +27,22 @@ _path_names(path::AbstractString) = split(strip(path, '/'), '/'; keepempty=false
 
 """
     _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
+    _level_groups(leaves::AbstractVector, level::Int)
         -> @NamedTuple{groups::Vector{Int}, names::Vector{String}}
 
-Group the *Tiles* of `stack` by the *Node* `level` names below the *Root* on their *Leaf*'s
-path: at level 1, every *Tile* under `/GPU` is one group. Return each *Tile*'s group, `0`
-for a *Tile* with no *Leaf* or a *Leaf* above `level`, and each group's path, by group
-number, numbered in the order of the *Tiles*.
+Group the *Tiles* of `stack`, or the *Tiles* whose *Leaf* paths are `leaves`, one per *Tile*
+and `nothing` for one with none, by the *Node* `level` names below the *Root* on their
+*Leaf*'s path: at level 1, every *Tile* under `/GPU` is one group. Return each *Tile*'s
+group, `0` for a *Tile* with no *Leaf* or a *Leaf* above `level`, and each group's path, by
+group number, numbered in the order of the *Tiles*.
 """
 function _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
-    (; ntiles) = _tile_counts(stack)
-    groups = zeros(Int, ntiles)
+    return _level_groups(_tile_leaves(stack), level)
+end
+function _level_groups(leaves::AbstractVector, level::Int)
+    groups = zeros(Int, length(leaves))
     names = String[]
     numbers = Dict{String,Int}()
-    leaves = Vector{Union{String,Nothing}}(nothing, ntiles)
-    for geometry in stack, (tile, leaf) in zip(geometry.tiles, geometry.leaves)
-        leaves[tile] = leaf
-    end
     for (tile, leaf) in enumerate(leaves)
         leaf === nothing && continue
         path_names = _path_names(leaf)
@@ -57,17 +57,36 @@ function _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
 end
 
 """
-    _splitting_level(stack::AbstractVector{LayerGeometry}) -> Int
+    _tile_leaves(stack::AbstractVector{LayerGeometry}) -> Vector{Union{String,Nothing}}
 
-Return the first level of the *Leaf* paths of `stack` that splits its *Tiles* into more than
-one group, as [`_level_groups`](@ref) groups them: `2` where every *Tile* is under `/SoC`
-and `/SoC/GPU` and `/SoC/CPU` part them. Where no level splits them, return the deepest,
-`0` where no *Tile* has a *Leaf*.
+Return each *Tile*'s *Leaf* path in `stack`, by *Tile* number, `nothing` for one with none.
+"""
+function _tile_leaves(stack::AbstractVector{LayerGeometry})
+    leaves = Vector{Union{String,Nothing}}(nothing, _tile_counts(stack).ntiles)
+    for geometry in stack, (tile, leaf) in zip(geometry.tiles, geometry.leaves)
+        leaves[tile] = leaf
+    end
+    return leaves
+end
+
+"""
+    _splitting_level(stack::AbstractVector{LayerGeometry}) -> Int
+    _splitting_level(leaves::AbstractVector) -> Int
+
+Return the first level of the *Leaf* paths of `stack`, or of `leaves`, one per *Tile*, that
+splits the *Tiles* into more than one group, as [`_level_groups`](@ref) groups them: `2`
+where every *Tile* is under `/SoC` and `/SoC/GPU` and `/SoC/CPU` part them. Where no level
+splits them, return the deepest, `0` where no *Tile* has a *Leaf*.
 """
 function _splitting_level(stack::AbstractVector{LayerGeometry})
-    deepest = _deepest_level(stack)
+    return _splitting_level(_tile_leaves(stack))
+end
+function _splitting_level(leaves::AbstractVector)
+    deepest = maximum(
+        leaf -> leaf === nothing ? 0 : length(_path_names(leaf)), leaves; init=0
+    )
     for level in 1:deepest
-        length(_level_groups(stack, level).names) > 1 && return level
+        length(_level_groups(leaves, level).names) > 1 && return level
     end
     return deepest
 end

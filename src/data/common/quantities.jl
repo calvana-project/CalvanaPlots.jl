@@ -5,15 +5,38 @@
 # and labelled, and the unit it is shown in. How each looks is the style's.
 
 """
-    Quantity(name, label, unit, scale, offset)
+    Quantity(name, label, unit, scale, offset; additive=false, worse=:none)
 
-A quantity a figure's values can be: its name, how it is labelled, and the unit it is shown
-in. A caller reads its fields:
+A quantity a figure's values can be: its name, how it is labelled, the unit it is shown in,
+and how its values combine. A caller reads its fields:
 
 - `name`, a `Symbol`, as a metric of [`chipviewer`](@ref) is named: `:temperature`.
 - `label` and `unit`, which label an axis or a colour bar: `"Temperature"`, `"°C"`.
 - `scale` and `offset`, which convert a value given in the engine's unit into the unit
   shown: shown = `scale * value + offset`.
+- `additive`, whether the values of several *Tiles* add up to the value of the group they
+  form. A block's power is the sum of its *Tiles*' powers, so power is additive; a block's
+  temperature is not the sum of its *Tiles*' temperatures, so temperature is not. Left out,
+  `false`.
+- `worse`, which way a value is worse: `:higher`, as for a temperature, where hotter is
+  worse; `:lower`, as for a margin to a limit, where less room is worse; or `:none`, where
+  neither is, as for a frequency. Left out, `:none`.
+
+# How figures use `additive` and `worse`
+
+A figure that combines a group's values into one, such as [`groupplot`](@ref) drawing a
+group as one line, and given no `reduction` of its own, takes:
+
+- their **sum**, where the quantity is additive;
+- their **worst**, the highest where higher is worse and the lowest where lower is worse,
+  where it is not;
+- their **mean**, where it is neither additive nor has a way that is worse.
+
+Note that leaving both out is not neutral for a quantity that has a way that is worse: the
+figure then averages the group, and a single *Tile* past a limit is hidden in the mean. Give
+`worse` whenever higher or lower values matter.
+
+# Look
 
 How a quantity looks, its colour range and colormap, is set for every figure at once by
 the package's style, by the quantity's name, whatever unit the quantity is shown in: a
@@ -26,17 +49,31 @@ The standard quantities are [`TEMPERATURE`](@ref), [`POWER`](@ref),
 [`MARGIN`](@ref) and [`ENERGY`](@ref). Another is made with the constructor, and is given to
 a figure wherever a quantity is taken.
 
+# Errors
+
+Throws `ArgumentError` for a `worse` that is not `:higher`, `:lower` or `:none`.
+
 # Examples
 ```jldoctest
-julia> using CalvanaPlots: Quantity, TEMPERATURE
+julia> using CalvanaPlots; using CalvanaPlots: Quantity, TEMPERATURE, POWER
 
 julia> TEMPERATURE.scale * 373.15 + TEMPERATURE.offset  # 373.15 K, shown in °C
 100.0
 
-julia> milliwatts = Quantity(:power, "Power", "mW", 1000, 0);  # looks as power does
+julia> (TEMPERATURE.additive, TEMPERATURE.worse, POWER.additive)
+(false, :higher, true)
 
-julia> milliwatts.scale * 0.25  # 0.25 W, shown in mW
-250.0
+julia> slack = Quantity(:slack, "Slack", "ns", 1e9, 0; worse=:lower);  # less is worse
+
+julia> values = [3e-9 2e-9; 1e-9 4e-9];  # two paths of one group, two times, in s
+
+julia> groupplot([0.0, 1.0], values; groups=[1, 1], quantity=slack).plot.values[]
+1×2 Matrix{Float64}:
+ 1.0e-9  2.0e-9
+
+julia> Quantity(:slack, "Slack", "ns", 1e9, 0; worse=:less)
+ERROR: ArgumentError: worse is :less; expected :higher, :lower or :none
+[...]
 ```
 """
 struct Quantity
@@ -50,6 +87,23 @@ struct Quantity
     scale::Float64
     "The term added after `scale`, in the unit shown."
     offset::Float64
+    "Whether a group's values add up, so that a group's value is their sum."
+    additive::Bool
+    "Which way a value is worse: `:higher`, `:lower`, or `:none`."
+    worse::Symbol
+
+    # Validates an invariant no value may be built without: a `worse` outside the three
+    # would silently mean no direction. Inner, so that the seven-argument form is checked.
+    function Quantity(name, label, unit, scale, offset, additive, worse)
+        worse in (:higher, :lower, :none) || throw(
+            ArgumentError("worse is $(repr(worse)); expected :higher, :lower or :none")
+        )
+        return new(name, label, unit, scale, offset, additive, worse)
+    end
+end
+
+function Quantity(name, label, unit, scale, offset; additive=false, worse=:none)
+    return Quantity(name, label, unit, scale, offset, additive, worse)
 end
 
 """
@@ -67,7 +121,7 @@ julia> (TEMPERATURE.label, TEMPERATURE.unit)
 ("Temperature", "°C")
 ```
 """
-const TEMPERATURE = Quantity(:temperature, "Temperature", "°C", 1.0, -273.15)
+const TEMPERATURE = Quantity(:temperature, "Temperature", "°C", 1.0, -273.15; worse=:higher)
 
 """
     POWER
@@ -83,7 +137,7 @@ julia> (POWER.label, POWER.unit)
 ("Power", "W")
 ```
 """
-const POWER = Quantity(:power, "Power", "W", 1.0, 0.0)
+const POWER = Quantity(:power, "Power", "W", 1.0, 0.0; additive=true, worse=:higher)
 
 """
     POWER_DENSITY
@@ -99,7 +153,9 @@ julia> POWER_DENSITY.scale * 2.5e5  # 2.5e5 W/m², shown in W/mm²
 0.25
 ```
 """
-const POWER_DENSITY = Quantity(:power_density, "Power density", "W/mm²", 1e-6, 0.0)
+const POWER_DENSITY = Quantity(
+    :power_density, "Power density", "W/mm²", 1e-6, 0.0; worse=:higher
+)
 
 """
     HEAT_FLUX
@@ -115,7 +171,7 @@ julia> (HEAT_FLUX.unit, HEAT_FLUX.unit == POWER_DENSITY.unit)
 ("W/mm²", true)
 ```
 """
-const HEAT_FLUX = Quantity(:heat_flux, "Heat flux", "W/mm²", 1e-6, 0.0)
+const HEAT_FLUX = Quantity(:heat_flux, "Heat flux", "W/mm²", 1e-6, 0.0; worse=:higher)
 
 """
     TEMPERATURE_DIFFERENCE
@@ -133,7 +189,7 @@ julia> TEMPERATURE_DIFFERENCE.scale * -3.5 + TEMPERATURE_DIFFERENCE.offset  # 3.
 ```
 """
 const TEMPERATURE_DIFFERENCE = Quantity(
-    :temperature_difference, "Temperature difference", "K", 1.0, 0.0
+    :temperature_difference, "Temperature difference", "K", 1.0, 0.0; worse=:higher
 )
 
 """
@@ -151,7 +207,7 @@ julia> (MARGIN.label, MARGIN.unit)
 ("Margin", "K")
 ```
 """
-const MARGIN = Quantity(:margin, "Margin", "K", 1.0, 0.0)
+const MARGIN = Quantity(:margin, "Margin", "K", 1.0, 0.0; worse=:lower)
 
 """
     ENERGY
@@ -167,7 +223,7 @@ julia> (ENERGY.label, ENERGY.unit)
 ("Energy", "J")
 ```
 """
-const ENERGY = Quantity(:energy, "Energy", "J", 1.0, 0.0)
+const ENERGY = Quantity(:energy, "Energy", "J", 1.0, 0.0; additive=true, worse=:higher)
 
 """
     _STANDARD_QUANTITIES
@@ -214,3 +270,18 @@ function _standard_quantity(name)
     index = findfirst(quantity -> quantity.name === name, _STANDARD_QUANTITIES)
     return index === nothing ? nothing : _STANDARD_QUANTITIES[index]
 end
+
+"""
+    _default_reduction(quantity) -> Function
+
+Return how a group's values of `quantity` become one where no `reduction` is given: their
+sum where they add up, their worst where a way is worse, and their mean otherwise and for
+plain numbers, `nothing`.
+"""
+function _default_reduction(quantity::Quantity)
+    quantity.additive && return sum
+    quantity.worse === :higher && return maximum
+    quantity.worse === :lower && return minimum
+    return mean
+end
+_default_reduction(::Nothing) = mean

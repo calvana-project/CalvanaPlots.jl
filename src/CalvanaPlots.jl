@@ -27,6 +27,7 @@ using CalvanaEngine.Simulation:
 using CalvanaEngine.Vocabulary:
     AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
+using Statistics: mean
 
 # --- data: from the engine's data to the numbers a figure needs, free of Makie ----------
 include("data/common/stack_geometry.jl")
@@ -37,6 +38,7 @@ include("data/common/units.jl")
 include("data/common/downsampling.jl")
 include("data/common/tile_groups.jl")
 include("data/series/run_series.jl")
+include("data/series/group_series.jl")
 include("data/maps/moments.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
@@ -52,6 +54,7 @@ include("figures/stack3d/checks.jl")
 include("figures/stack3d/stackplot3d.jl")
 include("figures/series/series_lines.jl")
 include("figures/series/timeplot.jl")
+include("figures/series/groupplot.jl")
 include("figures/maps/tilemap.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
@@ -64,7 +67,7 @@ export stackplot3d, stackplot3d!
 public LayerGeometry, stack_geometry
 
 # --- values over time -------------------------------------------------------------------
-export timeplot, timeplot!
+export timeplot, timeplot!, groupplot, groupplot!
 
 # --- the map of a Layer -----------------------------------------------------------------
 export tilemap, tilemap!

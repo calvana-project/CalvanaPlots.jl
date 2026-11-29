@@ -66,3 +66,54 @@ function small_run(; busy_last=false)
     simulate!(run, 0.003; F=(CLK=2e9,))
     return (; run, catalog, chip)
 end
+
+const TWO_NODE_DESCRIPTION = CalvanaEngine.parse_config("""
+    vocabulary:
+      voltage_domains: [VDD]
+      clock_domains: [CLK]
+      power_models: [default]
+      activities: [COMPUTE]
+    materials:
+      silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+      air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+    stack:
+      - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+      - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+    clock_domains: {CLK: {nominal: 2.0e9, matching: "**"}}
+    tree:
+      - chiplet: SOC
+        voltage_domain: VDD
+        power_model: default
+        activity: COMPUTE
+        contains: [{block: CORE}, {block: CACHE}]
+    """)
+
+const TWO_NODE_FLOORPLAN = CalvanaEngine.parse_floorplan("""
+    floorplan:
+      - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+      - layer: DIE
+        extent: [0, 0, 10, 10]
+        contains:
+          - {path: /SOC/CORE, footprint: [0, 0, 5, 10], subdivision: grid_2x2}
+          - {path: /SOC/CACHE, footprint: [5, 0, 10, 10], subdivision: grid_2x2}
+    """)
+
+"""
+    two_node_run() -> @NamedTuple{run, catalog, chip}
+
+Return a run of a chip of two *Nodes* under `/SOC`, `/SOC/CORE` on *Tiles* 1 to 4 and
+`/SOC/CACHE` on *Tiles* 5 to 8, simulated for 3 ms, its catalog, and the chip.
+"""
+function two_node_run()
+    (; chip, catalog) = compile_chip(TWO_NODE_DESCRIPTION, TWO_NODE_FLOORPLAN)
+    models = align_power_models(catalog, power_model_library())
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet)
+    streams = resolve_workload_streams(catalog, [trace => [:COMPUTE]])
+    chip_power = build_power(chip, models)
+    discrete = discretize(build_thermal(chip), chip_power, 5e-4)
+    sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams))
+    run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
+    simulate!(run, 0.003; F=(CLK=2e9,))
+    return (; run, catalog, chip)
+end
