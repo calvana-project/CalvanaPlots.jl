@@ -46,9 +46,9 @@ const RUN_FLOORPLAN = CalvanaEngine.parse_floorplan("""
     """)
 
 """
-    small_run() -> @NamedTuple{run, catalog}
+    small_run() -> @NamedTuple{run, catalog, chip}
 
-Return the run described above, simulated for 3 ms, and its chip's catalog.
+Return the run described above, simulated for 3 ms, its chip's catalog, and the chip.
 """
 function small_run()
     (; chip, catalog) = compile_chip(RUN_DESCRIPTION, RUN_FLOORPLAN)
@@ -61,5 +61,5 @@ function small_run()
     sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams))
     run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
     simulate!(run, 0.003; F=(CLK=2e9,))
-    return (; run, catalog)
+    return (; run, catalog, chip)
 end

@@ -118,7 +118,7 @@ julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not t
 """
 Makie.@recipe StackPlot3D (layers,) begin
     "One colour for every *Tile*, or a vector of numbers: one per *Tile*, or one per state."
-    color = _STYLE.stack3d.tile_color
+    color = _STYLE.tile_color
     "The colormap a vector of values is drawn through; left out, the one `quantity` takes."
     colormap = nothing
     "The range the colours span; left automatic, it follows `quantity` and `relative`."

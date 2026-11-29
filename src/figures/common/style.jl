@@ -14,7 +14,8 @@ The look of every figure:
   `range`, in the engine's unit, or `nothing` to take the range from the values; its
   `colormap`; and its `centre`, a value the range is kept symmetric about, or `nothing`.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
-- `no_value`, the colour of a *Tile* with no value.
+- `no_value`, the colour of a *Tile* with no value; `tile_color`, the colour of every *Tile*
+  where none is given.
 - `group_colors`, the colours groups take in turn: `first`, then the colours of the
   colormap named `then`, in its order.
 - `line_width` and `legend_line_width`, the width of a line of data and of its legend
@@ -30,7 +31,8 @@ The look of every figure:
   `title_font`, the font of a section's title.
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
-- `stack3d`, the marks of the 3D view of a stack; `chipviewer`, those of the viewer.
+- `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `chipviewer`,
+  those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -47,6 +49,7 @@ const _STYLE = (;
     ),
     other_quantity=(; range=nothing, colormap=:viridis, centre=nothing),
     no_value=:gray75,
+    tile_color=:gray75,
     # Wong's colours, which readers who do not see every colour still tell apart, then
     # Glasbey's, chosen to be as distinct from each other as colours can be.
     group_colors=(;
@@ -70,7 +73,6 @@ const _STYLE = (;
     legend_max_entries=10,
     columns=2000,
     stack3d=(;
-        tile_color=:gray75,
         edge_color=:gray80,
         edge_width=0.5,
         group_width=2.5,
@@ -81,6 +83,14 @@ const _STYLE = (;
         coupling_width=0.5,
         coupling_highlight_color=(:gray15, 0.9),
         coupling_highlight_width=1.5,
+    ),
+    tilemap=(;
+        leaf_edge_color=(:black, 0.25),
+        leaf_edge_width=0.5,
+        block_edge_color=:black,
+        block_edge_width=1.5,
+        name_halo_color=:white,
+        name_halo_width=2.0,
     ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )

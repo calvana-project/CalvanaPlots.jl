@@ -1,6 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+using CalvanaEngine.Vocabulary: VoltageDomain
+
 @testset "the colour range, in order of precedence" begin
     values = [60.0, 90.0, 25.0]
     range(given, quantity, relative; drawn=[1, 2]) =
@@ -64,4 +66,16 @@ end
     @test CalvanaPlots._color_range(
         [60.0, Inf, 90.0], [1, 2, 3], nothing, nothing, false
     ) == (60.0, 90.0)
+end
+
+@testset "categories take their order by name, unless one is given" begin
+    order(categories, given=nothing) = CalvanaPlots._category_order(categories, given)
+    @test order([:B, :A, nothing, :B]) == (; names=["A", "B"], indices=[2, 1, 0, 2])
+    @testset "an order given comes first, the rest sorted after it" begin
+        @test order([:A, :B, :C], [:C]).names == ["C", "A", "B"]
+    end
+    @testset "a domain is named by its name" begin
+        domain = VoltageDomain(:VDD)
+        @test order([domain]).names == ["VDD"]
+    end
 end

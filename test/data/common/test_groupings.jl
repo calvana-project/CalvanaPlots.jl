@@ -11,3 +11,17 @@
         @test CalvanaPlots._level_groups(STACK_WITH_LEAVES, 3).groups == [1, 2, 0, 0]
     end
 end
+
+@testset "the first level that parts the Tiles in several groups" begin
+    # Every Tile with a Leaf is under /GPU; /GPU/SM0 and /GPU/IO part them.
+    @test CalvanaPlots._splitting_level(STACK_WITH_LEAVES) == 2
+    @testset "a single Leaf is never parted: its deepest level" begin
+        one = stack_geometry(
+            [AARegion(AARect(0, 0, 1, 1))],
+            [1],
+            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)];
+            leaves=["/CORE/ALU"],
+        )
+        @test CalvanaPlots._splitting_level(one) == 2
+    end
+end

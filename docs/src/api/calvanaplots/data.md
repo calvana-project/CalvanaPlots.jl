@@ -17,5 +17,6 @@ Pages = [
     "data/common/downsampling.jl",
     "data/common/tile_groups.jl",
     "data/series/run_series.jl",
+    "data/maps/moments.jl",
 ]
 ```

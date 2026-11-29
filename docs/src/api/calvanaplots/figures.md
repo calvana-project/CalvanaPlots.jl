@@ -22,5 +22,6 @@ Pages = [
     "figures/stack3d/stackplot3d.jl",
     "figures/series/series_lines.jl",
     "figures/series/timeplot.jl",
+    "figures/maps/tilemap.jl",
 ]
 ```

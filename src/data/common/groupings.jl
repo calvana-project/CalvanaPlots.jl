@@ -55,3 +55,19 @@ function _level_groups(stack::AbstractVector{LayerGeometry}, level::Int)
     end
     return (; groups, names)
 end
+
+"""
+    _splitting_level(stack::AbstractVector{LayerGeometry}) -> Int
+
+Return the first level of the *Leaf* paths of `stack` that splits its *Tiles* into more than
+one group, as [`_level_groups`](@ref) groups them: `2` where every *Tile* is under `/SoC`
+and `/SoC/GPU` and `/SoC/CPU` part them. Where no level splits them, return the deepest,
+`0` where no *Tile* has a *Leaf*.
+"""
+function _splitting_level(stack::AbstractVector{LayerGeometry})
+    deepest = _deepest_level(stack)
+    for level in 1:deepest
+        length(_level_groups(stack, level).names) > 1 && return level
+    end
+    return deepest
+end
