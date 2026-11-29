@@ -5,10 +5,11 @@ using CalvanaPlots
 using Test
 
 # What a figure draws is computed in plain Julia values, and Makie is reached only from the
-# files that draw, and from the one file that turns the style into Makie's colours and
-# Theme, so that the rest survives a change of plotting library. The package imports
-# Makie's module name alone (`using Makie: Makie`), so every use of Makie is written
-# `Makie.…`, and that prefix is what is searched for; prose that mentions Makie is not.
+# files that draw, those in a subject's folder, and from the one file that turns the style
+# into Makie's colours and Theme, so that the rest survives a change of plotting library.
+# The package imports Makie's module name alone (`using Makie: Makie`), so every use of
+# Makie is written `Makie.…`, and that prefix is what is searched for; prose that mentions
+# Makie is not.
 
 """
     sources_using_makie(folder) -> Vector{String}
@@ -32,15 +33,15 @@ end
     @testset "no file under data/ uses Makie" begin
         @test isempty(sources_using_makie("data"))
     end
-    @testset "under figures/, only a recipe's file and the style's plug use Makie" begin
-        src = joinpath(pkgdir(CalvanaPlots), "src")
-        defines_recipe(path) = occursin("Makie.@recipe", read(joinpath(src, path), String))
+    @testset "under figures/, only a subject's files and the style's plug use Makie" begin
+        # A file in a subject's folder draws a figure, by a recipe or by combining others;
+        # the shared folder holds plain values, but for the plug turning the style into
+        # Makie's.
         plug = joinpath("figures", "common", "makie_style.jl")
+        common = joinpath("figures", "common")
+        in_common(path) = dirname(path) == common
         @test isempty(
-            filter(
-                path -> !defines_recipe(path) && path != plug,
-                sources_using_makie("figures"),
-            ),
+            filter(path -> in_common(path) && path != plug, sources_using_makie("figures"))
         )
     end
     @testset "the style itself is plain values" begin
