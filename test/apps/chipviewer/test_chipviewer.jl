@@ -110,6 +110,52 @@ tree:
         controls.names.active[] = false
         @test !plot.show_names[]
     end
+    events = Makie.events(figure)
+    function click!(position)
+        events.mouseposition[] = Tuple(Float64.(position))
+        events.mousebutton[] = Makie.MouseButtonEvent(Makie.Mouse.left, Makie.Mouse.press)
+        events.mousebutton[] = Makie.MouseButtonEvent(Makie.Mouse.left, Makie.Mouse.release)
+        return nothing
+    end
+    @testset "a click beside the chip clears the selection, ahead of the camera" begin
+        # The camera takes the clicks in the scene, so the viewer once never saw one there.
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        (; origin, widths) = scene.scene.viewport[]
+        click!(origin .+ widths ./ 2)
+        @test isempty(plot.selection[])
+    end
+    @testset "a click outside the scene, the mouse at a tuple, leaves the selection" begin
+        # Makie gives the mouse position as a tuple, which a release once subtracted from a
+        # point, throwing on every click on the panel.
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        click!((1, 1))
+        @test plot.selection[] == [1]
+    end
+    @testset "a drag rotates the view and a click of another button selects nothing" begin
+        camera = Makie.cameracontrols(scene.scene)
+        (; origin, widths) = scene.scene.viewport[]
+        centre = Tuple(Float64.(origin .+ widths ./ 2))
+        shifted(dx) = (centre[1] + dx, centre[2])
+        function press_release!(from, to, button=Makie.Mouse.left)
+            events.mouseposition[] = from
+            events.mousebutton[] = Makie.MouseButtonEvent(button, Makie.Mouse.press)
+            events.mouseposition[] = to
+            events.mousebutton[] = Makie.MouseButtonEvent(button, Makie.Mouse.release)
+            return nothing
+        end
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        eye = camera.eyeposition[]
+        press_release!(centre, shifted(40))
+        @test camera.eyeposition[] != eye   # the camera got the drag
+        @test plot.selection[] == [1]       # and the viewer took it for no click
+        press_release!(centre, shifted(3.5))
+        @test plot.selection[] == [1]
+        press_release!(centre, shifted(3))
+        @test isempty(plot.selection[])
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        press_release!(centre, centre, Makie.Mouse.right)
+        @test plot.selection[] == [1]
+    end
     @testset "a click's selection sets the selection and the explode's centre" begin
         CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
         @test plot.selection[] == [1] && plot.radial_centre[] == 1
