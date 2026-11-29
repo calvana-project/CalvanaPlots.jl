@@ -55,3 +55,29 @@ end
         @test shown(value, quantity) ≈ expected
     end
 end
+
+@testset "how a quantity's values combine" begin
+    @test CalvanaPlots.POWER.additive && CalvanaPlots.ENERGY.additive
+    @test !CalvanaPlots.TEMPERATURE.additive
+    @test CalvanaPlots.TEMPERATURE.worse === :higher
+    @test CalvanaPlots.MARGIN.worse === :lower
+    @testset "five arguments make a quantity with no direction" begin
+        plain = CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)
+        @test !plain.additive && plain.worse === :none
+    end
+    @testset "a way that is not higher, lower or none is refused" begin
+        @test_throws "worse is :hgher" CalvanaPlots.Quantity(
+            :x, "x", "", 1, 0; worse=:hgher
+        )
+        @test_throws ArgumentError CalvanaPlots.Quantity(:x, "x", "", 1, 0, false, :up)
+    end
+end
+
+@testset "the default reduction follows how values combine" begin
+    default = CalvanaPlots._default_reduction
+    @test default(CalvanaPlots.POWER) === sum
+    @test default(CalvanaPlots.TEMPERATURE) === maximum
+    @test default(CalvanaPlots.MARGIN) === minimum
+    @test default(CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)) === CalvanaPlots.mean
+    @test default(nothing) === CalvanaPlots.mean
+end

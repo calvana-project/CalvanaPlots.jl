@@ -54,6 +54,18 @@ with one series a row; `groups` and `names` group and name them, and `quantity` 
 and converts them into the unit it is shown in. A long run is downsampled before it is
 drawn, keeping every peak.
 
+## A group's line over time
+
+[`groupplot`](@ref) draws each group of *Tiles* over a run as one line: its hottest *Tile*
+for a temperature, with a band from its coolest to its hottest behind it; its total for a
+power. With no selection, the groups are the *Nodes* that part the chip. `reduction` takes
+any function of a group's values instead, such as `minimum` or `Statistics.mean`:
+
+```julia
+groupplot(run)                                          # GPU, CPU, NPU, each its hottest Tile
+groupplot(run, ["/GPU", "/CPU"]; quantity=CalvanaPlots.POWER)  # each one's total power
+```
+
 ## The map of a Layer
 
 [`tilemap`](@ref) draws one [*Layer*](@ref "Glossary") seen from above, each

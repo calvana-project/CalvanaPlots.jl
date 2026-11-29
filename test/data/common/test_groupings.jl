@@ -25,3 +25,12 @@ end
         @test CalvanaPlots._splitting_level(one) == 2
     end
 end
+
+@testset "the groupings work from Leaf paths alone, as a run's catalog gives them" begin
+    leaves = ["/SoC/GPU/SM0", "/SoC/GPU/SM1", "/SoC/CPU", nothing]
+    @test CalvanaPlots._splitting_level(leaves) == 2
+    @test CalvanaPlots._level_groups(leaves, 2) ==
+        (groups=[1, 1, 2, 0], names=["/SoC/GPU", "/SoC/CPU"])
+    @test CalvanaPlots._tile_leaves(STACK_WITH_LEAVES) ==
+        ["/GPU/SM0/A", "/GPU/SM0/B", "/GPU/IO", nothing]
+end
