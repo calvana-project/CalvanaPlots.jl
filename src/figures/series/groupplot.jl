@@ -109,7 +109,11 @@ function Makie.plot!(plot::GroupPlot)
     colors = Makie.to_value(lines.colors)
     for group in axes(low, 1)
         points = _band_points(
-            times, view(low, group, :), view(high, group, :), quantity, factor,
+            times,
+            view(low, group, :),
+            view(high, group, :),
+            quantity,
+            factor,
             _STYLE.columns,
         )
         color = Makie.RGBAf(
@@ -173,7 +177,9 @@ function groupplot!(
     (; members, names) = _run_groups(run, selection)
     (; reduction, band) = _group_reduction(quantity, reduction, band)
     series = _run_group_series(run, members, quantity, reduction, band)
-    return _plot_groups!(axis, series.times, series, names, quantity, Dict{Symbol,Any}(kwargs))
+    return _plot_groups!(
+        axis, series.times, series, names, quantity, Dict{Symbol,Any}(kwargs)
+    )
 end
 
 function groupplot(

@@ -30,11 +30,15 @@ function _reduced_series(column, nsteps::Integer, members, reduction, band::Bool
         for (group, numbers) in enumerate(members)
             if isempty(numbers)
                 values[group, step] = NaN
-                band && (low[group, step] = high[group, step] = NaN)
+                if low !== nothing && high !== nothing
+                    low[group, step] = high[group, step] = NaN
+                end
                 continue
             end
             buffer = copyto!(buffers[group], view(at_step, numbers))
-            band && ((low[group, step], high[group, step]) = extrema(buffer))
+            if low !== nothing && high !== nothing
+                low[group, step], high[group, step] = extrema(buffer)
+            end
             values[group, step] = reduction(buffer)
         end
     end
