@@ -131,6 +131,31 @@ tree:
         click!((1, 1))
         @test plot.selection[] == [1]
     end
+    @testset "a drag rotates the view and a click of another button selects nothing" begin
+        camera = Makie.cameracontrols(scene.scene)
+        (; origin, widths) = scene.scene.viewport[]
+        centre = Tuple(Float64.(origin .+ widths ./ 2))
+        shifted(dx) = (centre[1] + dx, centre[2])
+        function press_release!(from, to, button=Makie.Mouse.left)
+            events.mouseposition[] = from
+            events.mousebutton[] = Makie.MouseButtonEvent(button, Makie.Mouse.press)
+            events.mouseposition[] = to
+            events.mousebutton[] = Makie.MouseButtonEvent(button, Makie.Mouse.release)
+            return nothing
+        end
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        eye = camera.eyeposition[]
+        press_release!(centre, shifted(40))
+        @test camera.eyeposition[] != eye   # the camera got the drag
+        @test plot.selection[] == [1]       # and the viewer took it for no click
+        press_release!(centre, shifted(3.5))
+        @test plot.selection[] == [1]
+        press_release!(centre, shifted(3))
+        @test isempty(plot.selection[])
+        CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
+        press_release!(centre, centre, Makie.Mouse.right)
+        @test plot.selection[] == [1]
+    end
     @testset "a click's selection sets the selection and the explode's centre" begin
         CalvanaPlots._apply_selection!(plot, (selection=[1], centre=1))
         @test plot.selection[] == [1] && plot.radial_centre[] == 1
