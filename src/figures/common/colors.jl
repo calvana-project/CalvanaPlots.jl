@@ -85,3 +85,35 @@ function _spanned_range(low, high, centre::Real)
     reach = reach == 0 ? 1.0 : reach
     return (centre - reach, centre + reach)
 end
+
+"""
+    _category_order(categories::AbstractVector, order)
+        -> @NamedTuple{names::Vector{String}, indices::Vector{Int}}
+
+Return the names of the categories in `categories`, one per *Tile*, `nothing` for a *Tile* in
+none, in the order they take colours, and each *Tile*'s position in that order, `0` for
+none. The order is `order`'s, a vector of categories, where it is not `nothing`, followed by
+any category it leaves out; and sorted by name otherwise, so that the same names take the
+same colours on every figure. Every figure that colours by category takes its order here.
+"""
+function _category_order(categories::AbstractVector, order)
+    present = String[_category_name(c) for c in categories if c !== nothing]
+    names = if order === nothing
+        sort!(unique(present))
+    else
+        given = unique(String[_category_name(c) for c in order])
+        [given; sort!(setdiff(unique(present), given))]
+    end
+    position = Dict(name => k for (k, name) in enumerate(names))
+    indices = [c === nothing ? 0 : position[_category_name(c)] for c in categories]
+    return (; names, indices)
+end
+
+"""
+    _category_name(category) -> String
+
+Return the name a category is shown by: a domain's own name, `VDD`, and anything else as
+text, `1` for the number 1.
+"""
+_category_name(category::AbstractTypedSymbol) = string(category.name)
+_category_name(category) = string(category)

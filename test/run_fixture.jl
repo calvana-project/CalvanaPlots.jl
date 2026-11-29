@@ -46,20 +46,23 @@ const RUN_FLOORPLAN = CalvanaEngine.parse_floorplan("""
     """)
 
 """
-    small_run() -> @NamedTuple{run, catalog}
+    small_run(; busy_last=false) -> @NamedTuple{run, catalog, chip}
 
-Return the run described above, simulated for 3 ms, and its chip's catalog.
+Return the run described above, simulated for 3 ms, its chip's catalog, and the chip: busy
+for 2 ms and then quiet, or, with `busy_last`, quiet for 1.5 ms and then busy, so that its
+last *Step* draws the most power.
 """
-function small_run()
+function small_run(; busy_last=false)
     (; chip, catalog) = compile_chip(RUN_DESCRIPTION, RUN_FLOORPLAN)
     models = align_power_models(catalog, power_model_library())
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet)
+    phases = busy_last ? [0.0015 => quiet, 0.002 => busy] : [0.002 => busy, 0.0015 => quiet]
+    trace = TraceData([phases]; idle=quiet)
     streams = resolve_workload_streams(catalog, [trace => [:COMPUTE]])
     chip_power = build_power(chip, models)
     discrete = discretize(build_thermal(chip), chip_power, 5e-4)
     sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams))
     run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
     simulate!(run, 0.003; F=(CLK=2e9,))
-    return (; run, catalog)
+    return (; run, catalog, chip)
 end

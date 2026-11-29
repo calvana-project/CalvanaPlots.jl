@@ -54,6 +54,21 @@ with one series a row; `groups` and `names` group and name them, and `quantity` 
 and converts them into the unit it is shown in. A long run is downsampled before it is
 drawn, keeping every peak.
 
+## The map of a Layer
+
+[`tilemap`](@ref) draws one [*Layer*](@ref "Glossary") seen from above, each
+[*Tile*](@ref "Glossary") at its region, coloured by a value with a colour bar, or by a
+category, such as its voltage domain, with a legend. Every *Leaf* is outlined thinly, and
+the *Nodes* of the first level that parts the *Layer* are outlined and named. From a run,
+the moment is always said: each *Tile*'s `:peak` or `:average` over the run's *Steps*, the
+`:last` *Step*, or a *Step*'s number:
+
+```julia
+tilemap(run, chip, :DIE; moment=:peak)                         # temperature, in °C
+tilemap(run, chip, :DIE; moment=:average, quantity=CalvanaPlots.POWER_DENSITY)
+tilemap(chip, catalog, :DIE; color=domains)                    # a category per Tile
+```
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and

@@ -16,12 +16,14 @@ package's look for plots made with Makie's own functions.
 """
 module CalvanaPlots
 
-using CalvanaEngine: ChipRun
+using CalvanaEngine: ChipRun, power_density, tile_power
 using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, layername, leafpath
 using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, ntiles
-using CalvanaEngine.Compile: regions, vertical
+using CalvanaEngine.Compile: metres_per_unit, regions, vertical
 using CalvanaEngine.Geometry: AARect, AARegion, shapes
 using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord, SimulationRecord
+using CalvanaEngine.Simulation:
+    dynamic_power_per_step, static_power_per_step, tile_temperatures
 using CalvanaEngine.Vocabulary:
     AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
@@ -35,12 +37,14 @@ include("data/common/units.jl")
 include("data/common/downsampling.jl")
 include("data/common/tile_groups.jl")
 include("data/series/run_series.jl")
+include("data/maps/moments.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
 include("figures/common/makie_style.jl")
 include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
+include("figures/common/group_centres.jl")
 include("figures/stack3d/visibility.jl")
 include("figures/stack3d/placement.jl")
 include("figures/stack3d/couplings.jl")
@@ -48,6 +52,7 @@ include("figures/stack3d/checks.jl")
 include("figures/stack3d/stackplot3d.jl")
 include("figures/series/series_lines.jl")
 include("figures/series/timeplot.jl")
+include("figures/maps/tilemap.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -60,6 +65,9 @@ public LayerGeometry, stack_geometry
 
 # --- values over time -------------------------------------------------------------------
 export timeplot, timeplot!
+
+# --- the map of a Layer -----------------------------------------------------------------
+export tilemap, tilemap!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

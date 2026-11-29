@@ -69,3 +69,17 @@ Return the name the legend gives the group of one item of a selection: `Tile 5` 
 _group_name(tile::Integer) = "Tile $tile"
 _group_name(name::AbstractTypedSymbol) = string(name.name)
 _group_name(item) = string(item)
+
+"""
+    _check_tile_numbers(tiles, ntiles::Integer)
+
+Throw `ArgumentError` for a *Tile* number in `tiles` that a chip of `ntiles` *Tiles* does not
+hold, naming it and the chip's count.
+"""
+function _check_tile_numbers(tiles, ntiles::Integer)
+    for tile in tiles
+        1 <= tile <= ntiles ||
+            throw(ArgumentError("Tile $tile is not on this chip, which has $ntiles Tiles"))
+    end
+    return nothing
+end
