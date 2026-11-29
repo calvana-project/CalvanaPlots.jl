@@ -14,14 +14,29 @@ and how its values combine. A caller reads its fields:
 - `label` and `unit`, which label an axis or a colour bar: `"Temperature"`, `"°C"`.
 - `scale` and `offset`, which convert a value given in the engine's unit into the unit
   shown: shown = `scale * value + offset`.
-- `additive`, whether a group's values add up, as a block's power is its *Tiles*' sum; a
-  group's temperature is not its *Tiles*' sum.
-- `worse`, which way a value is worse: `:higher`, as for a temperature; `:lower`, as for a
-  margin; or `:none`.
+- `additive`, whether the values of several *Tiles* add up to the value of the group they
+  form. A block's power is the sum of its *Tiles*' powers, so power is additive; a block's
+  temperature is not the sum of its *Tiles*' temperatures, so temperature is not. Left out,
+  `false`.
+- `worse`, which way a value is worse: `:higher`, as for a temperature, where hotter is
+  worse; `:lower`, as for a margin to a limit, where less room is worse; or `:none`, where
+  neither is, as for a frequency. Left out, `:none`.
 
-Where a figure combines a group's values with no `reduction` given, it takes their sum for an
-additive quantity, their worst otherwise, and their mean where no way is worse; a figure that
-ranks puts the worst first.
+# How figures use `additive` and `worse`
+
+A figure that combines a group's values into one, such as [`groupplot`](@ref) drawing a
+group as one line, and given no `reduction` of its own, takes:
+
+- their **sum**, where the quantity is additive;
+- their **worst**, the highest where higher is worse and the lowest where lower is worse,
+  where it is not;
+- their **mean**, where it is neither additive nor has a way that is worse.
+
+Note that leaving both out is not neutral for a quantity that has a way that is worse: the
+figure then averages the group, and a single *Tile* past a limit is hidden in the mean. Give
+`worse` whenever higher or lower values matter.
+
+# Look
 
 How a quantity looks, its colour range and colormap, is set for every figure at once by
 the package's style, by the quantity's name, whatever unit the quantity is shown in: a
@@ -34,19 +49,31 @@ The standard quantities are [`TEMPERATURE`](@ref), [`POWER`](@ref),
 [`MARGIN`](@ref) and [`ENERGY`](@ref). Another is made with the constructor, and is given to
 a figure wherever a quantity is taken.
 
+# Errors
+
 Throws `ArgumentError` for a `worse` that is not `:higher`, `:lower` or `:none`.
 
 # Examples
 ```jldoctest
-julia> using CalvanaPlots: Quantity, TEMPERATURE
+julia> using CalvanaPlots; using CalvanaPlots: Quantity, TEMPERATURE, POWER
 
 julia> TEMPERATURE.scale * 373.15 + TEMPERATURE.offset  # 373.15 K, shown in °C
 100.0
 
-julia> milliwatts = Quantity(:power, "Power", "mW", 1000, 0; additive=true, worse=:higher);
+julia> (TEMPERATURE.additive, TEMPERATURE.worse, POWER.additive)
+(false, :higher, true)
 
-julia> milliwatts.scale * 0.25  # 0.25 W, shown in mW
-250.0
+julia> slack = Quantity(:slack, "Slack", "ns", 1e9, 0; worse=:lower);  # less is worse
+
+julia> values = [3e-9 2e-9; 1e-9 4e-9];  # two paths of one group, two times, in s
+
+julia> groupplot([0.0, 1.0], values; groups=[1, 1], quantity=slack).plot.values[]
+1×2 Matrix{Float64}:
+ 1.0e-9  2.0e-9
+
+julia> Quantity(:slack, "Slack", "ns", 1e9, 0; worse=:less)
+ERROR: ArgumentError: worse is :less; expected :higher, :lower or :none
+[...]
 ```
 """
 struct Quantity
@@ -65,7 +92,8 @@ struct Quantity
     "Which way a value is worse: `:higher`, `:lower`, or `:none`."
     worse::Symbol
 
-    # Validates: a `worse` outside the three would silently mean no direction.
+    # Validates an invariant no value may be built without: a `worse` outside the three
+    # would silently mean no direction. Inner, so that the seven-argument form is checked.
     function Quantity(name, label, unit, scale, offset, additive, worse)
         worse in (:higher, :lower, :none) || throw(
             ArgumentError("worse is $(repr(worse)); expected :higher, :lower or :none")

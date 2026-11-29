@@ -255,11 +255,27 @@ end
     _timeplots(axis) -> Vector{TimePlot}
 
 Return every `timeplot` drawn in `axis` and in the axes sharing its cell, in the order of
-the axes, then in the order drawn.
+the axes, then in the order drawn, those within another figure's plot, such as a
+`groupplot`'s lines, among them.
 """
-function _timeplots(axis)
-    return [plot for ax in _axes_of(axis) for plot in ax.scene.plots if plot isa TimePlot]
-end
+_timeplots(axis) = [plot for ax in _axes_of(axis) for plot in _timeplots_in(ax)]
+
+"""
+    _timeplots_in(axis) -> Vector{TimePlot}
+
+Return the `timeplot`s drawn in `axis` alone, in the order drawn, each plot answering for
+those it holds through [`_held_timeplots`](@ref).
+"""
+_timeplots_in(axis) = [held for plot in axis.scene.plots for held in _held_timeplots(plot)]
+
+"""
+    _held_timeplots(plot) -> Vector{TimePlot}
+
+Return the `timeplot`s `plot` is or holds: itself for a `timeplot`, none for another plot.
+A figure that draws its lines as a `timeplot` adds a method returning them.
+"""
+_held_timeplots(plot::TimePlot) = [plot]
+_held_timeplots(_) = TimePlot[]
 
 """
     _quantity_of(axis) -> Union{Quantity,Nothing}
@@ -268,8 +284,7 @@ Return the quantity the values of `axis` are shown as: that of its first `timepl
 one, and `nothing` where none has one.
 """
 function _quantity_of(axis)
-    for plot in axis.scene.plots
-        plot isa TimePlot || continue
+    for plot in _timeplots_in(axis)
         quantity = Makie.to_value(plot.quantity)
         quantity === nothing || return quantity
     end
@@ -388,6 +403,18 @@ function timeplot!(
     attributes = Dict{Symbol,Any}(kwargs)
     # Checked before anything is made, so that a call refused leaves the figure as it was.
     _check_timeplot(times, values, NamedTuple(attributes))
+    return _plot_series!(axis, TimePlot, times, values, attributes)
+end
+
+"""
+    _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any}) -> P
+
+Draw a plot of type `P`, a [`timeplot`](@ref) or a figure that holds one, into `axis` with
+`attributes`: in the axis's time unit and after the colours its earlier lines used, where it
+holds some; on a second value axis for a second quantity; then label the axes and gather the
+legend. Return the plot.
+"""
+function _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any})
     earlier = _timeplots(axis)
     if !isempty(earlier)
         # Joining an axis that holds a timeplot: its time unit, and the colours after those
@@ -403,8 +430,8 @@ function timeplot!(
         attributes[:colors] = circshift(colors, -used)
     end
     target = _value_axis(axis, get(attributes, :quantity, nothing))
-    plot = Makie.plot!(target, TimePlot((times, values), attributes))
-    _label_axes!(target, plot)
+    plot = Makie.plot!(target, P((times, values), attributes))
+    _label_axes!(target, only(_held_timeplots(plot)))
     _legend!(axis)
     return plot
 end
