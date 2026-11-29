@@ -34,5 +34,4 @@ docstrings; they are written plainly.
 | coupling line | a line a 3D view draws between two *Tiles* the engine couples vertically, from the centre of the area they share |
 | quantity | what a figure's values are, a `Quantity`: its name and label, the unit it is shown in, and how a value in the engine's unit converts to it; `TEMPERATURE` is given in kelvin and shown in °C. How a quantity looks, its colour range and colormap, is the style's |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
-| block | what a map outlines and names when no groups are given: the *Nodes* of the first level of the *Leaf* paths that parts the *Layer* in several |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |

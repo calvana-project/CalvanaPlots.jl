@@ -72,10 +72,13 @@ end
     order(categories, given=nothing) = CalvanaPlots._category_order(categories, given)
     @test order([:B, :A, nothing, :B]) == (; names=["A", "B"], indices=[2, 1, 0, 2])
     @testset "an order given comes first, the rest sorted after it" begin
-        @test order([:A, :B, :C], [:C]).names == ["C", "A", "B"]
+        @test order([:B, :A, :C], [:C]).names == ["C", "A", "B"]
     end
     @testset "a domain is named by its name" begin
         domain = VoltageDomain(:VDD)
         @test order([domain]).names == ["VDD"]
+    end
+    @testset "a number is named as itself" begin
+        @test order([2, 1, nothing]).names == ["1", "2"]
     end
 end

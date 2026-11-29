@@ -87,8 +87,8 @@ const _STYLE = (;
     tilemap=(;
         leaf_edge_color=(:black, 0.25),
         leaf_edge_width=0.5,
-        block_edge_color=:black,
-        block_edge_width=1.5,
+        node_edge_color=:black,
+        node_edge_width=1.5,
         name_halo_color=:white,
         name_halo_width=2.0,
     ),

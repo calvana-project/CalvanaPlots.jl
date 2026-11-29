@@ -18,14 +18,7 @@ Throws `ArgumentError` for a *Tile* number the chip does not hold.
 function _run_series(run, selection)
     (; tiles, groups, names) = _tile_groups(_catalog(run), selection)
     start = _start(run)
-    for tile in tiles
-        1 <= tile <= length(start.temperatures) || throw(
-            ArgumentError(
-                "Tile $tile is not on this chip, which has " *
-                "$(length(start.temperatures)) Tiles",
-            ),
-        )
-    end
+    _check_tile_numbers(tiles, length(start.temperatures))
     values = [start.temperatures[tiles] Simulation.tile_temperatures(run)[tiles, :]]
     return (; times=[start.time; Simulation.times(run)], values, groups, names)
 end

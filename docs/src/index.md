@@ -59,8 +59,9 @@ drawn, keeping every peak.
 [`tilemap`](@ref) draws one [*Layer*](@ref "Glossary") seen from above, each
 [*Tile*](@ref "Glossary") at its region, coloured by a value with a colour bar, or by a
 category, such as its voltage domain, with a legend. Every *Leaf* is outlined thinly, and
-the blocks are outlined and named. From a run, the moment is always said: each *Tile*'s
-`:peak` or `:average` over the run, the `:last` *Step*, or a *Step*'s number:
+the *Nodes* of the first level that parts the *Layer* are outlined and named. From a run,
+the moment is always said: each *Tile*'s `:peak` or `:average` over the run's *Steps*, the
+`:last` *Step*, or a *Step*'s number:
 
 ```julia
 tilemap(run, chip, :DIE; moment=:peak)                         # temperature, in °C

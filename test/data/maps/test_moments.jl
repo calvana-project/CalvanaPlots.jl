@@ -32,4 +32,19 @@ end
     @test average ≈ sum(each) ./ steps
     peak = CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, :peak)
     @test peak ≈ reduce((a, b) -> max.(a, b), each)
+    @testset "power density is the power per area, in W/m²" begin
+        for moment in (:peak, :average, :last)
+            density = CalvanaPlots._map_values(
+                run, chip, CalvanaPlots.POWER_DENSITY, moment
+            )
+            watts = CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, moment)
+            @test density[1:4] ≈ watts[1:4] ./ 25e-6  # each Tile is 25 mm²
+        end
+    end
+end
+
+@testset "a peak reaches the last Step" begin
+    (; run, chip) = small_run(; busy_last=true)
+    @test CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, :peak) ≈
+        CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, :last)
 end

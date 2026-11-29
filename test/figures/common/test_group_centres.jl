@@ -23,3 +23,17 @@ end
     stack = stack_geometry([AARegion(AARect(0, 0, 1, 1))], [1], CENTRE_LAYER)
     @test_throws DimensionMismatch CalvanaPlots._group_centres(stack, [1, 2])
 end
+
+@testset "the chip's centre counts only the Layers drawn" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 10, 10))],
+        [1, 2],
+        [
+            (name=:DIE, bottom=0.0, thickness=0.1, fixed=false),
+            (name=:SINK, bottom=0.1, thickness=5.0, fixed=false),
+        ],
+    )
+    @test CalvanaPlots._group_centres(stack, [1, 0]; drawn=[true, false]).chip == (0.5, 0.5)
+    both = CalvanaPlots._group_centres(stack, [1, 0]).chip
+    @test both[1] ≈ (1 * 0.5 + 100 * 5.0) / 101
+end
