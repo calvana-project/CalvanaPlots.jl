@@ -454,13 +454,13 @@ function timeplot(
     axis=(;),
     kwargs...,
 )
-    return _timeplot_figure(figure, axis, times, values; kwargs...)
+    return _series_figure(timeplot!, figure, axis, times, values; kwargs...)
 end
 
 function timeplot(
     run::Union{ChipRun,AbstractSimulationRecord}, selection; figure=(;), axis=(;), kwargs...
 )
-    return _timeplot_figure(figure, axis, run, selection; kwargs...)
+    return _series_figure(timeplot!, figure, axis, run, selection; kwargs...)
 end
 
 function timeplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
@@ -479,13 +479,14 @@ function _timeplot_axis(position, attributes)
 end
 
 """
-    _timeplot_figure(figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
+    _series_figure(draw!, figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
 
 Make a figure with the attributes `figure`, an axis in its first cell with the attributes
-`axis`, and draw `timeplot!` there with `args` and `kwargs`.
+`axis`, in a layout of its own so that its legend stays beside it, and draw there with
+`draw!(axis, args...; kwargs...)`, `timeplot!` or a figure drawn as one.
 """
-function _timeplot_figure(figure, axis, args...; kwargs...)
+function _series_figure(draw!, figure, axis, args...; kwargs...)
     fig = Makie.Figure(; figure...)
     ax = _timeplot_axis(fig[1, 1], axis)
-    return Makie.FigureAxisPlot(fig, ax, timeplot!(ax, args...; kwargs...))
+    return Makie.FigureAxisPlot(fig, ax, draw!(ax, args...; kwargs...))
 end
