@@ -9,13 +9,15 @@
              reduction=nothing, <keyword arguments>)
     leadplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
              <keyword arguments>)
+    leadplot(position::GridPosition, args...; <keyword arguments>)
     leadplot!(axis, args...; <keyword arguments>)
 
 Draw, over time, how far the worst group stands from the others: the lead, the distance from
 the worst group to the median of all the groups, the worst one included. The line takes the
 colour of the group that leads, the colour a [`groupplot`](@ref) of the same groups gives it,
 also where other lines share the axis, and the legend names the groups that lead at some
-time. `leadplot` returns the figure, the axis and the plot; `leadplot!` draws into an
+time. `leadplot` returns the figure, the axis and the plot; given a `position`, such as
+`figure[1, 2]`, it draws there and returns the axis and the plot; `leadplot!` draws into an
 existing axis and returns the plot.
 
 - Each group is first reduced to one value at each time, as [`groupplot`](@ref) reduces it:
@@ -133,4 +135,8 @@ function _plot_lead!(axis, times, values, names, quantity, attributes)
     )
     quantity === nothing && isempty(axis.ylabel[]) && (axis.ylabel = "Lead")
     return plot
+end
+
+function leadplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
+    return _series_at(leadplot!, position, axis, args...; kwargs...)
 end

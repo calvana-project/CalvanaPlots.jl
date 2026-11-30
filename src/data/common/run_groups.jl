@@ -85,12 +85,12 @@ end
 
 """
     _run_group_series(run::ChipRun, members, quantity::Quantity, reduction, band::Bool)
-        -> @NamedTuple{times::Vector{Float64}, values, low, high}
+        -> @NamedTuple{times::Vector{Float64}, from_start::Bool, values, low, high}
 
 Return the times, in s, and each group's `quantity` reduced as
 [`_reduced_series`](@ref) reduces it, in the engine's unit: a temperature from the run's
-start, time 0 and its initial temperature, then at the end of each *Step*; a power at the end
-of each *Step*, each *Step*'s inputs through the engine's `tile_power`.
+start, time 0 and its initial temperature, then at the end of each *Step*, `from_start` set;
+a power at the end of each *Step*, each *Step*'s inputs through the engine's `tile_power`.
 
 Throws `ArgumentError` for a `quantity` that is neither a temperature nor a power.
 """
@@ -102,7 +102,7 @@ function _run_group_series(run::ChipRun, members, quantity::Quantity, reduction,
         series = _reduced_series(
             column, size(temperatures, 2) + 1, members, reduction, band
         )
-        return (; times=[0.0; collect(Simulation.times(run))], series...)
+        return (; times=[0.0; collect(Simulation.times(run))], from_start=true, series...)
     elseif quantity.name === :power
         chip_power = run.simulator.chip_power
         dynamic, static = dynamic_power_per_step(run), static_power_per_step(run)
@@ -110,7 +110,7 @@ function _run_group_series(run::ChipRun, members, quantity::Quantity, reduction,
             step ->
                 tile_power(chip_power, view(dynamic, :, step), view(static, :, step)).total
         series = _reduced_series(watts, size(dynamic, 2), members, reduction, band)
-        return (; times=collect(Simulation.times(run)), series...)
+        return (; times=collect(Simulation.times(run)), from_start=false, series...)
     end
     return throw(
         ArgumentError(

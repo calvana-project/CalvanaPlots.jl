@@ -9,30 +9,42 @@
              <keyword arguments>)
     rankplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
              dots=[:average, :peak], limits=nothing, sort=nothing, <keyword arguments>)
+    rankplot(position::GridPosition, args...; <keyword arguments>)
     rankplot!(axis, args...; <keyword arguments>)
 
 Draw one row per group, its name on the left and its values as dots on one axis, joined by a
 line, the rows ranked. `rankplot` returns the figure, the axis and the plot, with a legend
-of the dots and limits to the right; `rankplot!` draws into an existing axis and returns
-the plot.
+of the dots and limits to the right; given a `position`, such as `figure[1, 2]`, it draws
+there and returns the axis and the plot; `rankplot!` draws into an existing axis, with no
+legend, and returns the plot.
 
-- From plain numbers, `names` names the rows and `values` holds a vector, one dot a row, or
-  a matrix, a row each, one column per dot, named by `dots`.
+# Dots
+
 - From a `run`, the rows are the groups `selection` names, as [`groupplot`](@ref) takes it,
-  or the *Nodes* that part the chip. Each group's line over the run, reduced as `groupplot`
-  reduces it, gives its dots: `:peak`, the line's worst, its highest, or its lowest for a
-  quantity worse lower; `:average`, its mean over the run's *Steps*; `:last`, its last value.
+  or the *Nodes* that part the chip, and the dots are exactly three, worked out from each
+  group's line over the run's *Steps*, reduced as `groupplot` reduces it, the run's start
+  left out: `:peak`, the line's worst, its highest, or its lowest for a quantity worse lower;
+  `:average`, its mean; `:last`, its last value. `dots` chooses among them.
+- From plain numbers, `names` names the rows and `values` holds a vector, one dot a row, or
+  a matrix, a row each, one column per dot. The dots are what the columns are, named by
+  `dots` with any names, `:value1`, `:value2`, … where none are given:
+  `rankplot(names, [p50 p95 peak]; dots=[:p50, :p95, :peak])`.
+
+`:peak`, `:average` and `:last` take the style's markers, the average hollow; a dot of any
+other name takes a filled marker of its own, in turn. A value that is not finite is not
+drawn.
 
 # Limits and order
 
 `limits` maps a row's name or path to its limits by dot, in the unit the values are shown
-in: `Dict("/GPU" => (peak=95, average=85), "/HBM*" => (peak=85,))`, a `*` standing for any
-characters; an exact name wins over a pattern, a longer pattern over a shorter one, and a
-key naming no row is warned about. Each limit is a dotted mark on its row, topped by its
-dot's marker.
+in, each limit naming the dot it is for: `Dict("/GPU" => (peak=95, average=85), "/HBM*" =>
+(peak=85,))`, a `*` standing for any characters; an exact name wins over a pattern, a longer
+pattern over a shorter one. A key naming no row, and a limit on a dot the ranking does not
+have, are warned about. Each limit is a dotted mark on its row, topped by its dot's marker.
 
 `sort` orders the rows, top first: `:margin`, the least room to a limit first, each row's
-the least of its dots' against their own limits, a row with none last; a dot's name, the
+the least of its dots' against their own limits, below the limit, or above it for a quantity
+worse lower, a dot with no value or no limit taking no part, a row with none last; a dot's name, the
 worst value of that dot first, by the quantity's `worse`; `:given`, the order given. Left
 out, `:margin` where limits are given; `:given` for a quantity with no way that is worse;
 otherwise `:peak` where it is a dot, the first dot where it is not.
@@ -40,14 +52,15 @@ otherwise `:peak` where it is a dot, the first dot where it is not.
 # Two runs compared
 
 A second call into an axis that holds a ranking draws its dots on the rows of the same
-names, a little below the first's, translucent, joined by a dashed line, as a run compared
-against, and named in the legend by `label`, `"previous run"` where none is given; a row the
-first ranking does not have is left out, with a warning.
+names, a little below the first's, a third further below, translucent, joined by a dashed
+line, as a run compared against, and named in the legend by `label`, `"previous run"` where
+none is given. It takes the first ranking's rows, limits and order: a row the first does not
+have is left out, and limits or a `sort` given are not used, each with a warning.
 
 # Errors
 
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), a dot a run does not
-  give, a `sort` that is none of those above, a limit that is not a `NamedTuple`, a run's
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or none for a run, a
+  dot a run does not give, a `sort` that is none of those above, a limit that is not a `NamedTuple`, a run's
   `quantity` that is neither a temperature nor a power, and a *Tile* number the chip does
   not hold.
 - `DimensionMismatch` for `values` with not one row per name, and `dots` with not one name
@@ -129,7 +142,7 @@ function Makie.plot!(plot::RankPlot)
         inspectable=false,
     )
     for (column, dot) in enumerate(dots)
-        (; marker, filled) = _rank_dot_look(dot)
+        (; marker, filled) = _rank_dot_look(dot, dots)
         points = [
             Makie.Point2f(values[row, column], positions[row]) for
             row in axes(values, 1) if isfinite(values[row, column])
@@ -139,9 +152,9 @@ function Makie.plot!(plot::RankPlot)
             points;
             marker,
             markersize=plot.markersize,
-            color=filled ? color : Makie.RGBAf(1, 1, 1, 1),
+            color=filled ? color : Makie.to_color(_STYLE.rankplot.hollow_fill),
             strokecolor=color,
-            strokewidth=filled ? 0 : 1.5,
+            strokewidth=filled ? 0 : _STYLE.rankplot.dot_strokewidth,
         )
     end
     limits = Makie.to_value(plot.limits)
@@ -150,11 +163,19 @@ function Makie.plot!(plot::RankPlot)
 end
 
 """
-    _rank_dot_look(dot::Symbol) -> @NamedTuple{marker::Symbol, filled::Bool}
+    _rank_dot_look(dot::Symbol, dots) -> @NamedTuple{marker::Symbol, filled::Bool}
 
-Return the marker the style gives a dot named `dot`, and whether it is filled.
+Return the marker the style gives a dot named `dot`, among `dots`, and whether it is filled:
+the style's own for `:peak`, `:average` and `:last`; for a dot of another name, a filled marker
+taken in turn from the style's, by its place among such dots, so that no two look alike.
 """
-_rank_dot_look(dot::Symbol) = get(_STYLE.rankplot.dots, dot, _STYLE.rankplot.other_dot)
+function _rank_dot_look(dot::Symbol, dots)
+    haskey(_STYLE.rankplot.dots, dot) && return _STYLE.rankplot.dots[dot]
+    others = [name for name in dots if !haskey(_STYLE.rankplot.dots, name)]
+    markers = _STYLE.rankplot.other_dots
+    turn = something(findfirst(==(dot), others), 1)
+    return (; marker=markers[mod1(turn, length(markers))], filled=true)
+end
 
 """
     _plot_rank_limits!(plot::RankPlot, limits, positions, dots)
@@ -181,15 +202,15 @@ function _plot_rank_limits!(plot, limits, positions, dots)
             linewidth=_STYLE.line_width,
             inspectable=false,
         )
-        (; marker, filled) = _rank_dot_look(dot)
+        (; marker, filled) = _rank_dot_look(dot, dots)
         Makie.scatter!(
             plot,
             [Makie.Point2f(limits[row, column], positions[row] + half) for row in rows];
             marker,
             markersize=_STYLE.rankplot.limit_markersize,
-            color=filled ? _STYLE.limit_color : Makie.RGBAf(1, 1, 1, 1),
+            color=filled ? _STYLE.limit_color : Makie.to_color(_STYLE.rankplot.hollow_fill),
             strokecolor=_STYLE.limit_color,
-            strokewidth=filled ? 0 : 1.2,
+            strokewidth=filled ? 0 : _STYLE.rankplot.limit_strokewidth,
             inspectable=false,
         )
     end
@@ -247,13 +268,16 @@ function rankplot!(
     axis::Makie.Axis,
     run::ChipRun,
     selection=nothing;
-    quantity::Quantity=TEMPERATURE,
+    quantity=TEMPERATURE,
     reduction=nothing,
     dots=[:average, :peak],
     limits=nothing,
     sort=nothing,
     kwargs...,
 )
+    _check_quantity(quantity)
+    quantity === nothing &&
+        throw(ArgumentError("a run's ranking needs a quantity, such as TEMPERATURE"))
     (; names, paths, values) = _run_rank_values(run, selection, quantity, reduction, dots)
     shown = reshape(_to_shown_unit!(vec(copy(values)), quantity), size(values))
     return _plot_ranks!(
@@ -272,6 +296,9 @@ run compared against, where it holds one.
 function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
     earlier = [plot for plot in axis.scene.plots if plot isa RankPlot]
     if !isempty(earlier)
+        (limits === nothing && sort === nothing) ||
+            @warn "a run compared against takes the ranking's limits and order; " *
+                "the limits and the sort given are not used"
         first_ranking = first(earlier)
         row_of = Dict(
             zip(
@@ -285,11 +312,12 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
         compared = Dict{Symbol,Any}(attributes)
         compared[:dots] = dots
         compared[:quantity] = quantity
-        dodge = _STYLE.rankplot.compared_dodge
+        # Each run compared against a little further below its row than the one before.
+        dodge = length(earlier) * _STYLE.rankplot.compared_dodge
         compared[:positions] = [row_of[names[row]] - dodge for row in kept]
         compared[:compared] = true
         plot = Makie.plot!(axis, RankPlot((names[kept], values[kept, :]), compared))
-        haskey(_RANK_LEGENDS, axis) && _rank_legend!(axis, first(_RANK_LEGENDS[axis]))
+        _legend_of(axis) === nothing || _rank_legend!(axis)
         return plot
     end
     worse = quantity === nothing ? :none : quantity.worse
@@ -319,50 +347,56 @@ end
 """
     _rank_figure(figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
 
-Make a figure with the attributes `figure`, an axis in its first cell with the attributes
-`axis`, draw `rankplot!` there, and put the legend of its dots and limits to the right.
+Make a figure with the attributes `figure`, and draw a ranking in its first cell, as
+[`_rank_at`](@ref) draws one.
 """
 function _rank_figure(figure, axis, args...; kwargs...)
     fig = Makie.Figure(; figure...)
-    ax = Makie.Axis(fig[1, 1]; axis...)
-    plot = rankplot!(ax, args...; kwargs...)
-    _rank_legend!(ax, fig[1, 2])
+    ax, plot = _rank_at(fig[1, 1], axis, args...; kwargs...)
     return Makie.FigureAxisPlot(fig, ax, plot)
 end
 
 """
-    _RANK_LEGENDS
+    _rank_at(position, axis, args...; kwargs...) -> Tuple
 
-The legend a figure made for the ranking in each axis, with the position it stands at, so
-that a run compared against, drawn later, joins it. An entry goes with its axis.
+Draw a ranking at `position`, in a layout of its own: an axis with the attributes `axis`,
+`rankplot!` there, and the legend of its dots and limits to its right. Return the axis and
+the plot.
 """
-const _RANK_LEGENDS = WeakKeyDict{Makie.Axis,Any}()
+function _rank_at(position, axis, args...; kwargs...)
+    ax = Makie.Axis(Makie.GridLayout(position)[1, 1]; axis...)
+    plot = rankplot!(ax, args...; kwargs...)
+    _rank_legend!(ax)
+    return ax, plot
+end
+
+function rankplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
+    return Makie.AxisPlot(_rank_at(position, axis, args...; kwargs...)...)
+end
 
 """
-    _rank_legend!(axis, position)
+    _rank_legend!(axis)
 
-Put at `position` a legend of the rankings in `axis`, in place of the one there: each dot of
-the first by its marker, each limit it draws by its dotted mark and its dot's marker, and
+Put to the right of `axis` a legend of the rankings in it, in place of the one there: each dot
+of the first by its marker, each limit it draws by its dotted mark and its dot's marker, and
 each run compared against by its translucent dot and dashed line, named by its `label`.
 """
-function _rank_legend!(axis, position)
+function _rank_legend!(axis)
     rankings = [plot for plot in axis.scene.plots if plot isa RankPlot]
     isempty(rankings) && return nothing
-    old = get(_RANK_LEGENDS, axis, nothing)
-    old === nothing || delete!(last(old))
     plot = first(rankings)
     color = Makie.to_color(something(Makie.to_value(plot.color), first(_group_colors())))
     dots = Makie.to_value(plot.dots)
     elements, labels = Any[], String[]
     for dot in dots
-        (; marker, filled) = _rank_dot_look(dot)
+        (; marker, filled) = _rank_dot_look(dot, dots)
         push!(
             elements,
             Makie.MarkerElement(;
                 marker,
-                color=filled ? color : Makie.RGBAf(1, 1, 1, 1),
+                color=filled ? color : Makie.to_color(_STYLE.rankplot.hollow_fill),
                 strokecolor=color,
-                strokewidth=filled ? 0 : 1.5,
+                strokewidth=filled ? 0 : _STYLE.rankplot.dot_strokewidth,
             ),
         )
         push!(labels, string(dot))
@@ -371,7 +405,7 @@ function _rank_legend!(axis, position)
     if limits !== nothing
         for (column, dot) in enumerate(dots)
             any(isfinite, view(limits, :, column)) || continue
-            (; marker, filled) = _rank_dot_look(dot)
+            (; marker, filled) = _rank_dot_look(dot, dots)
             push!(
                 elements,
                 [
@@ -381,9 +415,13 @@ function _rank_legend!(axis, position)
                     Makie.MarkerElement(;
                         marker,
                         markersize=_STYLE.rankplot.limit_markersize,
-                        color=filled ? _STYLE.limit_color : Makie.RGBAf(1, 1, 1, 1),
+                        color=if filled
+                            _STYLE.limit_color
+                        else
+                            Makie.to_color(_STYLE.rankplot.hollow_fill)
+                        end,
                         strokecolor=_STYLE.limit_color,
-                        strokewidth=filled ? 0 : 1.2,
+                        strokewidth=filled ? 0 : _STYLE.rankplot.limit_strokewidth,
                     ),
                 ],
             )
@@ -401,6 +439,6 @@ function _rank_legend!(axis, position)
         )
         push!(labels, Makie.to_value(compared.label))
     end
-    _RANK_LEGENDS[axis] = (position, Makie.Legend(position, elements, labels))
+    _set_legend!(axis, elements, labels)
     return nothing
 end

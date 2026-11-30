@@ -32,8 +32,9 @@ The look of every figure:
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
-  those of a ranking, each dot's marker and whether it is filled, and how far below its row a
-  compared run's dots are drawn; `chipviewer`, those of the viewer.
+  those of a ranking: each dot's marker and whether it is filled, the filled markers a dot of
+  another name takes in turn, the fill of a hollow marker, the width of a marker's edge, and how
+  far below its row a compared run's dots are drawn; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -99,7 +100,10 @@ const _STYLE = (;
             average=(; marker=:circle, filled=false),
             last=(; marker=:diamond, filled=true),
         ),
-        other_dot=(; marker=:circle, filled=true),
+        other_dots=(:circle, :rect, :utriangle, :dtriangle, :star5),
+        hollow_fill=:white,
+        dot_strokewidth=1.5,
+        limit_strokewidth=1.2,
         markersize=9,
         limit_markersize=7,
         limit_height=0.3,

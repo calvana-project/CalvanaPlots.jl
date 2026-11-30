@@ -9,7 +9,12 @@ include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
     @test CalvanaPlots._dot_value(line, :peak, :lower) == 40.0
     @test CalvanaPlots._dot_value(line, :average, :higher) ≈ 190 / 3
     @test CalvanaPlots._dot_value(line, :last, :higher) == 60.0
+    @test CalvanaPlots._dot_value(line, :peak, :none) == 90.0
     @test isnan(CalvanaPlots._dot_value([NaN], :peak, :higher))
+    @testset "the last value that is finite" begin
+        @test CalvanaPlots._dot_value([1.0, Inf], :last, :higher) == 1.0
+        @test isnan(CalvanaPlots._dot_value(Float64[], :last, :higher))
+    end
 end
 
 @testset "a dot a run does not give is refused" begin
@@ -41,6 +46,17 @@ end
             Dict("GPU" => 95), ["GPU"], ["GPU"], [:peak]
         )
     end
+    @testset "a key by a row's bare name, its path differing" begin
+        found = CalvanaPlots._row_limits(
+            Dict("CORE" => (peak=80,)), ["CORE"], ["/SOC/CORE"], [:peak]
+        )
+        @test found == [80.0;;]
+    end
+    @testset "a limit on a dot the ranking lacks is warned about" begin
+        @test_logs (:warn, r":peek") CalvanaPlots._row_limits(
+            Dict("GPU" => (peek=95,)), ["GPU"], ["GPU"], [:peak]
+        )
+    end
     @testset "a pattern's other characters are literal" begin
         @test CalvanaPlots._name_matches("/A.B*", "/A.B0")
         @test !CalvanaPlots._name_matches("/A.B*", "/AxB0")
@@ -52,6 +68,12 @@ end
     limits = [85.0 95.0; 82.0 85.0; NaN NaN]
     @test CalvanaPlots._row_margins(values, limits, :higher) == [3.0, 1.0, Inf]
     @test CalvanaPlots._row_margins([5.0;;], [2.0;;], :lower) == [3.0]
+    @testset "a dot with no value takes no part" begin
+        @test CalvanaPlots._row_margins([NaN 100.0], [90.0 90.0], :higher) == [-10.0]
+    end
+    @testset "no worse way: the room below the limit, as for higher" begin
+        @test CalvanaPlots._row_margins([5.0;;], [8.0;;], :none) == [3.0]
+    end
 end
 
 @testset "the rows' order, top first" begin
@@ -65,6 +87,7 @@ end
     @test order(:peak, :lower) == [3, 2, 1]
     @test order(:given) == [1, 2, 3]
     @test_throws "sort is :median" order(:median)
+    @test_throws "sort is \"peak\"" order("peak")
     @testset "a row with no value goes last" begin
         @test CalvanaPlots._rank_order(
             [NaN; 5.0; 9.0;;], [Inf, Inf, Inf], [:peak], :peak, :higher
@@ -91,5 +114,9 @@ end
         maximum,
         false,
     ).values
-    @test ranks.values[:, 2] == vec(maximum(lines; dims=2))
+    @testset "over the run's Steps, its start left out" begin
+        steps = lines[:, 2:end]
+        @test ranks.values[:, 2] == vec(maximum(steps; dims=2))
+        @test ranks.values[:, 1] ≈ vec(sum(steps; dims=2)) ./ size(steps, 2)
+    end
 end

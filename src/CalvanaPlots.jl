@@ -47,6 +47,7 @@ include("data/ranks/rank_values.jl")
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
 include("figures/common/makie_style.jl")
+include("figures/common/makie_legends.jl")
 include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
 include("figures/common/group_centres.jl")

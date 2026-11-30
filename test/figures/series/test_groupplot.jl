@@ -149,3 +149,9 @@ end
         @test Makie.to_value(lines.colors)[1] == colors[3]
     end
 end
+
+@testset "groupplot drawn into a cell of a figure" begin
+    figure = Makie.Figure()
+    axis, plot = groupplot(figure[1, 2], [1.0, 2.0], [1.0 2.0; 3.0 4.0; 0.0 1.0])
+    @test plot isa CalvanaPlots.GroupPlot
+end
