@@ -27,7 +27,7 @@ using CalvanaEngine.Simulation:
 using CalvanaEngine.Vocabulary:
     AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain
 using Makie: Makie
-using Statistics: mean, median
+using Statistics: mean, median, median!
 
 # --- data: from the engine's data to the numbers a figure needs, free of Makie ----------
 include("data/common/stack_geometry.jl")

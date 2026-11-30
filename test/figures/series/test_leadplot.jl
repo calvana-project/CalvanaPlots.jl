@@ -3,7 +3,7 @@
 
 include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
 
-const BLOCKS = [92.0 80.0; 75.0 95.0; 71.0 70.0]  # three blocks, two times
+const BLOCKS = [92.0 80.0; 75.0 95.0; 71.0 70.0]  # three groups, two times
 
 @testset "a lead's line, coloured by the block that leads" begin
     figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; names=["GPU", "NPU", "IO"])
@@ -40,8 +40,60 @@ end
     @test all(value -> isnan(value) || value >= 0, plot.values[])
 end
 
-@testset "fewer than two blocks draw nothing, with a warning" begin
+@testset "fewer than two groups draw nothing, with a warning" begin
     (; run) = small_run()
-    plot = @test_logs (:warn, r"a lead needs at least two blocks") leadplot(run).plot
+    plot = @test_logs (:warn, r"a lead needs at least two groups") leadplot(run).plot
     @test size(plot.values[], 1) == 0
+end
+
+@testset "plain numbers lead by the distance either way" begin
+    plot = leadplot([1.0], [0.0; 9.0; 10.0;;]).plot
+    @test plot.names[] == ["Series 1"]
+    @test plot.values[] == [9.0;;]
+end
+
+@testset "each leader keeps its group's own colour" begin
+    colors = CalvanaPlots._group_colors()
+    margin = leadplot([1.0, 2.0], BLOCKS; quantity=CalvanaPlots.MARGIN).plot
+    @test Makie.to_value(margin.colors) == [colors[3]]
+    @testset "also in an axis that holds other lines" begin
+        figure, axis, first_lines = timeplot([1.0, 2.0], [1.0 2.0])
+        lead = leadplot!(axis, [1.0, 2.0], BLOCKS; names=["GPU", "NPU", "IO"])
+        @test Makie.to_value(lead.colors) == [colors[1], colors[2]]
+    end
+end
+
+@testset "a lead's values fail as a timeplot's do" begin
+    @test_throws DimensionMismatch leadplot([1.0, 2.0, 3.0], BLOCKS)
+    @test_throws DimensionMismatch leadplot([1.0, 2.0], BLOCKS; groups=[1, 2])
+    @test_throws ArgumentError leadplot([1.0, 2.0], BLOCKS; names=["a"])
+    @test_throws ArgumentError leadplot([1.0, 2.0], BLOCKS; quantity=3)
+end
+
+@testset "two groups lead by half their difference, with no warning" begin
+    plot = @test_logs leadplot([1.0, 2.0], [92.0 80.0; 72.0 60.0]).plot
+    @test plot.values[] == [10.0 10.0]
+    @test_logs (:warn, r"at least two groups") leadplot([1.0], zeros(0, 1))
+end
+
+@testset "the legend names the groups that lead" begin
+    figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; names=["GPU", "NPU", "IO"])
+    legend = CalvanaPlots._LEGENDS[axis]
+    @test [entry.label[] for entry in legend.entrygroups[][1][2]] == ["GPU", "NPU"]
+end
+
+@testset "from a run, a selection and a reduction given" begin
+    (; run) = two_node_run()
+    plot = leadplot(run, [1, 2]).plot
+    @test issubset(plot.names[], ["Tile 1", "Tile 2"])
+    hottest = leadplot(run).plot
+    coolest = leadplot(run; reduction=minimum).plot
+    @test !isequal(hottest.values[], coolest.values[])
+end
+
+@testset "a figure's attributes reach every series figure" begin
+    for draw in (timeplot, groupplot, leadplot)
+        figure = draw([1.0, 2.0], BLOCKS; figure=(; size=(300, 200))).figure
+        @test size(figure.scene) == (300, 200)
+    end
 end

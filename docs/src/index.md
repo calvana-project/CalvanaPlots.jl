@@ -66,15 +66,15 @@ groupplot(run)                                          # GPU, CPU, NPU, each it
 groupplot(run, ["/GPU", "/CPU"]; quantity=CalvanaPlots.POWER)  # each one's total power
 ```
 
-## How far the worst block stands out
+## How far the worst group stands out
 
-[`leadplot`](@ref) draws, over a run, how far the worst block stands from the others: its
-distance from the median of all the blocks, in the colour of the block that leads, so a lead
-that changes hands shows. With no selection, the blocks are the *Nodes* that part the chip:
+[`leadplot`](@ref) draws, over a run, how far the worst group stands from the others: its
+distance from the median of all the groups, in the colour of the group that leads, so a lead
+that changes hands shows. With no selection, the groups are the *Nodes* that part the chip:
 
 ```julia
-leadplot(run)                                     # the hottest block's lead, in K
-leadplot(run, ["/GPU", "/CPU", "/NPU"]; quantity=CalvanaPlots.MARGIN)  # the least margin's
+leadplot(run)                                     # the hottest group's lead, in K
+leadplot(run, ["/GPU", "/CPU", "/NPU"]; quantity=CalvanaPlots.POWER)  # the largest power's
 ```
 
 ## The map of a Layer

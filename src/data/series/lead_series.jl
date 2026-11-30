@@ -1,37 +1,47 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# How far the worst block stands from the others over time, free of any plotting library:
-# what a lead's line draws, and which block leads at each time.
+# How far the worst group stands from the others over time, free of any plotting library:
+# what a lead's line draws, and which group leads at each time.
 
 """
     _lead_series(values::AbstractMatrix, worse::Symbol)
         -> @NamedTuple{lead::Vector{Float64}, leader::Vector{Int}}
 
-Return, at each time, a column of `values`, one row per block, how far the worst block
-stands from the median of all the blocks, itself included, and which block that is, its row,
-`0` where fewer than two blocks have a value. `worse` says which block is worst: `:higher`,
+Return, at each time, a column of `values`, one row per group, how far the worst group
+stands from the median of all the groups, itself included, and which group that is, its row,
+`0` where fewer than two groups have a value. `worse` says which group is worst: `:higher`,
 the highest, by how far it is above the median; `:lower`, the lowest, by how far it is
-below; `:none`, the farthest from the median either way. A lead is never negative. A block
-whose value is `NaN` takes no part at that time.
+below; `:none`, the farthest from the median either way. A lead is never negative. A group
+whose value is `NaN` or infinite takes no part at that time.
 """
 function _lead_series(values::AbstractMatrix, worse::Symbol)
-    ntimes = size(values, 2)
+    ntimes, ngroups = size(values, 2), size(values, 1)
     lead = fill(NaN, ntimes)
     leader = zeros(Int, ntimes)
-    present = Vector{Float64}(undef, size(values, 1))
+    # Made once: the rows with a value, their values, a copy the median sorts, and each
+    # one's distance from the median.
+    rows = Int[]
+    present = Float64[]
+    scratch = Float64[]
+    distance = Float64[]
+    sizehint!.((rows, present, scratch, distance), ngroups)
     for time in 1:ntimes
-        rows = [row for row in axes(values, 1) if !isnan(values[row, time])]
+        empty!(rows)
+        for row in 1:ngroups
+            isfinite(values[row, time]) && push!(rows, row)
+        end
         length(rows) >= 2 || continue
         resize!(present, length(rows))
         present .= view(values, rows, time)
-        centre = median(present)
-        distance = if worse === :higher
-            present .- centre
+        centre = median!(copyto!(resize!(scratch, length(rows)), present))
+        resize!(distance, length(rows))
+        if worse === :higher
+            distance .= present .- centre
         elseif worse === :lower
-            centre .- present
+            distance .= centre .- present
         else
-            abs.(present .- centre)
+            distance .= abs.(present .- centre)
         end
         best = argmax(distance)
         lead[time], leader[time] = distance[best], rows[best]
@@ -41,17 +51,17 @@ end
 
 """
     _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
-        -> @NamedTuple{blocks::Vector{Int}, values::Matrix{Float64}}
+        -> @NamedTuple{groups::Vector{Int}, values::Matrix{Float64}}
 
-Return the blocks that lead at some time, in the order of their rows, and the lead as one
-row for each, its values where that block leads and `NaN` elsewhere, so that drawn as lines
-in each block's colour they make one line coloured by its leader. Where the leader changes,
-the new leader's first value is also the old leader's last, so the line has no gap.
+Return the groups that lead at some time, in the order of their rows, and the lead as one row
+for each, its values where that group leads and `NaN` elsewhere, so that drawn as lines in
+each group's colour they make one line coloured by its leader. Where the leader changes, the
+new leader's first value is also the old leader's last, so the line has no gap.
 """
 function _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
-    blocks = sort!(unique(filter(!=(0), leader)))
-    values = fill(NaN, length(blocks), length(lead))
-    row = Dict(block => k for (k, block) in enumerate(blocks))
+    groups = sort!(unique(filter(!=(0), leader)))
+    values = fill(NaN, length(groups), length(lead))
+    row = Dict(group => k for (k, group) in enumerate(groups))
     for time in eachindex(lead)
         leader[time] == 0 && continue
         values[row[leader[time]], time] = lead[time]
@@ -59,15 +69,15 @@ function _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
             values[row[leader[time - 1]], time] = lead[time]
         end
     end
-    return (; blocks, values)
+    return (; groups, values)
 end
 
 """
     _lead_quantity(quantity) -> Union{Quantity,Nothing}
 
 Return the quantity a lead of `quantity` is drawn as: a difference, so in its scale with no
-offset, named `Lead`; in its unit, but for a quantity with an offset, whose difference takes
-the unit of [`TEMPERATURE_DIFFERENCE`](@ref); `nothing` for plain numbers.
+offset, labelled `Lead`; in its unit, but for a quantity with an offset, whose difference
+takes the unit of [`TEMPERATURE_DIFFERENCE`](@ref); `nothing` for plain numbers.
 """
 _lead_quantity(::Nothing) = nothing
 function _lead_quantity(quantity::Quantity)

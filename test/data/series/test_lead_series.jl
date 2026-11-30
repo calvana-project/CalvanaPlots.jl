@@ -23,17 +23,32 @@
         gap = CalvanaPlots._lead_series([1.0 NaN; 2.0 3.0], :higher)
         @test gap.leader == [2, 0] && isnan(gap.lead[2])
     end
+    @testset "a group with no value takes no part, and the leader is named by its row" begin
+        gap = CalvanaPlots._lead_series([NaN 1.0; 5.0 2.0; 9.0 3.0], :higher)
+        @test gap.leader == [3, 3] && gap.lead == [2.0, 1.0]
+    end
+    @testset "an infinite value takes no part" begin
+        infinite = CalvanaPlots._lead_series([Inf; 5.0; 9.0; 1.0;;], :higher)
+        @test infinite.leader == [3] && infinite.lead == [4.0]
+    end
 end
 
 @testset "one row per leader, joined where the lead changes hands" begin
     rows = CalvanaPlots._leader_rows([17.0, 16.0, 15.0], [1, 1, 3])
-    @test rows.blocks == [1, 3]
+    @test rows.groups == [1, 3]
     @test isequal(rows.values, [17.0 16.0 15.0; NaN NaN 15.0])
+    @testset "in the order of their rows, with no lead where none leads" begin
+        rows = CalvanaPlots._leader_rows([5.0, NaN, 4.0, 3.0], [3, 0, 3, 1])
+        @test rows.groups == [1, 3]
+        @test isequal(rows.values, [NaN NaN NaN 3.0; 5.0 NaN 4.0 3.0])
+    end
 end
 
 @testset "a lead is a difference: no offset, a temperature's in K" begin
     lead = CalvanaPlots._lead_quantity(CalvanaPlots.TEMPERATURE)
     @test (lead.label, lead.unit, lead.scale, lead.offset) == ("Lead", "K", 1.0, 0.0)
     @test CalvanaPlots._lead_quantity(CalvanaPlots.POWER).unit == "W"
+    flux = CalvanaPlots._lead_quantity(CalvanaPlots.HEAT_FLUX)
+    @test (flux.unit, flux.scale) == ("W/mm²", 1e-6)
     @test CalvanaPlots._lead_quantity(nothing) === nothing
 end

@@ -407,14 +407,18 @@ function timeplot!(
 end
 
 """
-    _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any}) -> P
+    _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any};
+                  shift_colors=true) -> P
 
 Draw a plot of type `P`, a [`timeplot`](@ref) or a figure that holds one, into `axis` with
-`attributes`: in the axis's time unit and after the colours its earlier lines used, where it
-holds some; on a second value axis for a second quantity; then label the axes and gather the
-legend. Return the plot.
+`attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours its
+earlier lines used, where it holds some; on a second value axis for a second quantity; then
+label the axes and gather the legend. Return the plot. A figure whose colours each mean one
+group, as a lead's do, leaves `shift_colors` unset.
 """
-function _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any})
+function _plot_series!(
+    axis, P, times, values, attributes::Dict{Symbol,Any}; shift_colors::Bool=true
+)
     earlier = _timeplots(axis)
     if !isempty(earlier)
         # Joining an axis that holds a timeplot: its time unit, and the colours after those
@@ -425,9 +429,11 @@ function _plot_series!(axis, P, times, values, attributes::Dict{Symbol,Any})
             _shown_time_unit(given, times).unit == unit ||
             @warn "the axis's time is in $unit; drawing in $unit, not $(repr(given))"
         attributes[:time_unit] = unit
-        used = sum(_group_count, earlier)
-        colors = collect(get(_group_colors, attributes, :colors))
-        attributes[:colors] = circshift(colors, -used)
+        if shift_colors
+            used = sum(_group_count, earlier)
+            colors = collect(get(_group_colors, attributes, :colors))
+            attributes[:colors] = circshift(colors, -used)
+        end
     end
     target = _value_axis(axis, get(attributes, :quantity, nothing))
     plot = Makie.plot!(target, P((times, values), attributes))
