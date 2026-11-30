@@ -189,11 +189,11 @@ function groupplot(
     axis=(;),
     kwargs...,
 )
-    return _groupplot_figure(figure, axis, times, values; kwargs...)
+    return _series_figure(groupplot!, figure, axis, times, values; kwargs...)
 end
 
 function groupplot(run::ChipRun, selection=nothing; figure=(;), axis=(;), kwargs...)
-    return _groupplot_figure(figure, axis, run, selection; kwargs...)
+    return _series_figure(groupplot!, figure, axis, run, selection; kwargs...)
 end
 
 """
@@ -208,16 +208,4 @@ function _plot_groups!(axis, times, series, names, quantity, attributes)
     attributes[:low] = series.low
     attributes[:high] = series.high
     return _plot_series!(axis, GroupPlot, times, series.values, attributes)
-end
-
-"""
-    _groupplot_figure(figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
-
-Make a figure with the attributes `figure`, an axis in its first cell with the attributes
-`axis`, as [`timeplot`](@ref) makes them, and draw `groupplot!` there.
-"""
-function _groupplot_figure(figure, axis, args...; kwargs...)
-    fig = Makie.Figure(; figure...)
-    ax = _timeplot_axis(fig[1, 1], axis)
-    return Makie.FigureAxisPlot(fig, ax, groupplot!(ax, args...; kwargs...))
 end

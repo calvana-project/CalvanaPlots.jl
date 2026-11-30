@@ -23,6 +23,7 @@ Pages = [
     "figures/series/series_lines.jl",
     "figures/series/timeplot.jl",
     "figures/series/groupplot.jl",
+    "figures/series/leadplot.jl",
     "figures/maps/tilemap.jl",
 ]
 ```
