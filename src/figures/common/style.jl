@@ -31,8 +31,9 @@ The look of every figure:
   `title_font`, the font of a section's title.
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
-- `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `chipviewer`,
-  those of the viewer.
+- `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
+  those of a ranking, each dot's marker and whether it is filled, and how far below its row a
+  compared run's dots are drawn; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -91,6 +92,18 @@ const _STYLE = (;
         node_edge_width=1.5,
         name_halo_color=:white,
         name_halo_width=2.0,
+    ),
+    rankplot=(;
+        dots=(;
+            peak=(; marker=:circle, filled=true),
+            average=(; marker=:circle, filled=false),
+            last=(; marker=:diamond, filled=true),
+        ),
+        other_dot=(; marker=:circle, filled=true),
+        markersize=9,
+        limit_markersize=7,
+        limit_height=0.3,
+        compared_dodge=0.2,
     ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )

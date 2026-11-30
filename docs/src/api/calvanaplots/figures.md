@@ -25,5 +25,6 @@ Pages = [
     "figures/series/groupplot.jl",
     "figures/series/leadplot.jl",
     "figures/maps/tilemap.jl",
+    "figures/ranks/rankplot.jl",
 ]
 ```

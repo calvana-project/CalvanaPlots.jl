@@ -92,6 +92,19 @@ tilemap(run, chip, :DIE; moment=:average, quantity=CalvanaPlots.POWER_DENSITY)
 tilemap(chip, catalog, :DIE; color=domains)                    # a category per Tile
 ```
 
+## A ranking of groups
+
+[`rankplot`](@ref) draws one row per group, its values as dots on one axis, joined: from a
+run, each group's average and peak over the run, its hottest *Tile*'s. Given limits, each
+is marked on its row, and the rows are ranked by the room left to them, the least first:
+
+```julia
+rankplot(run; limits=Dict("/GPU" => (peak=95, average=85), "/HBM*" => (peak=85,)))
+```
+
+A second call into the same axis draws another run's dots on the same rows, translucent, to
+compare the two.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and

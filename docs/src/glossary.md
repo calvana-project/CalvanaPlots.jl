@@ -35,5 +35,6 @@ docstrings; they are written plainly.
 | quantity | what a figure's values are, a `Quantity`: its name and label, the unit it is shown in, and how a value in the engine's unit converts to it; `TEMPERATURE` is given in kelvin and shown in °C. How a quantity looks, its colour range and colormap, is the style's |
 | reduction | how a group's values at one time become one value on its line: the sum of an additive quantity such as power, the worst *Tile* of a quantity with a way that is worse, the mean of any other and of plain numbers, or a function given |
 | lead | how far the worst group stands from the median of all the groups at a time, the worst one included; never negative; the group that leads is the worst |
+| margin | the room a group's dot leaves to its limit, below it, or above it for a quantity worse lower; a row's margin is its tightest dot's |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |
