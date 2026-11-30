@@ -104,8 +104,11 @@ end
 
 @testset "from a run, the Nodes that part the chip, from its start" begin
     (; run) = two_node_run()
-    @test CalvanaPlots._run_groups(run, nothing) ==
-        (members=[[1, 2, 3, 4], [5, 6, 7, 8]], names=["CORE", "CACHE"])
+    @test CalvanaPlots._run_groups(run, nothing) == (
+        members=[[1, 2, 3, 4], [5, 6, 7, 8]],
+        names=["CORE", "CACHE"],
+        paths=["/SOC/CORE", "/SOC/CACHE"],
+    )
     figure, axis, plot = groupplot(run)
     @test plot.names[] == ["CORE", "CACHE"]
     @test plot.times[][1] == 0.0
