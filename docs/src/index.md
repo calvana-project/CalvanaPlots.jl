@@ -122,6 +122,24 @@ tornadoplot(
 )
 ```
 
+## Lanes over time
+
+[`laneplot`](@ref) draws lanes across a time axis, one row each, a bar for each interval
+from its start to its stop, coloured by what it is: what ran on each core, which block led,
+when each block was over its limit. It takes intervals as the columns of a table, one per
+index; a state at every *Step*, cut where it changes; or a run:
+
+```julia
+laneplot(h.core, h.start, h.stop, h.task)            # columns of a table, times in seconds
+laneplot(run, :leader)                               # which group is hottest, when
+laneplot(run; limits=Dict("/GPU" => (peak=95,)))     # when each block was over its limit
+```
+
+Over its limits, each group's temperature is drawn behind its lane, so that a near miss
+shows, and each lane ends with how many times it went over, for how long, and its fastest
+rise to the limit. A lane that changes more often than the screen can show is drawn as it
+can be shown, a crossing of a limit never lost.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and

@@ -36,8 +36,9 @@ The look of every figure:
   those of a ranking: each dot's marker, whether it is filled, and a colour of its own where
   it has one, the filled markers a dot of another name takes in turn, the fill of a hollow
   marker, the width of a marker's edge, and how far below its row a compared run's dots are
-  drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `chipviewer`, those of
-  the viewer.
+  drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `laneplot`, the
+  height of a bar in its lane, the width of an outlined bar's edge, and the band a line
+  rises through to its limit; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -117,6 +118,13 @@ const _STYLE = (;
     ),
     # Neutral, so that the colours of a setting low and high stand out against the line.
     tornadoplot=(; color=:gray45),
+    laneplot=(;
+        bar_height=0.6,
+        outline_width=1.5,
+        # How far inside its limit a line has to stand for its next crossing to count as a
+        # rise, in the unit the values are shown in: 10 K for a temperature.
+        band=10.0,
+    ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )
 

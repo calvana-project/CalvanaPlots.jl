@@ -40,5 +40,8 @@ docstrings; they are written plainly.
 | margin | the room a group's dot leaves to its limit, below it, or above it for a quantity worse lower; a row's margin is its tightest dot's |
 | tornado | a ranking of settings: each row one setting, its dots the answer with it moved low and high, the widest gap on top, and a baseline, the answer with no setting moved |
 | reference | a value a ranking draws as one dotted line across its rows, such as a tornado's baseline |
+| lane | one row of a chart over time, holding a bar for each interval of one core, group or other thing, coloured by what the interval is |
+| interval | a stretch of time with a start, a stop and a category, one bar in a lane |
+| rise | how fast a line reached its limit: the time from last standing a band inside the limit, 10 K for a temperature, to crossing it |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |

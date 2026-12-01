@@ -22,5 +22,6 @@ Pages = [
     "data/series/lead_series.jl",
     "data/maps/moments.jl",
     "data/ranks/rank_values.jl",
+    "data/lanes/lane_intervals.jl",
 ]
 ```
