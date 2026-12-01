@@ -26,7 +26,13 @@ makedocs(;
         "API" => [
             "CalvanaPlots" => "api/calvanaplots/module.md",
             "Data" => "api/calvanaplots/data.md",
-            "Figures" => "api/calvanaplots/figures.md",
+            "Figures" => [
+                "Shared" => "api/calvanaplots/figures/common.md",
+                "The 3D view" => "api/calvanaplots/figures/stack3d.md",
+                "Values over time" => "api/calvanaplots/figures/series.md",
+                "Maps" => "api/calvanaplots/figures/maps.md",
+                "Rankings" => "api/calvanaplots/figures/ranks.md",
+            ],
             "Apps" => "api/calvanaplots/apps.md",
         ],
     ],
