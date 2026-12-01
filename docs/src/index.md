@@ -141,6 +141,7 @@ end
 ```
 
 The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on a page
-for each part of the package: [data](@ref "Data"), the numbers a figure needs;
-[figures](@ref "Figures"), what a figure draws and its recipe; and [apps](@ref "Apps"), the
-viewer.
+for each part of the package: [data](@ref "Data"), the numbers a figure needs; the figures,
+what each draws and its recipe, on a page per subject, from [what they
+share](@ref "Figures: shared") to [the rankings](@ref "Figures: rankings"); and
+[apps](@ref "Apps"), the viewer.
