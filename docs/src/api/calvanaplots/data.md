@@ -16,9 +16,11 @@ Pages = [
     "data/common/units.jl",
     "data/common/downsampling.jl",
     "data/common/tile_groups.jl",
+    "data/common/run_groups.jl",
     "data/series/run_series.jl",
     "data/series/group_series.jl",
     "data/series/lead_series.jl",
     "data/maps/moments.jl",
+    "data/ranks/rank_values.jl",
 ]
 ```

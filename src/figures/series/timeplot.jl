@@ -227,20 +227,6 @@ function _label_axes!(axis, plot::TimePlot)
 end
 
 """
-    _cell(axis) -> @NamedTuple{layout::Makie.GridLayout, rows, cols}
-
-Return the layout `axis` is placed in and the rows and columns it spans there.
-"""
-function _cell(axis)
-    content = Makie.GridLayoutBase.gridcontent(axis)
-    layout = content.parent
-    # An axis made in a figure always has a layout; the parent is `nothing` only for a
-    # block taken out of one.
-    layout isa Makie.GridLayout || throw(AssertionError("an axis in a figure has a layout"))
-    return (; layout, rows=content.span.rows, cols=content.span.cols)
-end
-
-"""
     _axes_of(axis) -> Vector{Makie.Axis}
 
 Return the axes that share the cell of `axis`, `axis` among them: it and the second value
@@ -343,8 +329,6 @@ cell, a legend of the caller's among it, is moved one column right, to make room
 with no name given are named `Series 1`, `Series 2`, … across the axis.
 """
 function _legend!(axis)
-    old = pop!(_LEGENDS, axis, nothing)
-    old === nothing || delete!(old)
     elements, names = Makie.LineElement[], String[]
     unnamed = 0
     for plot in _timeplots(axis)
@@ -365,33 +349,8 @@ function _legend!(axis)
             push!(names, name)
         end
     end
-    isempty(names) || (_LEGENDS[axis] = Makie.Legend(_legend_cell(axis), elements, names))
+    _set_legend!(axis, elements, names)
     return nothing
-end
-
-"""
-    _LEGENDS
-
-The legend `timeplot` made for each axis, so that a later call replaces it and leaves any
-other legend alone.
-"""
-const _LEGENDS = WeakKeyDict{Makie.Axis,Makie.Legend}()
-
-"""
-    _legend_cell(axis) -> Makie.GridPosition
-
-Return the cell to the right of `axis` in its layout, after inserting a column there where
-anything stands in that cell, whatever its span.
-"""
-function _legend_cell(axis)
-    (; layout, rows, cols) = _cell(axis)
-    column = last(cols) + 1
-    occupied = any(Makie.contents(layout)) do block
-        span = Makie.GridLayoutBase.gridcontent(block).span
-        return column in span.cols && !isdisjoint(span.rows, rows)
-    end
-    occupied && Makie.GridLayoutBase.insertcols!(layout, column, 1)
-    return layout[rows, column]
 end
 
 function timeplot!(
@@ -411,9 +370,9 @@ end
                   shift_colors=true) -> P
 
 Draw a plot of type `P`, a [`timeplot`](@ref) or a figure that holds one, into `axis` with
-`attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours its
-earlier lines used, where it holds some; on a second value axis for a second quantity; then
-label the axes and gather the legend. Return the plot. A figure whose colours each mean one
+`attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours
+its earlier lines used, where it holds some; on a second value axis for a second quantity;
+then label the axes and gather the legend. Return the plot. A figure whose colours each mean one
 group, as a lead's do, leaves `shift_colors` unset.
 """
 function _plot_series!(
@@ -470,8 +429,19 @@ function timeplot(
 end
 
 function timeplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
+    return _series_at(timeplot!, position, axis, args...; kwargs...)
+end
+
+"""
+    _series_at(draw!, position, axis, args...; kwargs...) -> Makie.AxisPlot
+
+Make an axis with the attributes `axis` at `position`, in a layout of its own so that its
+legend stays beside it, and draw there with `draw!(axis, args...; kwargs...)`, `timeplot!`
+or a figure drawn as one.
+"""
+function _series_at(draw!, position, axis, args...; kwargs...)
     ax = _timeplot_axis(position, axis)
-    return Makie.AxisPlot(ax, timeplot!(ax, args...; kwargs...))
+    return Makie.AxisPlot(ax, draw!(ax, args...; kwargs...))
 end
 
 """

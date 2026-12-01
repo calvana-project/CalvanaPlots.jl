@@ -37,14 +37,17 @@ include("data/common/groupings.jl")
 include("data/common/units.jl")
 include("data/common/downsampling.jl")
 include("data/common/tile_groups.jl")
+include("data/common/run_groups.jl")
 include("data/series/run_series.jl")
 include("data/series/group_series.jl")
 include("data/series/lead_series.jl")
 include("data/maps/moments.jl")
+include("data/ranks/rank_values.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
 include("figures/common/makie_style.jl")
+include("figures/common/makie_legends.jl")
 include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
 include("figures/common/group_centres.jl")
@@ -58,6 +61,7 @@ include("figures/series/timeplot.jl")
 include("figures/series/groupplot.jl")
 include("figures/series/leadplot.jl")
 include("figures/maps/tilemap.jl")
+include("figures/ranks/rankplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -73,6 +77,9 @@ export timeplot, timeplot!, groupplot, groupplot!, leadplot, leadplot!
 
 # --- the map of a Layer -----------------------------------------------------------------
 export tilemap, tilemap!
+
+# --- a ranking of groups ----------------------------------------------------------------
+export rankplot, rankplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

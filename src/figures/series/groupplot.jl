@@ -9,11 +9,13 @@
               reduction=nothing, band=nothing, <keyword arguments>)
     groupplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
               band=nothing, <keyword arguments>)
+    groupplot(position::GridPosition, args...; <keyword arguments>)
 
 Draw each group's values over time as one line, its series or its *Tiles* reduced to one
 value at each time, and a band behind it from the group's lowest value to its highest.
 `groupplot` returns the figure, the axis and the plot, which holds the lines and the bands,
-so that deleting it removes both. The lines are drawn as a [`timeplot`](@ref), so its axes,
+so that deleting it removes both; given a `position`, such as `figure[1, 2]`, it draws there
+and returns the axis and the plot. The lines are drawn as a [`timeplot`](@ref), so its axes,
 units, legend, downsampling and further calls into one axis hold here too, a `timeplot` and
 a `groupplot` in one axis among them.
 
@@ -75,9 +77,9 @@ Makie.@recipe GroupPlot (times, values) begin
     legend = nothing
     "The width of a line."
     linewidth = _STYLE.line_width
-    "Each group's lowest value at each time, a matrix as `values`, or `nothing` for no band."
+    "Each group's lowest value at each time, a matrix as `values`, or `nothing`: no band."
     low = nothing
-    "Each group's highest value at each time, a matrix as `values`, or `nothing` for no band."
+    "Each group's highest value at each time, a matrix as `values`, or `nothing`: no band."
     high = nothing
     "The opacity of the bands."
     band_alpha = _STYLE.band_alpha
@@ -208,4 +210,8 @@ function _plot_groups!(axis, times, series, names, quantity, attributes)
     attributes[:low] = series.low
     attributes[:high] = series.high
     return _plot_series!(axis, GroupPlot, times, series.values, attributes)
+end
+
+function groupplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
+    return _series_at(groupplot!, position, axis, args...; kwargs...)
 end

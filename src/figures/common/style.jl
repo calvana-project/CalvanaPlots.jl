@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The style: every figure's look, kept in one place, so that a change made here reaches
-# every figure. It holds plain values (numbers, names of colours and colormaps, colours written
-# as hex strings), free of any plotting library; `makie_style.jl` turns them into Makie's.
+# every figure. It holds plain values (numbers, names of colours and colormaps, colours
+# written as hex strings), free of any plotting library; `makie_style.jl` turns them into
+# Makie's.
 
 """
     _STYLE
@@ -31,8 +32,11 @@ The look of every figure:
   `title_font`, the font of a section's title.
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
-- `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `chipviewer`,
-  those of the viewer.
+- `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
+  those of a ranking: each dot's marker and whether it is filled, the filled markers a dot
+  of another name takes in turn, the fill of a hollow marker, the width of a marker's edge,
+  and how far below its row a compared run's dots are drawn; `chipviewer`, those of the
+  viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -91,6 +95,21 @@ const _STYLE = (;
         node_edge_width=1.5,
         name_halo_color=:white,
         name_halo_width=2.0,
+    ),
+    rankplot=(;
+        dots=(;
+            peak=(; marker=:circle, filled=true),
+            average=(; marker=:circle, filled=false),
+            last=(; marker=:diamond, filled=true),
+        ),
+        other_dots=(:circle, :rect, :utriangle, :dtriangle, :star5),
+        hollow_fill=:white,
+        dot_strokewidth=1.5,
+        limit_strokewidth=1.2,
+        markersize=9,
+        limit_markersize=7,
+        limit_height=0.3,
+        compared_dodge=0.2,
     ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )

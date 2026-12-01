@@ -78,7 +78,7 @@ end
 
 @testset "the legend names the groups that lead" begin
     figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; names=["GPU", "NPU", "IO"])
-    legend = CalvanaPlots._LEGENDS[axis]
+    legend = CalvanaPlots._legend_of(axis)
     @test [entry.label[] for entry in legend.entrygroups[][1][2]] == ["GPU", "NPU"]
 end
 
@@ -96,4 +96,12 @@ end
         figure = draw([1.0, 2.0], BLOCKS; figure=(; size=(300, 200))).figure
         @test size(figure.scene) == (300, 200)
     end
+end
+
+@testset "leadplot drawn into a cell of a figure" begin
+    figure = Makie.Figure()
+    values = [1.0 2.0; 3.0 4.0; 0.0 1.0]
+    axis, plot = leadplot(figure[1, 2], [1.0, 2.0], values)
+    # A leadplot draws a GroupPlot too, so the lead itself tells the two apart.
+    @test plot.values[] == leadplot([1.0, 2.0], values).plot.values[]
 end

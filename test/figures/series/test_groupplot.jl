@@ -104,8 +104,11 @@ end
 
 @testset "from a run, the Nodes that part the chip, from its start" begin
     (; run) = two_node_run()
-    @test CalvanaPlots._run_groups(run, nothing) ==
-        (members=[[1, 2, 3, 4], [5, 6, 7, 8]], names=["CORE", "CACHE"])
+    @test CalvanaPlots._run_groups(run, nothing) == (
+        members=[[1, 2, 3, 4], [5, 6, 7, 8]],
+        names=["CORE", "CACHE"],
+        paths=["/SOC/CORE", "/SOC/CACHE"],
+    )
     figure, axis, plot = groupplot(run)
     @test plot.names[] == ["CORE", "CACHE"]
     @test plot.times[][1] == 0.0
@@ -145,4 +148,10 @@ end
         lines = timeplot!(axis, TIMES, KELVIN[1:1, :])
         @test Makie.to_value(lines.colors)[1] == colors[3]
     end
+end
+
+@testset "groupplot drawn into a cell of a figure" begin
+    figure = Makie.Figure()
+    axis, plot = groupplot(figure[1, 2], [1.0, 2.0], [1.0 2.0; 3.0 4.0; 0.0 1.0])
+    @test plot isa CalvanaPlots.GroupPlot
 end

@@ -12,6 +12,7 @@ Public = false
 Pages = [
     "figures/common/style.jl",
     "figures/common/makie_style.jl",
+    "figures/common/makie_legends.jl",
     "figures/common/colors.jl",
     "figures/common/outlines.jl",
     "figures/common/group_centres.jl",
@@ -25,5 +26,6 @@ Pages = [
     "figures/series/groupplot.jl",
     "figures/series/leadplot.jl",
     "figures/maps/tilemap.jl",
+    "figures/ranks/rankplot.jl",
 ]
 ```

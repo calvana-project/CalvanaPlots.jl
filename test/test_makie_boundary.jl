@@ -33,14 +33,20 @@ end
     @testset "no file under data/ uses Makie" begin
         @test isempty(sources_using_makie("data"))
     end
-    @testset "under figures/, only a subject's files and the style's plug use Makie" begin
+    @testset "under figures/, only a subject's files and the shared drawing use Makie" begin
         # A file in a subject's folder draws a figure, by a recipe or by combining others;
-        # the shared folder holds plain values, but for the plug turning the style into
-        # Makie's. A file directly in figures/, or deeper in a subject, is neither.
-        plug = joinpath("figures", "common", "makie_style.jl")
+        # the shared folder holds plain values, but for the files drawing what several
+        # subjects share: the style's plug and the legend. A file directly in figures/, or
+        # deeper in a subject, is neither.
+        shared = [
+            joinpath("figures", "common", "makie_style.jl"),
+            joinpath("figures", "common", "makie_legends.jl"),
+        ]
         in_subject(path) =
             (parts=splitpath(path); length(parts) == 3 && parts[2] != "common")
-        @test all(path -> in_subject(path) || path == plug, sources_using_makie("figures"))
+        @test all(
+            path -> in_subject(path) || path in shared, sources_using_makie("figures")
+        )
     end
     @testset "the style itself is plain values" begin
         src = joinpath(pkgdir(CalvanaPlots), "src")
