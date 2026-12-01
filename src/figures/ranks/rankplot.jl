@@ -184,7 +184,7 @@ function Makie.plot!(plot::RankPlot)
     limits = Makie.to_value(plot.limits)
     limits === nothing || compared || _plot_rank_limits!(plot, limits, positions, dots)
     reference = Makie.to_value(plot.reference)
-    if reference !== nothing && !compared
+    if _draws_reference(plot) && !compared
         Makie.vlines!(
             plot,
             [reference];
@@ -195,6 +195,16 @@ function Makie.plot!(plot::RankPlot)
         )
     end
     return plot
+end
+
+"""
+    _draws_reference(plot::RankPlot) -> Bool
+
+Return whether `plot` has a reference to draw: one given, and finite.
+"""
+function _draws_reference(plot)
+    reference = Makie.to_value(plot.reference)
+    return reference !== nothing && isfinite(reference)
 end
 
 """
@@ -525,7 +535,7 @@ function _rank_legend!(axis)
             push!(labels, "$dot limit")
         end
     end
-    if Makie.to_value(plot.reference) !== nothing
+    if _draws_reference(plot)
         push!(elements, Makie.LineElement(; color, linestyle=_STYLE.reference_linestyle))
         push!(labels, Makie.to_value(plot.reference_label))
     end

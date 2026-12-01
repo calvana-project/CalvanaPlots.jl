@@ -11,8 +11,8 @@
     tornadoplot!(axis, settings, low, high; <keyword arguments>)
 
 Draw how far one answer, such as a block's peak temperature, moves as each setting is moved:
-one row per setting, its answer with the setting `low` and with it `high` as two dots, blue
-and vermillion, joined, the widest gap on top. `baseline`, the answer with no setting moved,
+one row per setting, its answer with the setting `low` and with it `high` as two dots in the
+style's colours for low and high, joined, the widest gap on top. `baseline`, the answer with no setting moved,
 is one dotted line across the rows. `tornadoplot` returns the figure, the axis and the plot,
 with a legend to the right; given a `position`, such as `figure[1, 2]`, it draws there and
 returns the axis and the plot; `tornadoplot!` draws into an existing axis, with no legend,
@@ -23,15 +23,17 @@ plain numbers where it is `nothing`. A row with an answer that is not finite has
 none, and goes last.
 
 The figure is a [`rankplot`](@ref) of the settings, its dots `:low` and `:high`, ranked by
-their gap, with `baseline` as its reference; it takes `rankplot`'s other keywords, such as
-`color`, the colour of the lines and the baseline, grey where none is given. A second call
+their gap, with `baseline` as its reference, named `"baseline"`; it takes `rankplot`'s other
+keywords, such as `color`, the colour of the lines and the baseline, grey where none is
+given. A `baseline` that is not finite is not drawn. A second call
 into the same axis draws another tornado's answers on the rows of the same settings, as a
 run compared against, and its `baseline` is not drawn.
 
 # Errors
 
 - `DimensionMismatch` for `low` or `high` with not one answer per setting.
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref).
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), and for `dots`, `sort`,
+  `reference` or `reference_label`, which the tornado sets itself.
 
 # Examples
 ```jldoctest
@@ -82,6 +84,17 @@ function tornadoplot!(
     color=_STYLE.tornadoplot.color,
     kwargs...,
 )
+    set_by_the_tornado = (
+        dots="its dots are :low and :high",
+        sort="it ranks its rows by the gap between low and high",
+        reference="give the answer with no setting moved as baseline",
+        reference_label="its reference is the baseline, named so",
+    )
+    for (name, reason) in pairs(set_by_the_tornado)
+        haskey(kwargs, name) && throw(
+            ArgumentError("tornadoplot takes no $name=$(repr(kwargs[name])): $reason")
+        )
+    end
     length(low) == length(high) == length(settings) || throw(
         DimensionMismatch(
             "$(length(low)) answers low and $(length(high)) high for " *

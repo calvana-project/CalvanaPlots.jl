@@ -259,6 +259,7 @@ Return the rows of a tornado in the order they are drawn, top first: the widest 
 order.
 """
 function _gap_order(low::AbstractVector, high::AbstractVector)
-    gap(row) = abs(high[row] - low[row])
+    # In `Float64`, so that the gap of unsigned answers does not wrap around.
+    gap(row) = abs(Float64(high[row]) - Float64(low[row]))
     return sort(eachindex(low); by=row -> (!isfinite(gap(row)), -gap(row)))
 end

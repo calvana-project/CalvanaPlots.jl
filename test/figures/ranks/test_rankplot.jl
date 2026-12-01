@@ -252,7 +252,15 @@ end
     @test Makie.to_value(line.linestyle) == CalvanaPlots._STYLE.reference_linestyle
     @test Makie.to_color(Makie.to_value(line.color)) == first(CalvanaPlots._group_colors())
     legend = only(filter(block -> block isa Makie.Legend, figure.content))
-    @test last([entry.label[] for entry in legend.entrygroups[][1][2]]) == "ambient"
+    entries = legend.entrygroups[][1][2]
+    @test last([entry.label[] for entry in entries]) == "ambient"
+    @test Makie.to_value(first(last(entries).elements).linestyle) ==
+        CalvanaPlots._STYLE.reference_linestyle
+    @testset "named \"reference\" where no name is given" begin
+        named = rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak], reference=80.0)
+        named_entries = CalvanaPlots._legend_of(named.axis).entrygroups[][1][2]
+        @test last(named_entries).label[] == "reference"
+    end
     @testset "none where none is given" begin
         plain = rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak]).plot
         @test !any(child -> child isa Makie.VLines, plain.plots)

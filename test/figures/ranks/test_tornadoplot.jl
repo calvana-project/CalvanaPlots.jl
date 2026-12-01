@@ -74,3 +74,19 @@ end
     @test plot.names[] == SETTINGS
     @test CalvanaPlots._legend_of(axis) !== nothing
 end
+
+@testset "what the tornado sets itself is refused, with the reason" begin
+    @test_throws "by the gap" tornadoplot(SETTINGS, LOW, HIGH; sort=:high)
+    @test_throws ":low and :high" tornadoplot(SETTINGS, LOW, HIGH; dots=[:x, :y])
+    @test_throws "as baseline" tornadoplot(SETTINGS, LOW, HIGH; reference=86.0)
+    @test_throws "reference_label" tornadoplot(SETTINGS, LOW, HIGH; reference_label="x")
+end
+
+@testset "a baseline that is not finite: no line and no legend entry" begin
+    for baseline in (NaN, Inf)
+        figure, axis, plot = tornadoplot(SETTINGS, LOW, HIGH; baseline)
+        @test !any(child -> child isa Makie.VLines, plot.plots)
+        legend = only(filter(block -> block isa Makie.Legend, figure.content))
+        @test [entry.label[] for entry in legend.entrygroups[][1][2]] == ["low", "high"]
+    end
+end
