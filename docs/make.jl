@@ -32,6 +32,7 @@ makedocs(;
                 "Values over time" => "api/calvanaplots/figures/series.md",
                 "Maps" => "api/calvanaplots/figures/maps.md",
                 "Rankings" => "api/calvanaplots/figures/ranks.md",
+                "Lanes" => "api/calvanaplots/figures/lanes.md",
             ],
             "Apps" => "api/calvanaplots/apps.md",
         ],

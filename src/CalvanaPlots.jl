@@ -36,6 +36,7 @@ include("data/common/tile_values.jl")
 include("data/common/groupings.jl")
 include("data/common/units.jl")
 include("data/common/downsampling.jl")
+include("data/common/excursions.jl")
 include("data/common/tile_groups.jl")
 include("data/common/run_groups.jl")
 include("data/series/run_series.jl")
@@ -43,6 +44,7 @@ include("data/series/group_series.jl")
 include("data/series/lead_series.jl")
 include("data/maps/moments.jl")
 include("data/ranks/rank_values.jl")
+include("data/lanes/lane_intervals.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -63,6 +65,7 @@ include("figures/series/leadplot.jl")
 include("figures/maps/tilemap.jl")
 include("figures/ranks/rankplot.jl")
 include("figures/ranks/tornadoplot.jl")
+include("figures/lanes/laneplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -81,6 +84,9 @@ export tilemap, tilemap!
 
 # --- a ranking of groups ----------------------------------------------------------------
 export rankplot, rankplot!, tornadoplot, tornadoplot!
+
+# --- lanes of intervals over time -------------------------------------------------------
+export laneplot, laneplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer
