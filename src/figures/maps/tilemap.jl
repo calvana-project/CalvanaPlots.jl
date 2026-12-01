@@ -295,15 +295,16 @@ function _map_scale(geometry::LayerGeometry, metres_per_unit)
 end
 
 """
-    _rect_points(rects, scale::Real) -> Vector{Makie.Point2f}
+    _rect_points(rects::AbstractVector{<:AARect}, scale::Real) -> Vector{Makie.Point2f}
 
 Return the four corners of each of `rects`, scaled by `scale`, rectangle after rectangle.
 """
-function _rect_points(rects::AbstractVector, scale::Real)
-    points = Vector{Makie.Point2f}(undef, 4 * length(rects))
-    for (k, rect) in enumerate(rects)
+function _rect_points(rects::AbstractVector{<:AARect}, scale::Real)
+    points = sizehint!(Makie.Point2f[], 4 * length(rects))
+    for rect in rects
         w, s, e, n = scale .* (rect.west, rect.south, rect.east, rect.north)
-        points[(4k - 3):(4k)] .= (
+        push!(
+            points,
             Makie.Point2f(w, s),
             Makie.Point2f(e, s),
             Makie.Point2f(e, n),
