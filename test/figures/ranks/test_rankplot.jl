@@ -239,6 +239,57 @@ end
     @test rankplot(run; axis=(xlabel="mine",)).axis.xlabel[] == "mine"
 end
 
+@testset "a reference, one dotted line across the rows, named in the legend" begin
+    figure, axis, plot = rankplot(
+        RANK_NAMES,
+        RANK_VALUES;
+        dots=[:average, :peak],
+        reference=80.0,
+        reference_label="ambient",
+    )
+    line = only(filter(child -> child isa Makie.VLines, plot.plots))
+    @test Makie.to_value(line.arg1) == [80.0]
+    @test Makie.to_value(line.linestyle) == CalvanaPlots._STYLE.reference_linestyle
+    @test Makie.to_color(Makie.to_value(line.color)) == first(CalvanaPlots._group_colors())
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    entries = legend.entrygroups[][1][2]
+    @test last([entry.label[] for entry in entries]) == "ambient"
+    @test Makie.to_value(first(last(entries).elements).linestyle) ==
+        CalvanaPlots._STYLE.reference_linestyle
+    @testset "named \"reference\" where no name is given" begin
+        named = rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak], reference=80.0)
+        named_entries = CalvanaPlots._legend_of(named.axis).entrygroups[][1][2]
+        @test last(named_entries).label[] == "reference"
+    end
+    @testset "none where none is given" begin
+        plain = rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak]).plot
+        @test !any(child -> child isa Makie.VLines, plain.plots)
+    end
+    @testset "a run compared against draws none" begin
+        compared = rankplot!(
+            axis, ["GPU"], [69.0 87.0]; dots=[:average, :peak], reference=70.0
+        )
+        @test !any(child -> child isa Makie.VLines, compared.plots)
+    end
+end
+
+@testset "the dots low and high take the style's colours, the line the ranking's" begin
+    figure, axis, plot = rankplot(RANK_NAMES, RANK_VALUES; dots=[:low, :high])
+    low, high = scatters(plot)
+    @test Makie.to_value(low.color) == Makie.to_color("#0072B2")
+    @test Makie.to_value(high.color) == Makie.to_color("#D55E00")
+    join = first(filter(child -> child isa Makie.LineSegments, plot.plots))
+    @test Makie.to_color(Makie.to_value(join.color)) == first(CalvanaPlots._group_colors())
+    legend = only(filter(block -> block isa Makie.Legend, figure.content))
+    markers = [entry.elements[1] for entry in legend.entrygroups[][1][2]]
+    @test [Makie.to_color(Makie.to_value(marker.markercolor)) for marker in markers] == [Makie.to_color("#0072B2"), Makie.to_color("#D55E00")]
+    @testset "translucent, for a run compared against" begin
+        compared = rankplot!(axis, ["GPU"], [69.0 87.0]; dots=[:low, :high])
+        @test Makie.to_value(scatters(compared)[1].color) ≈
+            CalvanaPlots._faint(Makie.to_color("#0072B2"))
+    end
+end
+
 @testset "drawn into a cell of a figure, with its legend beside it" begin
     figure = Makie.Figure()
     axis, plot = rankplot(figure[1, 2], RANK_NAMES, RANK_VALUES; dots=[:average, :peak])

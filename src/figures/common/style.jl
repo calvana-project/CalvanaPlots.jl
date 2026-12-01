@@ -33,10 +33,11 @@ The look of every figure:
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
-  those of a ranking: each dot's marker and whether it is filled, the filled markers a dot
-  of another name takes in turn, the fill of a hollow marker, the width of a marker's edge,
-  and how far below its row a compared run's dots are drawn; `chipviewer`, those of the
-  viewer.
+  those of a ranking: each dot's marker, whether it is filled, and a colour of its own where
+  it has one, the filled markers a dot of another name takes in turn, the fill of a hollow
+  marker, the width of a marker's edge, and how far below its row a compared run's dots are
+  drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `chipviewer`, those of
+  the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -101,6 +102,9 @@ const _STYLE = (;
             peak=(; marker=:circle, filled=true),
             average=(; marker=:circle, filled=false),
             last=(; marker=:diamond, filled=true),
+            # A setting low and high, told apart by colour: Wong's blue and vermillion.
+            low=(; marker=:circle, filled=true, color="#0072B2"),
+            high=(; marker=:circle, filled=true, color="#D55E00"),
         ),
         other_dots=(:circle, :rect, :utriangle, :dtriangle, :star5),
         hollow_fill=:white,
@@ -111,6 +115,8 @@ const _STYLE = (;
         limit_height=0.3,
         compared_dodge=0.2,
     ),
+    # Neutral, so that the colours of a setting low and high stand out against the line.
+    tornadoplot=(; color=:gray45),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )
 

@@ -105,6 +105,23 @@ rankplot(run; limits=Dict("/GPU" => (peak=95, average=85), "/HBM*" => (peak=85,)
 A second call into the same axis draws another run's dots on the same rows, translucent, to
 compare the two.
 
+## What an answer depends on most
+
+[`tornadoplot`](@ref) draws how far one answer moves as each setting is moved: one row per
+setting, the answer with the setting low and with it high, joined, the widest gap on top, and
+the answer with no setting moved as a dotted line across the rows. The answers are the
+caller's, read from the runs of each setting:
+
+```julia
+tornadoplot(
+    ["sink transfer", "paste thickness", "ambient"],
+    [95.0, 84.0, 85.0],                 # the GPU's peak, each setting low, in °C
+    [79.0, 89.0, 87.0];                 # and high
+    baseline=86.0,
+    quantity=CalvanaPlots.TEMPERATURE,
+)
+```
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
@@ -124,6 +141,7 @@ end
 ```
 
 The API is listed under [CalvanaPlots](@ref "CalvanaPlots API"), and the internals on a page
-for each part of the package: [data](@ref "Data"), the numbers a figure needs;
-[figures](@ref "Figures"), what a figure draws and its recipe; and [apps](@ref "Apps"), the
-viewer.
+for each part of the package: [data](@ref "Data"), the numbers a figure needs; the figures,
+what each draws and its recipe, on a page per subject, from [what they
+share](@ref "Figures: shared") to [the rankings](@ref "Figures: rankings"); and
+[apps](@ref "Apps"), the viewer.

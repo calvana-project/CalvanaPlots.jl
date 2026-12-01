@@ -38,5 +38,7 @@ docstrings; they are written plainly.
 | lead | how far the worst group stands from the median of all the groups at a time, the worst one included; never negative; the group that leads is the worst |
 | dot | one of a ranking's values on a row: from a run, a group's `:peak`, `:average` or `:last` over its line; from plain numbers, a column the caller names |
 | margin | the room a group's dot leaves to its limit, below it, or above it for a quantity worse lower; a row's margin is its tightest dot's |
+| tornado | a ranking of settings: each row one setting, its dots the answer with it moved low and high, the widest gap on top, and a baseline, the answer with no setting moved |
+| reference | a value a ranking draws as one dotted line across its rows, such as a tornado's baseline |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |

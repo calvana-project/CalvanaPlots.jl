@@ -62,6 +62,7 @@ include("figures/series/groupplot.jl")
 include("figures/series/leadplot.jl")
 include("figures/maps/tilemap.jl")
 include("figures/ranks/rankplot.jl")
+include("figures/ranks/tornadoplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -79,7 +80,7 @@ export timeplot, timeplot!, groupplot, groupplot!, leadplot, leadplot!
 export tilemap, tilemap!
 
 # --- a ranking of groups ----------------------------------------------------------------
-export rankplot, rankplot!
+export rankplot, rankplot!, tornadoplot, tornadoplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer
