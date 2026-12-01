@@ -6,7 +6,7 @@
 
 """
     rankplot(names, values; dots=nothing, quantity=nothing, limits=nothing, sort=nothing,
-             <keyword arguments>)
+             reference=nothing, <keyword arguments>)
     rankplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
              dots=[:average, :peak], limits=nothing, sort=nothing, <keyword arguments>)
     rankplot(position::GridPosition, args...; <keyword arguments>)
@@ -30,9 +30,17 @@ legend, and returns the plot.
   `dots` with any names, `:value1`, `:value2`, … where none are given:
   `rankplot(names, [p50 p95 peak]; dots=[:p50, :p95, :peak])`.
 
-`:peak`, `:average` and `:last` take the style's markers, the average hollow. A dot of any
-other name takes, in turn, a filled marker no dot of the style's in the ranking has; past
-the style's last such marker, they repeat. A value that is not finite is not drawn.
+`:peak`, `:average` and `:last` take the style's markers, the average hollow, and `:low` and
+`:high` the style's colours for a setting low and high, which [`tornadoplot`](@ref) draws. A
+dot of any other name takes, in turn, a filled marker no dot of the style's in the ranking
+has; past the style's last such marker, they repeat. Every dot with no colour of the
+style's, and the line joining a row's dots, are drawn in `color`, the first group colour
+where none is given. A value that is not finite is not drawn.
+
+`reference`, a value in the unit shown, such as the answer every row is measured against, is
+drawn as one dotted line across all the rows, in `color`, and named in the legend by
+`reference_label`, `"reference"` where none is given; a reference that is not finite is
+neither drawn nor named.
 
 # Limits and order
 
@@ -62,7 +70,8 @@ A second call into an axis that holds a ranking draws its dots on the rows of th
 names, a little below the first's, a third further below, translucent, joined by a dashed
 line, as a run compared against, and named in the legend by `label`, `"previous run"` where
 none is given. It takes the first ranking's rows, limits and order: a row the first does not
-have is left out, and limits or a `sort` given are not used, each with a warning.
+have is left out, and limits or a `sort` given are not used, each with a warning; a
+`reference` given is not drawn.
 
 # Errors
 
@@ -108,8 +117,12 @@ Makie.@recipe RankPlot (names, values) begin
     compared = false
     "The name of a run compared against, in the legend."
     label = "previous run"
-    "The colour of the dots and their line."
+    "The colour of the dots and their line, and of the reference."
     color = nothing
+    "A value drawn as one dotted line across all the rows, or `nothing`."
+    reference = nothing
+    "The name of the reference, in the legend."
+    reference_label = "reference"
     "The size of a dot."
     markersize = _STYLE.rankplot.markersize
     "The width of the line joining a row's dots."
@@ -120,15 +133,16 @@ end
     Makie.plot!(plot::RankPlot)
 
 Draw a [`rankplot`](@ref): each row's dots, joined by a line, each dot's marker the style's
-for its name, and each limit as a dotted mark topped by its dot's marker.
+for its name, each limit as a dotted mark topped by its dot's marker, and the reference as a
+dotted line across the rows.
 """
 function Makie.plot!(plot::RankPlot)
     values = Makie.to_value(plot.values)
     positions = Makie.to_value(plot.positions)
     dots = Makie.to_value(plot.dots)
     compared = Makie.to_value(plot.compared)
-    base = Makie.to_color(something(Makie.to_value(plot.color), first(_group_colors())))
-    color = compared ? Makie.RGBAf(Makie.RGBf(base), _STYLE.compared_alpha) : base
+    base = _ranking_color(plot)
+    color = compared ? _faint(base) : base
     joins = Makie.Point2f[]
     for row in axes(values, 1)
         finite = filter(isfinite, view(values, row, :))
@@ -154,16 +168,61 @@ function Makie.plot!(plot::RankPlot)
             Makie.Point2f(values[row, column], positions[row]) for
             row in axes(values, 1) if isfinite(values[row, column])
         ]
+        dot_color = _dot_color(dot, base)
         Makie.scatter!(
             plot,
             points;
             markersize=plot.markersize,
-            _dot_marks(dot, dots, color, _STYLE.rankplot.dot_strokewidth)...,
+            _dot_marks(
+                dot,
+                dots,
+                compared ? _faint(dot_color) : dot_color,
+                _STYLE.rankplot.dot_strokewidth,
+            )...,
         )
     end
     limits = Makie.to_value(plot.limits)
     limits === nothing || compared || _plot_rank_limits!(plot, limits, positions, dots)
+    reference = Makie.to_value(plot.reference)
+    if reference !== nothing && !compared
+        Makie.vlines!(
+            plot,
+            [reference];
+            color=base,
+            linestyle=_STYLE.reference_linestyle,
+            linewidth=_STYLE.line_width,
+            inspectable=false,
+        )
+    end
     return plot
+end
+
+"""
+    _ranking_color(plot::RankPlot) -> Makie.RGBAf
+
+Return the colour `plot` is drawn in: its `color`, or the first group colour where it has
+none.
+"""
+function _ranking_color(plot)
+    return Makie.to_color(something(Makie.to_value(plot.color), first(_group_colors())))
+end
+
+"""
+    _faint(color) -> Makie.RGBAf
+
+Return `color` as a run compared against is drawn, translucent.
+"""
+_faint(color) = Makie.RGBAf(Makie.RGBf(color), _STYLE.compared_alpha)
+
+"""
+    _dot_color(dot::Symbol, color) -> Makie.RGBAf
+
+Return the colour of a dot named `dot`: the style's own for it, where it has one, and
+`color` otherwise.
+"""
+function _dot_color(dot::Symbol, color)
+    look = get(_STYLE.rankplot.dots, dot, (;))
+    return haskey(look, :color) ? Makie.to_color(look.color) : Makie.to_color(color)
 end
 
 """
@@ -253,11 +312,11 @@ end
 function rankplot(
     names::AbstractVector, values::AbstractVecOrMat{<:Real}; figure=(;), axis=(;), kwargs...
 )
-    return _rank_figure(figure, axis, names, values; kwargs...)
+    return _rank_figure(rankplot!, figure, axis, names, values; kwargs...)
 end
 
 function rankplot(run::ChipRun, selection=nothing; figure=(;), axis=(;), kwargs...)
-    return _rank_figure(figure, axis, run, selection; kwargs...)
+    return _rank_figure(rankplot!, figure, axis, run, selection; kwargs...)
 end
 
 """
@@ -392,33 +451,33 @@ function _plot_compared_ranks!(
 end
 
 """
-    _rank_figure(figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
+    _rank_figure(draw!, figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
 
 Make a figure with the attributes `figure`, and draw a ranking in its first cell, as
 [`_rank_at`](@ref) draws one.
 """
-function _rank_figure(figure, axis, args...; kwargs...)
+function _rank_figure(draw!, figure, axis, args...; kwargs...)
     fig = Makie.Figure(; figure...)
-    ax, plot = _rank_at(fig[1, 1], axis, args...; kwargs...)
+    ax, plot = _rank_at(draw!, fig[1, 1], axis, args...; kwargs...)
     return Makie.FigureAxisPlot(fig, ax, plot)
 end
 
 """
-    _rank_at(position, axis, args...; kwargs...) -> Tuple
+    _rank_at(draw!, position, axis, args...; kwargs...) -> Tuple
 
 Draw a ranking at `position`, in a layout of its own: an axis with the attributes `axis`,
-`rankplot!` there, and the legend of its dots and limits to its right. Return the axis and
-the plot.
+`draw!(axis, args...; kwargs...)` there, `rankplot!` or a figure drawn as one, and the legend
+of its dots and limits to its right. Return the axis and the plot.
 """
-function _rank_at(position, axis, args...; kwargs...)
+function _rank_at(draw!, position, axis, args...; kwargs...)
     ax = Makie.Axis(Makie.GridLayout(position)[1, 1]; axis...)
-    plot = rankplot!(ax, args...; kwargs...)
+    plot = draw!(ax, args...; kwargs...)
     _rank_legend!(ax)
     return ax, plot
 end
 
 function rankplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    return Makie.AxisPlot(_rank_at(position, axis, args...; kwargs...)...)
+    return Makie.AxisPlot(_rank_at(rankplot!, position, axis, args...; kwargs...)...)
 end
 
 """
@@ -426,20 +485,23 @@ end
 
 Put to the right of `axis` a legend of the rankings in it, in place of the one there: each
 dot of the first by its marker, each limit it draws by its dotted mark and its dot's marker,
-and each run compared against by its translucent dot and dashed line, named by its `label`.
+its reference, where it draws one, by a dotted line named by its `reference_label`, and each
+run compared against by its translucent dot and dashed line, named by its `label`.
 """
 function _rank_legend!(axis)
     rankings = [plot for plot in axis.scene.plots if plot isa RankPlot]
     isempty(rankings) && return nothing
     plot = first(rankings)
-    color = Makie.to_color(something(Makie.to_value(plot.color), first(_group_colors())))
+    color = _ranking_color(plot)
     dots = Makie.to_value(plot.dots)
     elements, labels = Any[], String[]
     for dot in dots
         push!(
             elements,
             Makie.MarkerElement(;
-                _dot_marks(dot, dots, color, _STYLE.rankplot.dot_strokewidth)...
+                _dot_marks(
+                    dot, dots, _dot_color(dot, color), _STYLE.rankplot.dot_strokewidth
+                )...,
             ),
         )
         push!(labels, string(dot))
@@ -463,8 +525,12 @@ function _rank_legend!(axis)
             push!(labels, "$dot limit")
         end
     end
+    if Makie.to_value(plot.reference) !== nothing
+        push!(elements, Makie.LineElement(; color, linestyle=_STYLE.reference_linestyle))
+        push!(labels, Makie.to_value(plot.reference_label))
+    end
     for compared in Iterators.drop(rankings, 1)
-        faint = Makie.RGBAf(Makie.RGBf(color), _STYLE.compared_alpha)
+        faint = _faint(color)
         push!(
             elements,
             [

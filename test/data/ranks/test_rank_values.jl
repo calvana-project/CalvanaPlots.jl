@@ -176,3 +176,12 @@ end
         @test ranked.values[:, 2] ≈ vec(sum(power_lines; dims=2)) ./ size(power_lines, 2)
     end
 end
+
+@testset "a tornado's rows, the widest gap first" begin
+    @test CalvanaPlots._gap_order([95.0, 84.0, 85.0], [79.0, 89.0, 87.0]) == [1, 2, 3]
+    @test CalvanaPlots._gap_order([1.0, 1.0, 1.0], [2.0, 9.0, 4.0]) == [2, 3, 1]
+    @testset "a gap that is not finite goes last, equal gaps keep their order" begin
+        @test CalvanaPlots._gap_order([NaN, 1.0, 1.0, 0.0], [5.0, 3.0, 3.0, 9.0]) ==
+            [4, 2, 3, 1]
+    end
+end

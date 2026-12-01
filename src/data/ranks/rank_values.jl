@@ -250,3 +250,15 @@ function _default_sort(limits, dots, worse::Symbol)
     worse === :none && return :given
     return :peak in dots ? :peak : first(dots)
 end
+
+"""
+    _gap_order(low::AbstractVector, high::AbstractVector) -> Vector{Int}
+
+Return the rows of a tornado in the order they are drawn, top first: the widest gap between
+`low` and `high` first, a row whose gap is not finite last. Rows of equal gap keep their
+order.
+"""
+function _gap_order(low::AbstractVector, high::AbstractVector)
+    gap(row) = abs(high[row] - low[row])
+    return sort(eachindex(low); by=row -> (!isfinite(gap(row)), -gap(row)))
+end
