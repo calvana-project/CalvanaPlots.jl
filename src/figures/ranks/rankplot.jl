@@ -60,7 +60,8 @@ have is left out, and limits or a `sort` given are not used, each with a warning
 # Errors
 
 - `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or none for a run, a
-  dot a run does not give, a `sort` that is none of those above, a limit that is not a `NamedTuple`, a run's
+  dot a run does not give, a `sort` that is none of those above, `limits` that are not a
+  `Dict` from names to limits, a limit that is not a `NamedTuple`, a run's
   `quantity` that is neither a temperature nor a power, and a *Tile* number the chip does
   not hold.
 - `DimensionMismatch` for `values` with not one row per name, and `dots` with not one name
@@ -142,7 +143,6 @@ function Makie.plot!(plot::RankPlot)
         inspectable=false,
     )
     for (column, dot) in enumerate(dots)
-        (; marker, filled) = _rank_dot_look(dot, dots)
         points = [
             Makie.Point2f(values[row, column], positions[row]) for
             row in axes(values, 1) if isfinite(values[row, column])
@@ -150,11 +150,8 @@ function Makie.plot!(plot::RankPlot)
         Makie.scatter!(
             plot,
             points;
-            marker,
             markersize=plot.markersize,
-            color=filled ? color : Makie.to_color(_STYLE.rankplot.hollow_fill),
-            strokecolor=color,
-            strokewidth=filled ? 0 : _STYLE.rankplot.dot_strokewidth,
+            _dot_marks(dot, dots, color, _STYLE.rankplot.dot_strokewidth)...,
         )
     end
     limits = Makie.to_value(plot.limits)
@@ -175,6 +172,33 @@ function _rank_dot_look(dot::Symbol, dots)
     markers = _STYLE.rankplot.other_dots
     turn = something(findfirst(==(dot), others), 1)
     return (; marker=markers[mod1(turn, length(markers))], filled=true)
+end
+
+"""
+    _dot_marks(dot::Symbol, dots, color, strokewidth)
+        -> @NamedTuple{marker::Symbol, color, strokecolor, strokewidth}
+
+Return the attributes of a marker for a dot named `dot`, among `dots`, drawn in `color`: its
+marker, filled with `color`, or, for a hollow one, filled with the style's fill and edged in
+`color` `strokewidth` wide.
+"""
+function _dot_marks(dot::Symbol, dots, color, strokewidth)
+    (; marker, filled) = _rank_dot_look(dot, dots)
+    filled && return (; marker, color, strokecolor=color, strokewidth=0)
+    fill = Makie.to_color(_STYLE.rankplot.hollow_fill)
+    return (; marker, color=fill, strokecolor=color, strokewidth)
+end
+
+"""
+    _limit_marks(dot::Symbol, dots) -> NamedTuple
+
+Return the attributes of the marker topping a limit on a dot named `dot`, among `dots`: the
+dot's marker, in the style's colour for a limit.
+"""
+function _limit_marks(dot::Symbol, dots)
+    return _dot_marks(
+        dot, dots, Makie.to_color(_STYLE.limit_color), _STYLE.rankplot.limit_strokewidth
+    )
 end
 
 """
@@ -202,16 +226,12 @@ function _plot_rank_limits!(plot, limits, positions, dots)
             linewidth=_STYLE.line_width,
             inspectable=false,
         )
-        (; marker, filled) = _rank_dot_look(dot, dots)
         Makie.scatter!(
             plot,
             [Makie.Point2f(limits[row, column], positions[row] + half) for row in rows];
-            marker,
             markersize=_STYLE.rankplot.limit_markersize,
-            color=filled ? _STYLE.limit_color : Makie.to_color(_STYLE.rankplot.hollow_fill),
-            strokecolor=_STYLE.limit_color,
-            strokewidth=filled ? 0 : _STYLE.rankplot.limit_strokewidth,
             inspectable=false,
+            _limit_marks(dot, dots)...,
         )
     end
     return nothing
@@ -259,9 +279,10 @@ function rankplot!(
             "expected one dot per column",
         ),
     )
-    names = String.(string.(names))
-    shown = Float64.(matrix)
-    return _plot_ranks!(axis, names, names, shown, dots, quantity, limits, sort, kwargs)
+    names = String[string(name) for name in names]
+    return _plot_ranks!(
+        axis, names, names, Float64.(matrix), dots, quantity, limits, sort, kwargs
+    )
 end
 
 function rankplot!(
@@ -295,31 +316,9 @@ run compared against, where it holds one.
 """
 function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
     earlier = [plot for plot in axis.scene.plots if plot isa RankPlot]
-    if !isempty(earlier)
-        (limits === nothing && sort === nothing) ||
-            @warn "a run compared against takes the ranking's limits and order; " *
-                "the limits and the sort given are not used"
-        first_ranking = first(earlier)
-        row_of = Dict(
-            zip(
-                Makie.to_value(first_ranking.names), Makie.to_value(first_ranking.positions)
-            ),
-        )
-        missing_rows = setdiff(names, keys(row_of))
-        isempty(missing_rows) ||
-            @warn "rows the ranking does not have are left out: $(join(missing_rows, ", "))"
-        kept = [row for row in eachindex(names) if haskey(row_of, names[row])]
-        compared = Dict{Symbol,Any}(attributes)
-        compared[:dots] = dots
-        compared[:quantity] = quantity
-        # Each run compared against a little further below its row than the one before.
-        dodge = length(earlier) * _STYLE.rankplot.compared_dodge
-        compared[:positions] = [row_of[names[row]] - dodge for row in kept]
-        compared[:compared] = true
-        plot = Makie.plot!(axis, RankPlot((names[kept], values[kept, :]), compared))
-        _legend_of(axis) === nothing || _rank_legend!(axis)
-        return plot
-    end
+    isempty(earlier) || return _plot_compared_ranks!(
+        axis, earlier, names, values, dots, quantity, limits, sort, attributes
+    )
     worse = quantity === nothing ? :none : quantity.worse
     found = _row_limits(limits, names, paths, dots)
     margins = _row_margins(values, found, worse)
@@ -341,6 +340,41 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     isempty(axis.xlabel[]) &&
         quantity !== nothing &&
         (axis.xlabel = "$(quantity.label) ($(quantity.unit))")
+    return plot
+end
+
+"""
+    _plot_compared_ranks!(axis, earlier, names, values, dots, quantity, limits, sort,
+                          attributes) -> RankPlot
+
+Draw the rows of `values` into `axis` as a run compared against the rankings `earlier` drawn
+there: on the first's rows of the same names, below those of the runs before, and in the
+legend where the axis has one. A row the first ranking lacks is left out, and `limits` or a
+`sort` given are not used, each with a warning.
+"""
+function _plot_compared_ranks!(
+    axis, earlier, names, values, dots, quantity, limits, sort, attributes
+)
+    (limits === nothing && sort === nothing) ||
+        @warn "a run compared against takes the ranking's limits and order; " *
+            "the limits and the sort given are not used"
+    first_ranking = first(earlier)
+    row_of = Dict(
+        zip(Makie.to_value(first_ranking.names), Makie.to_value(first_ranking.positions))
+    )
+    missing_rows = setdiff(names, keys(row_of))
+    isempty(missing_rows) ||
+        @warn "rows the ranking does not have are left out: $(join(missing_rows, ", "))"
+    kept = [row for row in eachindex(names) if haskey(row_of, names[row])]
+    given = Dict{Symbol,Any}(attributes)
+    given[:dots] = dots
+    given[:quantity] = quantity
+    # Each run compared against a little further below its row than the one before.
+    dodge = length(earlier) * _STYLE.rankplot.compared_dodge
+    given[:positions] = [row_of[names[row]] - dodge for row in kept]
+    given[:compared] = true
+    plot = Makie.plot!(axis, RankPlot((names[kept], values[kept, :]), given))
+    _legend_of(axis) === nothing || _rank_legend!(axis)
     return plot
 end
 
@@ -389,14 +423,10 @@ function _rank_legend!(axis)
     dots = Makie.to_value(plot.dots)
     elements, labels = Any[], String[]
     for dot in dots
-        (; marker, filled) = _rank_dot_look(dot, dots)
         push!(
             elements,
             Makie.MarkerElement(;
-                marker,
-                color=filled ? color : Makie.to_color(_STYLE.rankplot.hollow_fill),
-                strokecolor=color,
-                strokewidth=filled ? 0 : _STYLE.rankplot.dot_strokewidth,
+                _dot_marks(dot, dots, color, _STYLE.rankplot.dot_strokewidth)...
             ),
         )
         push!(labels, string(dot))
@@ -405,7 +435,6 @@ function _rank_legend!(axis)
     if limits !== nothing
         for (column, dot) in enumerate(dots)
             any(isfinite, view(limits, :, column)) || continue
-            (; marker, filled) = _rank_dot_look(dot, dots)
             push!(
                 elements,
                 [
@@ -413,22 +442,15 @@ function _rank_legend!(axis)
                         color=_STYLE.limit_color, linestyle=_STYLE.limit_linestyle
                     ),
                     Makie.MarkerElement(;
-                        marker,
                         markersize=_STYLE.rankplot.limit_markersize,
-                        color=if filled
-                            _STYLE.limit_color
-                        else
-                            Makie.to_color(_STYLE.rankplot.hollow_fill)
-                        end,
-                        strokecolor=_STYLE.limit_color,
-                        strokewidth=filled ? 0 : _STYLE.rankplot.limit_strokewidth,
+                        _limit_marks(dot, dots)...,
                     ),
                 ],
             )
             push!(labels, "$dot limit")
         end
     end
-    for compared in rankings[2:end]
+    for compared in Iterators.drop(rankings, 1)
         faint = Makie.RGBAf(Makie.RGBf(color), _STYLE.compared_alpha)
         push!(
             elements,

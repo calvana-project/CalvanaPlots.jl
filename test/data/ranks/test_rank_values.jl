@@ -15,6 +15,14 @@ include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
         @test CalvanaPlots._dot_value([1.0, Inf], :last, :higher) == 1.0
         @test isnan(CalvanaPlots._dot_value(Float64[], :last, :higher))
     end
+    @testset "a long line is read without a copy" begin
+        allocations(line, dot) = @allocated CalvanaPlots._dot_value(line, dot, :higher)
+        long = [rand(1000); NaN]
+        for dot in (:peak, :average, :last)
+            allocations(long, dot)
+            @test allocations(long, dot) == 0
+        end
+    end
 end
 
 @testset "a dot a run does not give is refused" begin
@@ -41,6 +49,16 @@ end
             Dict("/GPPU" => (peak=95,)), ["GPU"], ["/GPU"], [:peak]
         )
     end
+    @testset "limits that are not a Dict are refused" begin
+        @test_throws "expected a Dict" CalvanaPlots._row_limits(
+            95, ["GPU"], ["GPU"], [:peak]
+        )
+    end
+    @testset "a key that is not a name is refused" begin
+        @test_throws "a limit's key is 1" CalvanaPlots._row_limits(
+            Dict(1 => (peak=95,)), ["GPU"], ["GPU"], [:peak]
+        )
+    end
     @testset "a limit that is not limits by dot is refused" begin
         @test_throws "expected limits by dot" CalvanaPlots._row_limits(
             Dict("GPU" => 95), ["GPU"], ["GPU"], [:peak]
@@ -55,6 +73,11 @@ end
     @testset "a limit on a dot the ranking lacks is warned about" begin
         @test_logs (:warn, r":peek") CalvanaPlots._row_limits(
             Dict("GPU" => (peek=95,)), ["GPU"], ["GPU"], [:peak]
+        )
+    end
+    @testset "a limit is warned about once, however many rows its key names" begin
+        @test_logs (:warn, r":peek") CalvanaPlots._row_limits(
+            Dict("HBM*" => (peek=95,)), ["HBM0", "HBM1"], ["HBM0", "HBM1"], [:peak]
         )
     end
     @testset "a pattern's other characters are literal" begin

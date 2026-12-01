@@ -21,11 +21,13 @@ lowest where `worse` is `:lower` and the highest otherwise; for `:average`, its 
 gives `NaN`.
 """
 function _dot_value(series::AbstractVector, dot::Symbol, worse::Symbol)
-    finite = filter(isfinite, series)
+    # Read through a filter rather than a filtered copy: a run's series is long, and a copy
+    # per group and per dot would buy nothing.
+    finite = Iterators.filter(isfinite, series)
     isempty(finite) && return NaN
-    dot === :last && return Float64(last(finite))
-    dot === :average && return mean(finite)
-    return worse === :lower ? minimum(finite) : maximum(finite)
+    dot === :last && return Float64(series[findlast(isfinite, series)])
+    dot === :average && return Float64(mean(finite))
+    return Float64(worse === :lower ? minimum(finite) : maximum(finite))
 end
 
 """
@@ -74,17 +76,24 @@ none. `limits` maps a name or a path to a `NamedTuple` of limits by dot, such as
 `"/GPU" => (peak=95, average=85)`; a `*` in a key stands for any characters, `"/HBM*"`. A
 key names a row by its name or its path; an exact key wins over a pattern, and a longer
 pattern over a shorter one. `nothing` gives no limits. A key that names no row, and a limit on
-a dot that is not among `dots`, are warned about, since each is likely misspelt.
+a dot that is not among `dots`, are warned about once each, since each is likely misspelt.
 
-Throws `ArgumentError` for a limit that is not a `NamedTuple`.
+Throws `ArgumentError` for `limits` that are not a `Dict`, a key that is not a name or a
+path, and a limit of a row's key that is not a `NamedTuple`.
 """
+_row_limits(::Nothing, names, paths, dots) = fill(NaN, length(names), length(dots))
 function _row_limits(limits, names, paths, dots)
-    found = fill(NaN, length(names), length(dots))
-    limits === nothing && return found
-    keys_by_strength = sort!(
-        collect(keys(limits)); by=key -> (occursin('*', key), -length(key))
+    return throw(
+        ArgumentError(
+            "limits are $(repr(limits)); expected a Dict from a row's name or path to its " *
+            "limits by dot, such as Dict(\"/GPU\" => (peak=95,))",
+        ),
     )
-    used = Set{eltype(keys_by_strength)}()
+end
+function _row_limits(limits::AbstractDict, names, paths, dots)
+    keys_by_strength = _limit_keys(limits)
+    found = fill(NaN, length(names), length(dots))
+    used = Set{String}()
     for row in eachindex(names)
         index = findfirst(
             key -> _name_matches(key, names[row]) || _name_matches(key, paths[row]),
@@ -92,26 +101,59 @@ function _row_limits(limits, names, paths, dots)
         )
         index === nothing && continue
         key = keys_by_strength[index]
-        push!(used, key)
         given = limits[key]
-        given isa NamedTuple || throw(
-            ArgumentError(
-                "the limits of $(repr(key)) are $(repr(given)); expected limits by dot, " *
-                "such as (peak=95, average=85)",
-            ),
-        )
+        key in used || _check_limit(key, given, dots)
+        push!(used, key)
         for (column, dot) in enumerate(dots)
             found[row, column] = Float64(get(given, dot, NaN))
         end
-        strays = setdiff(keys(given), dots)
-        isempty(strays) ||
-            @warn "the limits of $(repr(key)) name $(join(repr.(collect(strays)), ", ")), " *
-                "no dot of $(join(repr.(dots), ", "))"
     end
-    unused = setdiff(keys(limits), used)
+    unused = setdiff(keys_by_strength, used)
     isempty(unused) ||
-        @warn "no row is named by the limits of $(join(repr.(sort!(collect(unused))), ", "))"
+        @warn "no row is named by the limits of $(join(repr.(sort!(unused)), ", "))"
     return found
+end
+
+"""
+    _limit_keys(limits::AbstractDict) -> Vector{String}
+
+Return the keys of `limits`, strongest first: an exact name before a pattern, a longer
+pattern before a shorter one.
+
+Throws `ArgumentError` for a key that is not a name or a path.
+"""
+function _limit_keys(limits::AbstractDict)::Vector{String}
+    for key in keys(limits)
+        key isa AbstractString || throw(
+            ArgumentError(
+                "a limit's key is $(repr(key)); expected a row's name or path, such as \"/GPU\"",
+            ),
+        )
+    end
+    return sort!(
+        String[String(key) for key in keys(limits)];
+        by=key -> (occursin('*', key), -length(key)),
+    )
+end
+
+"""
+    _check_limit(key, given, dots)
+
+Throw `ArgumentError` where `given`, the limits of `key`, are not limits by dot, and warn of
+a limit on a dot that is not among `dots`.
+"""
+function _check_limit(key, given, dots)
+    given isa NamedTuple || throw(
+        ArgumentError(
+            "the limits of $(repr(key)) are $(repr(given)); expected limits by dot, " *
+            "such as (peak=95, average=85)",
+        ),
+    )
+    strays = setdiff(keys(given), dots)
+    isempty(strays) ||
+        @warn "the limits of $(repr(key)) name $(join(repr.(strays), ", ")), " *
+            "no dot of $(join(repr.(dots), ", "))"
+    return nothing
 end
 
 """
@@ -168,13 +210,14 @@ function _rank_order(values, margins, dots, sort, worse::Symbol)
     column === nothing && throw(
         ArgumentError(
             "sort is $(repr(sort)); expected :margin, :given or a dot, " *
-            join(repr.(dots), ", "),
+            "$(join(repr.(dots), ", "))",
         ),
     )
     key = view(values, :, column)
     lower = worse === :lower
-    return sortperm(
-        collect(axes(values, 1)); by=row -> (isnan(key[row]), lower ? key[row] : -key[row])
+    # `Base.sort`, since `sort` here is the argument naming the order asked for.
+    return Base.sort(
+        axes(values, 1); by=row -> (isnan(key[row]), lower ? key[row] : -key[row])
     )
 end
 
