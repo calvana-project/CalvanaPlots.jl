@@ -39,7 +39,7 @@ end
         @test isempty(excursions([80, 95, 80], 95, 3, 10).start)
         @test length(excursions([80, 95, 80], 95, 3, 10; strict=false).start) == 1
     end
-    @testset "armed at the start: a line starting just inside has its crossing counted" begin
+    @testset "armed at the start: a line starting inside has its crossing counted" begin
         @test length(excursions([94, 96, 80], 95, 3, 10).start) == 1
         @test isempty(excursions([94, 96, 80], 95, 3, 10; armed_at_start=false).start)
     end
@@ -69,4 +69,39 @@ end
     @test_throws DimensionMismatch CalvanaPlots._excursions(
         0:2, [80, 96, 80], 95, 3, 10, :higher
     )
+end
+
+@testset "the gate, the band and the conventions, each where it acts" begin
+    @test isempty(excursions([92, 96, 80], 95, 3, 10; armed_at_start=false).start)
+    @test length(excursions([80, 96, 92, 96, 80], 95, 3, 10).start) == 1
+    @test excursions([85, 96, 80], 95, 3, 10).rise == [1.0]
+    @test excursions([80, 96, 85, 96, 80], 95, 3, 10).rise == [1.0, 1.0]
+    @test excursions([97, 96, 80], 95, 3, 10; armed_at_start=false).start == [0.0]
+    @test excursions([80, 97, 96, 80], 95, 3, 10; count_start_over=false).start == [1.0]
+    @testset "on Steps of unequal length" begin
+        uneven = CalvanaPlots._excursions(
+            [0, 1, 3, 7, 8], [80, 96, 97, 80], 95, 3, 10, :higher
+        )
+        @test uneven.time_over == 6.0
+        @test CalvanaPlots._excursions([0, 2, 5, 6], [80, 96, 80], 95, 3, 10, :higher).rise ==
+            [3.0]
+    end
+    @testset "an infinite value is skipped like NaN" begin
+        found = excursions([80, Inf, 80], 95, 3, 10)
+        @test isempty(found.start) && found.time_over == 0.0
+    end
+    @testset "the run starts at its first Step with a value" begin
+        @test isempty(excursions([NaN, 97, 80], 95, 3, 10; count_start_over=false).start)
+        @test excursions([NaN, 97, 80], 95, 3, 10).start == [1.0]
+    end
+    @test_throws DimensionMismatch CalvanaPlots._excursions(
+        0:4, [80, 96, 80], 95, 3, 10, :higher
+    )
+end
+
+@testset "a convention of no known name is refused, naming the four" begin
+    @test isnothing(CalvanaPlots._check_conventions((; strict=false)))
+    @test_throws "no convention named :count_open_ed; expected one of :strict" CalvanaPlots._check_conventions((;
+        count_open_ed=false
+    ))
 end

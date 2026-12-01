@@ -51,17 +51,21 @@ function _m4_indices(x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, colum
     return kept
 end
 
+# The reduction follows what trace viewers do per pixel column (Paraver, Vampir, Perfetto):
+# intervals wider than a column are drawn exactly, and only a crowd of changes is reduced,
+# by the time-weighted mode or, for a state that must stay visible, by a priority.
+
 """
     _bin_intervals(intervals, span, columns::Integer; priority=())
 
 Return `intervals`, columns of one lane's or several lanes' intervals (`lane`, `start`,
-`stop`, `category`), as a chart `columns` pixels wide over the times `span` shows them,
-following what trace viewers do per pixel column. Where two of a lane's changes of state
-fall less than a column apart, each column they touch is reduced to one category across
-it: the first of `priority` it holds at all, and otherwise the category holding it
-longest, the gaps between intervals competing as a state of their own, so that a column
-mostly empty stays empty, a tie going to the one that came first. Every other interval
-keeps its edges exactly; a reduced column joins a neighbour of its category.
+`stop`, `category`), as a chart `columns` pixels wide over the times `span` shows them.
+Where two of a lane's changes of state fall less than a column apart, each column they touch
+is reduced to one category across it: the first of `priority` it holds at all, and
+otherwise the category holding it longest, the gaps between intervals competing as a state
+of their own, so that a column mostly empty stays empty; a tie goes to the state that came
+first in the column, a gap included. Every other interval keeps its edges exactly; a reduced
+column joins a neighbour of its category.
 
 `priority` keeps a brief category visible: given the one category of a lane of yes and no,
 it is the per-column maximum, and a single *Step* over a limit is never lost.
@@ -73,6 +77,8 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
     first_time, last_time = Float64.(span)
     width = (last_time - first_time) / columns
     (width > 0 && !isempty(lane)) || return intervals
+    # Times this close are the same time: durations and edges are sums of rounded values.
+    tolerance = 1e-9 * width
     column_of(time) = clamp(floor(Int, (time - first_time) / width), 0, columns - 1)
     left(column) = first_time + column * width
     T = eltype(category)
@@ -86,11 +92,12 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
             later - earlier < width || continue
             push!(reduced, column_of(earlier))
             # The column a change at a column's left edge closes is the one before it.
-            on_edge = isapprox(later, left(column_of(later)); atol=1e-9 * width)
+            on_edge = isapprox(later, left(column_of(later)); atol=tolerance)
             push!(reduced, max(column_of(later) - on_edge, 0))
         end
-        # How long each category holds each reduced column, in the order they first appear.
-        held = Dict{Int,Vector{Pair{T,Float64}}}()
+        # Each reduced column's pieces of interval, in time: where each starts and stops in
+        # the column, and its category.
+        held = Dict{Int,Vector{Tuple{Float64,Float64,T}}}()
         pieces = Tuple{Float64,Float64,T,Bool}[]  # start, stop, category, from a reduction
         for row in rows
             columns_touched = column_of(start[row]):column_of(prevfloat(stop[row]))
@@ -102,30 +109,22 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
                 push!(pieces, (kept_start, kept_stop, category[row], false))
             for column in unique((first(columns_touched), last(columns_touched)))
                 column in reduced || continue
-                overlap = min(stop[row], left(column + 1)) - max(start[row], left(column))
-                totals = get!(Vector{Pair{T,Float64}}, held, column)
-                index = findfirst(pair -> isequal(first(pair), category[row]), totals)
-                if index === nothing
-                    push!(totals, category[row] => overlap)
-                else
-                    (totals[index] = category[row] => last(totals[index]) + overlap)
-                end
+                piece = (
+                    max(start[row], left(column)),
+                    min(stop[row], left(column + 1)),
+                    category[row],
+                )
+                push!(get!(Vector{Tuple{Float64,Float64,T}}, held, column), piece)
             end
         end
         for column in reduced
-            totals = get(held, column, Pair{T,Float64}[])
-            isempty(totals) && continue
-            ranked = findfirst(
-                wanted -> any(pair -> isequal(first(pair), wanted), totals),
-                collect(priority),
+            winner = _column_winner(
+                get(held, column, Tuple{Float64,Float64,T}[]),
+                left(column),
+                left(column + 1),
+                priority,
+                tolerance,
             )
-            winner = if ranked !== nothing
-                collect(priority)[ranked]
-            else
-                longest = totals[argmax(last.(totals))]
-                gap = width - sum(last, totals)
-                last(longest) >= gap ? first(longest) : nothing
-            end
             winner === nothing ||
                 push!(pieces, (left(column), left(column + 1), winner, true))
         end
@@ -137,7 +136,7 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
                 last(binned.lane) == this_lane &&
                 isequal(last(binned.category), piece_category) &&
                 (from_reduction || joined_from_reduction) &&
-                isapprox(last(binned.stop), piece_start; atol=1e-9 * width)
+                isapprox(last(binned.stop), piece_start; atol=tolerance)
             if joins
                 binned.stop[end] = piece_stop
             else
@@ -150,4 +149,44 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
         end
     end
     return binned
+end
+
+"""
+    _column_winner(pieces, left, right, priority, tolerance)
+
+Return the category a reduced column from `left` to `right` shows, given `pieces`, its
+intervals' parts in it, `(start, stop, category)` in time: the first of `priority` among
+them, and otherwise the state holding the column longest, the time no piece covers counting
+as a gap, which wins as `nothing`; between holders within `tolerance` of each other, the one
+that came first in the column.
+"""
+function _column_winner(pieces, left, right, priority, tolerance)
+    for wanted in priority
+        any(piece -> isequal(piece[3], wanted), pieces) && return wanted
+    end
+    # Each state with how long it holds the column and when it first appears there.
+    holders = Tuple{Any,Float64,Float64}[]
+    for (from, to, category) in pieces
+        index = findfirst(holder -> isequal(holder[1], category), holders)
+        if index === nothing
+            push!(holders, (category, to - from, from))
+        else
+            holders[index] = (category, holders[index][2] + to - from, holders[index][3])
+        end
+    end
+    covered = sum(piece -> piece[2] - piece[1], pieces; init=0.0)
+    gap = (right - left) - covered
+    if gap > tolerance
+        # The gap first appears at the first time no piece covers.
+        cursor = left
+        for (from, to, _) in pieces
+            from > cursor + tolerance && break
+            cursor = max(cursor, to)
+        end
+        push!(holders, (nothing, gap, cursor))
+    end
+    isempty(holders) && return nothing
+    longest = maximum(holder -> holder[2], holders)
+    contenders = filter(holder -> holder[2] >= longest - tolerance, holders)
+    return first(argmin(holder -> holder[3], contenders))
 end

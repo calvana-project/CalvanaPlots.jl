@@ -50,7 +50,8 @@ end
 
 """
     _limit_lanes(edges::AbstractVector, lines::AbstractMatrix, limits::AbstractVector,
-                 gates::AbstractVector, bands::AbstractVector, worse::Symbol; conventions...)
+                 gates::AbstractVector, bands::AbstractVector, worse::Symbol;
+                 conventions...)
         -> @NamedTuple{intervals, totals}
 
 Return the excursions of each group's line, a row of `lines`, over its limit, counted by
@@ -95,7 +96,8 @@ end
 
 """
     _column_worst(edges::AbstractVector, values::AbstractMatrix, columns::Integer,
-                  worse::Symbol) -> @NamedTuple{edges::Vector{Float64}, values::Matrix{Float64}}
+                  worse::Symbol)
+        -> @NamedTuple{edges::Vector{Float64}, values::Matrix{Float64}}
 
 Return `values`, one row per lane and one column per *Step* held from `edges[k]` to
 `edges[k + 1]`, reduced to `columns` equal slices of their span where they have more

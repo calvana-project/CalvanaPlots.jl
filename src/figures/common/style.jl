@@ -15,8 +15,8 @@ The look of every figure:
   `range`, in the engine's unit, or `nothing` to take the range from the values; its
   `colormap`; its `centre`, a value the range is kept symmetric about, or `nothing`; and,
   where it has them, its `excursion` levels over a limit: the `gate` inside the limit that
-  re-arms a count of excursions and the `band` a rise is measured from, in the unit shown,
-  or fractions of the limit where `relative` is set.
+  re-arms a count of excursions and the `band` a rise is measured from, distances in the
+  engine's unit, or fractions of the limit where `relative` is set.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
 - `no_value`, the colour of a *Tile* with no value; `tile_color`, the colour of every *Tile*
   where none is given.
@@ -40,8 +40,8 @@ The look of every figure:
   it has one, the filled markers a dot of another name takes in turn, the fill of a hollow
   marker, the width of a marker's edge, and how far below its row a compared run's dots are
   drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `laneplot`, the
-  height of a bar in its lane, the width of an outlined bar's edge, and the band a line
-  rises through to its limit; `chipviewer`, those of the viewer.
+  height of a bar in its lane and the width of an outlined bar's edge; `chipviewer`, those
+  of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -135,13 +135,7 @@ const _STYLE = (;
     ),
     # Neutral, so that the colours of a setting low and high stand out against the line.
     tornadoplot=(; color=:gray45),
-    laneplot=(;
-        bar_height=0.6,
-        outline_width=1.5,
-        # How far inside its limit a line has to stand for its next crossing to count as a
-        # rise, in the unit the values are shown in: 10 K for a temperature.
-        band=10.0,
-    ),
+    laneplot=(; bar_height=0.6, outline_width=1.5),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )
 

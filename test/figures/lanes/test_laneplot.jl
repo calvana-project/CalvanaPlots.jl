@@ -192,3 +192,180 @@ end
     @test plot.lanes[] == ["core0", "core1"]
     @test CalvanaPlots._legend_of(axis) !== nothing
 end
+
+@testset "lines of plain numbers against their limits" begin
+    edges = collect(0.0:1e-3:5e-3)
+    lines = [80.0 96 91 96 80; 70 70 70 70 70]
+    limits = Dict("GPU" => (peak=95,), "IO" => (peak=90,))
+    figure, axis, plot = laneplot(
+        edges, lines; lanes=["GPU", "IO"], limits, gate=3, band=10
+    )
+    @test plot.lanes[] == ["GPU", "IO"]
+    @test [row.count for row in plot.totals[]] == [2, 0]
+    @testset "plain numbers have no gate and band in the style" begin
+        @test_throws "plain numbers no gate and band" laneplot(
+            edges, lines; lanes=["GPU", "IO"], limits
+        )
+        temperature = laneplot(
+            edges, lines; lanes=["GPU", "IO"], limits, quantity=CalvanaPlots.TEMPERATURE
+        ).plot
+        @test [row.count for row in temperature.totals[]] == [2, 0]
+    end
+    @testset "a single Step over the limit is never lost to the merge" begin
+        long_edges = collect(range(0.0, 1.0; length=10_001))
+        long_line = fill(80.0, 1, 10_000)
+        long_line[5000] = 96.0
+        once = laneplot(
+            long_edges,
+            long_line;
+            lanes=["GPU"],
+            limits=Dict("GPU" => (peak=95,)),
+            gate=3,
+            band=10,
+        ).plot
+        @test only(once.totals[]).count == 1
+        @test length(once.starts[]) == 1
+        # Widened to the whole pixel column it falls in, a column of the 1 s shown.
+        width = (once.stops[][1] - once.starts[][1]) * once.time_factor[]
+        @test width ≈ 1 / CalvanaPlots._STYLE.columns
+    end
+    @testset "the conventions reach the count, and a misspelt one is refused" begin
+        at_limit = [80.0 95 80]
+        strict = laneplot(
+            [0.0, 1, 2, 3],
+            at_limit;
+            limits=Dict("Lane 1" => (peak=95,)),
+            gate=3,
+            band=10,
+        ).plot
+        @test only(strict.totals[]).count == 0
+        inclusive = laneplot(
+            [0.0, 1, 2, 3],
+            at_limit;
+            limits=Dict("Lane 1" => (peak=95,)),
+            gate=3,
+            band=10,
+            conventions=(; strict=false),
+        ).plot
+        @test only(inclusive.totals[]).count == 1
+        @test_throws "no convention named :strictly" laneplot(
+            [0.0, 1, 2, 3],
+            at_limit;
+            limits=Dict("Lane 1" => (peak=95,)),
+            gate=3,
+            band=10,
+            conventions=(; strictly=false),
+        )
+    end
+    @test_throws "lines against limits are numbers" laneplot(
+        [0.0, 1, 2], [:a :b]; limits=Dict("Lane 1" => (peak=1,))
+    )
+end
+
+@testset "the gate and the band, scaled, and refused where they are no distance" begin
+    fahrenheit = CalvanaPlots.Quantity(
+        :temperature, "Temperature", "°F", 1.8, -459.67; worse=:higher
+    )
+    @test all(
+        CalvanaPlots._excursion_levels(fahrenheit, 203.0, nothing, nothing) .≈ (5.4, 18.0)
+    )
+    for (gate, band) in ((NaN, 10.0), (Inf, 10.0), (-1.0, 10.0), (3.0, -5.0))
+        @test_throws "finite and not negative" CalvanaPlots._excursion_levels(
+            CalvanaPlots.TEMPERATURE, 95.0, gate, band
+        )
+    end
+    @test_throws "give both" CalvanaPlots._excursion_levels(
+        CalvanaPlots.POWER_DENSITY, 1.0, 0.1, nothing
+    )
+end
+
+@testset "a table with no state left still draws its lanes, with no bar" begin
+    for nothing_at_all in ([nothing], [missing])
+        plot = laneplot(["a"], [0.0], [1.0], nothing_at_all).plot
+        @test plot.lanes[] == ["a"]
+        @test isempty(polys(plot))
+    end
+end
+
+@testset "an instant draws nothing and has no legend entry" begin
+    figure, axis, plot = laneplot(["a", "a"], [0.0, 1.0], [1.0, 1.0], ["x", "y"])
+    @test plot.categories[] == ["x"]
+    @test legend_labels(axis) == ["x"]
+end
+
+@testset "the legend names only the categories still drawn" begin
+    # :b, a tenth of a column wide inside a column :a holds, is merged away.
+    starts, stops = [0.0, 0.4999, 0.5], [0.4999, 0.5, 1.0]
+    figure, axis, plot = laneplot(["l", "l", "l"], starts, stops, [:a, :b, :a])
+    @test legend_labels(axis) == ["a"]
+    @test only(polys(plot)).color[] == first(CalvanaPlots._group_colors())
+end
+
+@testset "edges of the value behind refused unless one more than its Steps" begin
+    edges = collect(0.0:1e-3:4e-3)
+    values = [40.0 50.0 60.0 70.0]
+    @test_throws DimensionMismatch laneplot(
+        edges, [:a :a :b :b]; background=(edges[1:(end - 1)], values)
+    )
+end
+
+@testset "a time unit named on a second call yields to the axis's, with a warning" begin
+    figure = Makie.Figure()
+    axis = Makie.Axis(figure[1, 1])
+    laneplot!(axis, ["a"], [0.0], [3.0], ["x"])
+    second = @test_logs (:warn, r"not used") laneplot!(
+        axis, ["b"], [0.0], [3.0], ["y"]; time_unit="ms"
+    )
+    @test second.time_unit[] == "s"
+    @test_logs laneplot!(axis, ["c"], [0.0], [3.0], ["z"]; time_unit="s")
+end
+
+@testset "what the figure promises of its bars, lanes, axis and ground" begin
+    @test laneplot(LANES, STARTS, STOPS, WORK; axis=(xlabel="mine",)).axis.xlabel[] ==
+        "mine"
+    @test laneplot(["b", "b", "a"], [0, 1, 0.0], [1, 2, 1.0], ["x", "x", "y"]).plot.lanes[] ==
+        ["b", "a"]
+    @test laneplot(LANES, STARTS, STOPS, WORK; time_unit="µs").axis.xlabel[] == "Time (µs)"
+    @test_throws DimensionMismatch laneplot([0.0, 1, 2], [:a :b]; lanes=["a", "b", "c"])
+    @test_throws DimensionMismatch laneplot(LANES, STARTS, STOPS[1:2], WORK)
+    @test_throws DimensionMismatch laneplot(LANES, STARTS, STOPS[1:2], WORK[1:2])
+    @test_throws ArgumentError laneplot(["a"], [0.0], [1.0], ["x"]; quantity="K")
+    @testset "a bar's place and size" begin
+        bar(start, stop) =
+            Makie.to_value(only(polys(laneplot(["a"], [start], [stop], ["x"]).plot)).arg1)[1]
+        @test bar(0.0, 2e-3) == Makie.Rect2f(0.0, -1.3, 2.0, 0.6)
+        @test bar(1e-3, 3e-3) == Makie.Rect2f(1.0, -1.3, 2.0, 0.6)
+    end
+    @testset "the ground: its lanes in order, its edges in the axis's unit, bars hollow" begin
+        edges = collect(0.0:1e-3:4e-3)
+        values = [40.0 50.0 60.0 70.0; 45.0 45.0 45.0 45.0]
+        plot = laneplot(
+            edges,
+            [:a :a :b :b; :c :c :c :c];
+            background=(edges, values),
+            quantity=CalvanaPlots.TEMPERATURE,
+        ).plot
+        ground = only(filter(child -> child isa Makie.Heatmap, plot.plots))
+        @test Makie.to_value(ground[3]) == [45.0 40; 45 50; 45 60; 45 70]
+        @test Makie.to_value(ground[1]) ≈ [0.0, 1, 2, 3, 4]
+        @test all(bar -> Makie.to_value(bar.color) == Makie.RGBAf(0, 0, 0, 0), polys(plot))
+    end
+    @testset "other categories keep the group colours in turn" begin
+        plot =
+            laneplot(LANES, STARTS, STOPS, WORK; category_colors=Dict("fft" => :red)).plot
+        @test Makie.to_value(polys(plot)[2].color) == first(CalvanaPlots._group_colors())
+    end
+    @test CalvanaPlots._lane_color_range(fill(5.0, 1, 4), nothing, nothing) == (4.5, 5.5)
+end
+
+@testset "a run's lanes: the ground's fixed range, the quantity checked, the unit" begin
+    (; run) = two_node_run()
+    lines = CalvanaPlots._run_lane_lines(run, nothing, CalvanaPlots.TEMPERATURE, nothing)
+    limit = (minimum(lines.values[1, :]) + maximum(lines.values[1, :])) / 2
+    plot = laneplot(run; limits=Dict("CORE" => (peak=limit,)), gate=0.01, band=0.01).plot
+    @test plot.colorrange[] == (0.0, 120.0)
+    @test_throws ArgumentError laneplot(
+        run; limits=Dict("CORE" => (peak=limit,)), quantity="K"
+    )
+    @test laneplot(small_run().run, :leader).axis.xlabel[] == "Time (ms)"
+end

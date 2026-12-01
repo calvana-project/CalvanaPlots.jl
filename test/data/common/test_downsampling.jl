@@ -45,7 +45,7 @@ end
 @testset "intervals at a column's width or wider keep their edges exactly" begin
     sparse = lane_of([0, 3], [3, 10], [:a, :b])
     @test CalvanaPlots._bin_intervals(sparse, (0, 10), 5) == sparse
-    @testset "touching intervals of one category are not joined where nothing is reduced" begin
+    @testset "touching intervals of one category stay apart where nothing is reduced" begin
         touching = lane_of([0, 4, 8], [4, 8, 10], [:a, :a, :a])
         @test CalvanaPlots._bin_intervals(touching, (0, 10), 5) == touching
     end
@@ -88,4 +88,57 @@ end
     binned = CalvanaPlots._bin_intervals(two, (0, 10), 10)
     @test binned.lane == [1, 2] && binned.start == [0.0, 0.0] && binned.stop == [10.0, 1.0]
     @test binned.category == [:a, :x]
+end
+
+@testset "a tie between categories goes to the first, however the times round" begin
+    edges = collect(range(0.0, 1.0; length=10001))
+    states = reshape([isodd(step) ? :a : :b for step in 1:10000], 1, :)
+    binned = CalvanaPlots._bin_intervals(
+        CalvanaPlots._state_intervals(edges, states), (0.0, 1.0), 10
+    )
+    @test binned.category == [:a] && binned.start == [0.0] && binned.stop == [1.0]
+end
+
+@testset "a tie between a gap and a category goes to the one that came first" begin
+    @test CalvanaPlots._bin_intervals(lane_of([0], [0.5], [:a]), (0.0, 1.0), 1) ==
+        lane_of([0], [1], [:a])
+    @test isempty(
+        CalvanaPlots._bin_intervals(lane_of([0.5], [1.0], [:a]), (0.0, 1.0), 1).lane
+    )
+    @test CalvanaPlots._bin_intervals(
+        lane_of([0.5, 0.0], [1.0, 0.5], [:b, :a]), (0.0, 1.0), 1
+    ).category == [:a]
+end
+
+@testset "a reduced column joins its neighbours of the same category" begin
+    @test CalvanaPlots._bin_intervals(
+        lane_of([0, 0.9, 1.1], [0.9, 1.1, 3.0], [:a, :b, :c]), (0.0, 3.0), 3
+    ) == lane_of([0, 1], [1, 3], [:a, :c])
+    @test CalvanaPlots._bin_intervals(
+        lane_of([0, 5.0], [3.0, 5.6], [:a, :a]), (0.0, 10.0), 10
+    ) == lane_of([0, 5], [3, 6], [:a, :a])
+    @test CalvanaPlots._bin_intervals(
+        lane_of([0, 2.0], [2.0, 2.6], [:a, :b]), (0.0, 10.0), 10
+    ) == lane_of([0, 2], [2, 3], [:a, :b])
+    @testset "but not across lanes" begin
+        two = (; lane=[1, 2], start=[0.0, 2.0], stop=[2.0, 2.6], category=[:a, :a])
+        binned = CalvanaPlots._bin_intervals(two, (0.0, 10.0), 10)
+        @test binned.lane == [1, 2] &&
+            binned.start == [0.0, 2.0] &&
+            binned.stop == [2.0, 3.0]
+    end
+    # Over two columns: 0.6 of the first, against 0.4 of gap; 0.4 of the second, against 0.6.
+    @test CalvanaPlots._bin_intervals(lane_of([0.4], [1.4], [:a]), (0.0, 3.0), 3) ==
+        lane_of([0], [1], [:a])
+end
+
+@testset "a priority's lower rank wins where its higher one is absent" begin
+    mixed = lane_of([0, 1], [1, 10], [:low, :none])
+    @test CalvanaPlots._bin_intervals(mixed, (0.0, 10.0), 1; priority=(:high, :low)).category ==
+        [:low]
+end
+
+@testset "a span of no time is returned as it is" begin
+    @test CalvanaPlots._bin_intervals(lane_of([1], [1], [:a]), (1.0, 1.0), 5) ==
+        lane_of([1], [1], [:a])
 end

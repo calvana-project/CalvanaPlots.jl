@@ -9,6 +9,9 @@
              background_range=:fixed, quantity=nothing, merge=true, priority=(),
              time_unit=nothing, <keyword arguments>)
     laneplot(edges, states::AbstractMatrix; lanes=nothing, <keyword arguments>)
+    laneplot(edges, lines::AbstractMatrix; limits, lanes=nothing, quantity=nothing,
+             gate=nothing, band=nothing, conventions=(;), background=true,
+             <keyword arguments>)
     laneplot(run::ChipRun, :leader[, selection]; quantity=TEMPERATURE, reduction=nothing,
              <keyword arguments>)
     laneplot(run::ChipRun[, selection]; limits, quantity=TEMPERATURE, reduction=nothing,
@@ -29,12 +32,17 @@ is drawn over the lanes.
 - **Intervals**: `lanes`, `starts`, `stops` and `categories` hold one interval per index,
   its lane's name, its start and stop in seconds, and what it is, as the columns of a
   table: `laneplot(h.core, h.start, h.stop, h.task)`. The lanes are drawn in the order
-  their names first appear, top first. A category of `nothing` or `missing` draws nothing.
-  A lane's intervals are taken not to overlap.
+  their names first appear, top first. A category of `nothing` or `missing` draws nothing,
+  and so does an instant, an interval whose start is its stop. A lane's intervals are
+  taken not to overlap.
 - **A state at every *Step***: `states` holds one row per lane and one column per *Step*,
   each *Step* `k` from `edges[k]` to `edges[k + 1]`, in seconds; it is cut into intervals
   where a lane's state changes, a state of `nothing` or `missing` leaving a gap. `lanes`
   names the rows, `Lane 1`, `Lane 2`, … where none are given.
+- **Lines against their limits**: given `limits`, the rows of a matrix of numbers are lines,
+  each a value at the end of each *Step* as above, drawn as a run against its limits below
+  is; `limits` names the rows by `lanes`, `Dict("GPU" => (peak=95,))`, and the values are
+  taken in the unit shown.
 - **The leader of a run**: one lane, `leader`, a bar per stretch of *Steps* in which one
   group holds the worst value, the one [`leadplot`](@ref) finds, its groups as
   [`groupplot`](@ref) takes `selection` and reduces each group, the run's start left out.
@@ -51,8 +59,9 @@ is drawn over the lanes.
 # Excursions
 
 - `gate` and `band` are distances inside the limit, in the unit shown. Left out, they are
-  the quantity's in the style: 3 K and 10 K for a temperature, 2 % and 10 % of the limit for
-  a power. Any other quantity has none, and must be given them.
+  the quantity's in the style: 3 K and 10 K for a temperature, in any unit it is shown in,
+  and 2 % and 10 % of the limit for a power. Any other quantity, and plain numbers, have
+  none, and must be given both.
 - `conventions` changes how the count treats the run's edges and the limit:
   `strict=true`, over is strictly beyond the limit; `armed_at_start=true`, a line starting
   just inside the limit has its first crossing counted; `count_start_over=true`, a line
@@ -63,11 +72,13 @@ is drawn over the lanes.
 
 - The time axis is in `time_unit`, as [`timeplot`](@ref) takes it, the one that reads best
   for the times where none is given, so that lanes stacked under a `timeplot` of the same
-  run line up; a second call into the axis keeps the unit of the first.
+  run line up; a second call into the axis keeps the unit of the first, with a warning
+  where it names another.
 - A category takes the group colours in turn, in the order it first appears, the same on
-  every lane, and is named in the legend; `category_colors`, a `Dict` from a category to a
-  colour, changes any. A run's leader takes each group's own colour, as `groupplot` gives
-  it. Bars over a limit take the style's colour for a limit and have no legend.
+  every lane, and is named in the legend while it has a bar drawn; `category_colors`, a
+  `Dict` from a category to a colour, changes any. A run's leader takes each group's own
+  colour, as `groupplot` gives it. Bars over a limit take the style's colour for a limit
+  and have no legend.
 - `background`, `(edges, values)` with one row of `values` per lane in the lanes' order, is
   drawn as each lane's ground, in `quantity`'s colours, and the bars are outlined over it;
   `background_range=:fixed` spans the quantity's fixed range in the style, where it has one,
@@ -84,12 +95,14 @@ is drawn over the lanes.
 # Errors
 
 - `DimensionMismatch` for intervals' columns of different lengths, `edges` with not one
-  more value than `states` has columns, `lanes` with not one name per row, and a
-  `background` with not one row per lane.
+  more value than `states` or a `background` has columns, `lanes` with not one name per
+  row, and a `background` with not one row per lane.
 - `ArgumentError` for an interval whose stop is before its start, or whose start or stop is
   not finite; a run's form other than `:leader`; a run with no `limits` and no `:leader`;
-  a quantity with no gate and band in the style where none are given; a `quantity` that is
-  not a [`Quantity`](@ref); a `time_unit` naming no unit; a `background_range` other than
+  lines against limits that are not numbers; a quantity, or plain numbers, with no gate and
+  band in the style where both are not given; a gate or band that is not finite or is
+  negative; a convention not among the four; a `quantity` that is not a
+  [`Quantity`](@ref); a `time_unit` naming no unit; a `background_range` other than
   `:fixed` and `:values`; and `limits` as `rankplot` refuses them.
 
 # Examples
@@ -251,11 +264,12 @@ function laneplot!(
     _check_intervals(names, [row_of[string(lane)] for lane in lanes], starts, stops)
     # A category of `nothing` or `missing` is no interval, as in the form from states.
     kept = [index for index in eachindex(categories) if !_no_state(categories[index])]
+    # Typed, so that a table with no state left, all `nothing`, still draws its lanes.
     intervals = (;
-        lane=[row_of[string(lanes[index])] for index in kept],
+        lane=Int[row_of[string(lanes[index])] for index in kept],
         start=Float64[starts[index] for index in kept],
         stop=Float64[stops[index] for index in kept],
-        category=[categories[index] for index in kept],
+        category=Any[categories[index] for index in kept],
     )
     return _plot_lanes!(axis, names, intervals; kwargs...)
 end
@@ -265,6 +279,7 @@ function laneplot!(
     edges::AbstractVector{<:Real},
     states::AbstractMatrix;
     lanes=nothing,
+    limits=nothing,
     kwargs...,
 )
     names = something(lanes, ["Lane $row" for row in axes(states, 1)])
@@ -274,6 +289,19 @@ function laneplot!(
             "expected one name per row",
         ),
     )
+    if limits !== nothing
+        # Given limits, the rows are lines of numbers, each against its limit.
+        eltype(states) <: Real || throw(
+            ArgumentError(
+                "lines against limits are numbers; the states given are " *
+                "$(eltype(states))",
+            ),
+        )
+        names = string.(names)
+        return _plot_limit_lanes!(
+            axis, names, names, Float64.(edges), Float64.(states), limits; kwargs...
+        )
+    end
     intervals = _state_intervals(edges, states)
     return _plot_lanes!(
         axis,
@@ -345,12 +373,54 @@ function laneplot!(
     quantity === nothing &&
         throw(ArgumentError("a run's lanes need a quantity, such as TEMPERATURE"))
     (; names, paths, edges, values) = _run_lane_lines(run, selection, quantity, reduction)
+    return _plot_limit_lanes!(
+        axis,
+        names,
+        paths,
+        edges,
+        values,
+        limits;
+        quantity,
+        gate,
+        band,
+        conventions,
+        background,
+        kwargs...,
+    )
+end
+
+"""
+    _plot_limit_lanes!(axis, names, paths, edges, lines, limits; quantity=nothing,
+                       gate=nothing, band=nothing, conventions=(;), background=true,
+                       attributes...) -> LanePlot
+
+Draw into `axis` a lane for each line, a row of `lines` named by `names` or `paths`, that
+`limits` give a `:peak` limit: a bar for each of its excursions over the limit, each line
+behind its lane unless `background` is `false`, and the totals kept on the plot.
+"""
+function _plot_limit_lanes!(
+    axis,
+    names,
+    paths,
+    edges,
+    lines,
+    limits;
+    quantity=nothing,
+    gate=nothing,
+    band=nothing,
+    conventions=(;),
+    background=true,
+    attributes...,
+)
+    _check_quantity(quantity)
+    _check_conventions(conventions)
     peaks = vec(_row_limits(limits, names, paths, [:peak]))
     kept = findall(isfinite, peaks)
-    lines, limit = values[kept, :], peaks[kept]
+    kept_lines, limit = lines[kept, :], peaks[kept]
+    worse = quantity === nothing ? :higher : quantity.worse
     levels = [_excursion_levels(quantity, peak, gate, band) for peak in limit]
     (; intervals, totals) = _limit_lanes(
-        edges, lines, limit, first.(levels), last.(levels), quantity.worse; conventions...
+        edges, kept_lines, limit, first.(levels), last.(levels), worse; conventions...
     )
     rows = [
         (;
@@ -367,38 +437,58 @@ function laneplot!(
         category_colors=Dict(:over => Makie.to_color(_STYLE.limit_color)),
         legend_entries=false,
         priority=(:over,),
-        background=background ? (edges, lines) : nothing,
+        background=background ? (edges, kept_lines) : nothing,
         quantity,
         totals=rows,
         span=(first(edges), last(edges)),
-        kwargs...,
+        attributes...,
     )
 end
 
 """
-    _excursion_levels(quantity::Quantity, limit::Real, gate, band) -> Tuple{Float64,Float64}
+    _excursion_levels(quantity, limit::Real, gate, band) -> Tuple{Float64,Float64}
 
 Return the gate and the band of a lane against `limit`, in the unit shown: `gate` and `band`
-where given, and otherwise the quantity's in the style, a fraction of `limit` where the
-style says they are relative.
+where given, and otherwise `quantity`'s in the style, a fraction of `limit` where the style
+says they are relative, and otherwise a distance in the engine's unit, scaled to the one
+shown (3 K is 5.4 °F).
 
-Throws `ArgumentError` where one is not given and the style gives the quantity none.
+Throws `ArgumentError` where one is not given and the style gives the quantity, or plain
+numbers, none, and for a gate or band that is not finite or is negative.
 """
-function _excursion_levels(quantity::Quantity, limit::Real, gate, band)
-    look = get(_look(quantity), :excursion, nothing)
+function _excursion_levels(quantity, limit::Real, gate, band)
+    look = quantity === nothing ? nothing : get(_look(quantity), :excursion, nothing)
     if look === nothing && (gate === nothing || band === nothing)
+        name = quantity === nothing ? "plain numbers" : string(quantity.name)
+        unit = quantity === nothing ? "their unit" : quantity.unit
         throw(
             ArgumentError(
-                "the style gives $(quantity.name) no gate and band over a limit; " *
-                "give them, such as gate=1.0, band=5.0, in $(quantity.unit)",
+                "the style gives $name no gate and band over a limit; give both, such " *
+                "as gate=1.0, band=5.0, in $unit",
             ),
         )
     end
-    scale = look !== nothing && look.relative ? abs(limit) : 1.0
-    return (
-        Float64(something(gate, look === nothing ? 0.0 : look.gate * scale)),
-        Float64(something(band, look === nothing ? 0.0 : look.band * scale)),
+    # A distance takes the unit's scale and no offset.
+    scale = if look === nothing
+        1.0
+    elseif look.relative
+        abs(limit)
+    else
+        quantity.scale
+    end
+    levels = (
+        Float64(something(gate, look === nothing ? NaN : look.gate * scale)),
+        Float64(something(band, look === nothing ? NaN : look.band * scale)),
     )
+    for (name, level) in zip(("gate", "band"), levels)
+        (isfinite(level) && level >= 0) || throw(
+            ArgumentError(
+                "the $name is $level; expected a distance inside the limit, finite and " *
+                "not negative",
+            ),
+        )
+    end
+    return levels
 end
 
 """
@@ -459,18 +549,36 @@ function _plot_lanes!(
 )
     _check_quantity(quantity)
     earlier = [plot for plot in axis.scene.plots if plot isa LanePlot]
+    # An instant, a start equal to its stop, holds no time: it draws nothing.
+    lasting = findall(intervals.start .< intervals.stop)
+    intervals = (;
+        lane=intervals.lane[lasting],
+        start=intervals.start[lasting],
+        stop=intervals.stop[lasting],
+        category=intervals.category[lasting],
+    )
     times = [intervals.start; intervals.stop]
     background === nothing || append!(times, first(background))
     span = something(span, isempty(times) ? (0.0, 1.0) : extrema(times))
     # A second call keeps the unit of the first, so that its lanes share the time axis.
-    unit = if time_unit === nothing && !isempty(earlier)
-        first_plot = first(earlier)
-        (; unit=first_plot.time_unit[], factor=first_plot.time_factor[])
-    else
+    unit = if isempty(earlier)
         _shown_time_unit(time_unit, collect(span))
+    else
+        first_plot = first(earlier)
+        axis_unit = (; unit=first_plot.time_unit[], factor=first_plot.time_factor[])
+        time_unit === nothing ||
+            string(time_unit) == axis_unit.unit ||
+            @warn "the axis's time is in $(axis_unit.unit); the time_unit given, " *
+                "$(repr(time_unit)), is not used"
+        axis_unit
     end
-    legend_colors = _category_colors(intervals.category, category_colors)
     shown = merge ? _bin_intervals(intervals, span, _STYLE.columns; priority) : intervals
+    # Colours from the whole table, so that they do not change with the zoom; the legend
+    # names only what is drawn.
+    legend_colors = filter(
+        pair -> any(isequal(first(pair)), shown.category),
+        _category_colors(intervals.category, category_colors),
+    )
     behind = _lane_background(background, length(names), quantity, background_range)
     given = Dict{Symbol,Any}(attributes)
     given[:categories] = shown.category
@@ -550,6 +658,13 @@ function _lane_background(background, nlanes::Integer, quantity, range::Symbol)
         ArgumentError("background_range is $(repr(range)); expected :fixed or :values")
     )
     edges, values = background
+    length(edges) == size(values, 2) + 1 || throw(
+        DimensionMismatch(
+            "$(length(edges)) edges for $(size(values, 2)) Steps of background; " *
+            "expected one more edge than Steps, the start of each Step and the end of " *
+            "the last",
+        ),
+    )
     size(values, 1) == nlanes || throw(
         DimensionMismatch(
             "$(size(values, 1)) rows of background for $nlanes lanes; " *

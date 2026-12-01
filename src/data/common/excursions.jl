@@ -15,8 +15,8 @@ The conventions [`_excursions`](@ref) follows at the run's edges and at the limi
 method decides and a choice has to be made; each is a keyword of `_excursions`, whose
 default is here:
 
-- `strict`: a value is over the limit when strictly beyond it, `true`; at it counts too where
-  `false`.
+- `strict`: a value is over the limit when strictly beyond it, `true`; at it counts too
+  where `false`.
 - `armed_at_start`: the count starts armed, so a line starting between the re-arm level and
   the limit has its first crossing counted.
 - `count_start_over`: a line already over the limit at the run's start is an excursion,
@@ -49,7 +49,8 @@ Return the excursions of `line` over `limit`, its value at the end of each *Step
 - **The time over** is the time of every *Step* over the limit, the dips within the gate
   left out.
 
-A value that is not finite is skipped, as if the *Step* were not there.
+A value that is not finite is skipped, as if the *Step* were not there: the run's start, for
+the conventions, is its first *Step* with a value.
 
 The keywords are the conventions at the run's edges and at the limit, their defaults those
 of [`_EXCURSION_CONVENTIONS`](@ref).
@@ -81,18 +82,20 @@ function _excursions(
     time_over = 0.0
     armed = armed_at_start
     opened = 0          # the first Step of the excursion open, 0 where none is
-    stood_back = 0      # the last Step the line stood `band` inside, since the last excursion
+    stood_back = 0      # the last Step the line stood `band` inside, since an excursion
+    at_start = true     # the run starts at its first Step with a value
     for (step, value) in enumerate(line)
         isfinite(value) || continue
+        starting, at_start = at_start, false
         over(value) && (time_over += edges[step + 1] - edges[step])
         if opened == 0
             inside(value) >= band && (stood_back = step)
             inside(value) > gate && (armed = true)
             if over(value)
-                if step == 1 && !count_start_over
+                if starting && !count_start_over
                     # Over from the start and not counted: the line has to re-arm first.
                     armed = false
-                elseif armed || step == 1
+                elseif armed || starting
                     opened = step
                     armed = false
                     push!(
@@ -117,4 +120,22 @@ function _excursions(
         end
     end
     return (; start, stop, rise, time_over)
+end
+
+"""
+    _check_conventions(conventions)
+
+Throw `ArgumentError` for a name in `conventions` that is none of
+[`_EXCURSION_CONVENTIONS`](@ref)'s, listing those.
+"""
+function _check_conventions(conventions)
+    for name in keys(conventions)
+        haskey(_EXCURSION_CONVENTIONS, name) || throw(
+            ArgumentError(
+                "no convention named $(repr(name)); expected one of " *
+                "$(join(repr.(keys(_EXCURSION_CONVENTIONS)), ", "))",
+            ),
+        )
+    end
+    return nothing
 end
