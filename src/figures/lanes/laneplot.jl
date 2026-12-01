@@ -2,16 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Lanes of intervals over time, one row each, a bar per interval coloured by what it is, and
-# a value shaded behind, drawn by Makie from what `data/lanes/` computes.
+# a value shaded behind, drawn by Makie from what `data/lanes/` and `data/common/` compute.
 
 """
-    laneplot(lanes, starts, stops, categories; colors=nothing, background=nothing,
-             quantity=nothing, merge=true, time_unit=nothing, <keyword arguments>)
+    laneplot(lanes, starts, stops, categories; category_colors=nothing, background=nothing,
+             background_range=:fixed, quantity=nothing, merge=true, priority=(),
+             time_unit=nothing, <keyword arguments>)
     laneplot(edges, states::AbstractMatrix; lanes=nothing, <keyword arguments>)
     laneplot(run::ChipRun, :leader[, selection]; quantity=TEMPERATURE, reduction=nothing,
              <keyword arguments>)
     laneplot(run::ChipRun[, selection]; limits, quantity=TEMPERATURE, reduction=nothing,
-             band=$(_STYLE.laneplot.band), background=true, <keyword arguments>)
+             gate=nothing, band=nothing, conventions=(;), background=true,
+             <keyword arguments>)
     laneplot(position::GridPosition, args...; <keyword arguments>)
     laneplot!(axis, args...; <keyword arguments>)
 
@@ -19,14 +21,16 @@ Draw lanes over time, one row per lane, its name on the left, and a bar for each
 from its start to its stop, coloured by what it is. `laneplot` returns the figure, the axis
 and the plot, with a legend of the categories to the right; given a `position`, such as
 `figure[1, 2]`, it draws there and returns the axis and the plot; `laneplot!` draws into an
-existing axis, with no legend, and returns the plot.
+existing axis, below any lanes already there, with no legend, and returns the plot. No text
+is drawn over the lanes.
 
 # The forms
 
 - **Intervals**: `lanes`, `starts`, `stops` and `categories` hold one interval per index,
   its lane's name, its start and stop in seconds, and what it is, as the columns of a
   table: `laneplot(h.core, h.start, h.stop, h.task)`. The lanes are drawn in the order
-  their names first appear, top first. A lane's intervals are taken not to overlap.
+  their names first appear, top first. A category of `nothing` or `missing` draws nothing.
+  A lane's intervals are taken not to overlap.
 - **A state at every *Step***: `states` holds one row per lane and one column per *Step*,
   each *Step* `k` from `edges[k]` to `edges[k + 1]`, in seconds; it is cut into intervals
   where a lane's state changes, a state of `nothing` or `missing` leaving a gap. `lanes`
@@ -34,31 +38,47 @@ existing axis, with no legend, and returns the plot.
 - **The leader of a run**: one lane, `leader`, a bar per stretch of *Steps* in which one
   group holds the worst value, the one [`leadplot`](@ref) finds, its groups as
   [`groupplot`](@ref) takes `selection` and reduces each group, the run's start left out.
-- **A run against its limits**: a lane for each group with a limit, a bar wherever its line,
-  reduced as `groupplot` reduces it, is over its `:peak` limit, above it, or below it for a
-  quantity worse lower. `limits` are given as [`rankplot`](@ref) takes them, by name or
-  path, `Dict("/GPU" => (peak=95,))`, in the unit shown. Each lane ends with what a
-  sign-off quotes: how many times it went over, how long in all, and its fastest rise, the
-  time from standing `band` inside the limit to crossing it: `2× · 4.1 ms · 10 K in 0.8
-  ms`.
+- **A run against its limits**: a lane for each group with a limit, a bar for each of its
+  excursions over its `:peak` limit, its line reduced as `groupplot` reduces it. `limits`
+  are given as [`rankplot`](@ref) takes them, by name or path, `Dict("/GPU" =>
+  (peak=95,))`, in the unit shown. An excursion begins when the line goes over its limit
+  and ends only once it is back a `gate` inside it, so a line wobbling at its limit makes
+  one bar, not one per wobble. `plot.totals[]` holds, for each lane, a row of what a
+  sign-off quotes: `count`, the excursions; `time_over`, the time over the limit in all;
+  `rise`, the fastest time from standing `band` inside the limit to crossing it, `NaN` where
+  none was measured; the times in seconds.
+
+# Excursions
+
+- `gate` and `band` are distances inside the limit, in the unit shown. Left out, they are
+  the quantity's in the style: 3 K and 10 K for a temperature, 2 % and 10 % of the limit for
+  a power. Any other quantity has none, and must be given them.
+- `conventions` changes how the count treats the run's edges and the limit:
+  `strict=true`, over is strictly beyond the limit; `armed_at_start=true`, a line starting
+  just inside the limit has its first crossing counted; `count_start_over=true`, a line
+  already over at the start is an excursion; `count_open_end=true`, an excursion still open
+  at the end is counted.
 
 # What is drawn
 
 - The time axis is in `time_unit`, as [`timeplot`](@ref) takes it, the one that reads best
   for the times where none is given, so that lanes stacked under a `timeplot` of the same
-  run line up.
+  run line up; a second call into the axis keeps the unit of the first.
 - A category takes the group colours in turn, in the order it first appears, the same on
-  every lane, and is named in the legend; `colors`, a `Dict` from a category to a colour,
-  changes any. A run's leader takes each group's own colour, as `groupplot` gives it. Bars
-  over a limit take the style's colour for a limit and have no legend.
+  every lane, and is named in the legend; `category_colors`, a `Dict` from a category to a
+  colour, changes any. A run's leader takes each group's own colour, as `groupplot` gives
+  it. Bars over a limit take the style's colour for a limit and have no legend.
 - `background`, `(edges, values)` with one row of `values` per lane in the lanes' order, is
-  drawn as each lane's ground, in `quantity`'s colours, and the bars are outlined over it. A
-  run against its limits draws each group's line there unless `background=false`, so that
-  a near miss, which draws no bar, still shows.
+  drawn as each lane's ground, in `quantity`'s colours, and the bars are outlined over it;
+  `background_range=:fixed` spans the quantity's fixed range in the style, where it has one,
+  so that colours compare across figures, `:values` the values' own span. A run against its
+  limits draws each group's line there unless `background=false`, so that a near miss,
+  which makes no bar, still shows.
 - Where `merge` is set, a lane is drawn as the screen can show it, about
-  $(_STYLE.columns) columns across: in a column where it changes state more than once, it
-  takes the category that holds the column longest, a gap included, and, over a limit, the
-  bar wherever the column holds any time over; every other bar keeps its edges. The totals
+  $(_STYLE.columns) columns across: wherever two of its changes of state fall less than a
+  column apart, each column they touch shows one category, the first of `priority` it
+  holds at all, otherwise the one holding it longest, a gap included; every other bar keeps
+  its edges. A bar over a limit is never lost: its lanes give `:over` priority. The totals
   are worked out before any merge.
 
 # Errors
@@ -66,9 +86,11 @@ existing axis, with no legend, and returns the plot.
 - `DimensionMismatch` for intervals' columns of different lengths, `edges` with not one
   more value than `states` has columns, `lanes` with not one name per row, and a
   `background` with not one row per lane.
-- `ArgumentError` for a run's form other than `:leader`, a run with no `limits` and no
-  `:leader`, a `quantity` that is not a [`Quantity`](@ref), a `time_unit` naming no unit,
-  and `limits` as `rankplot` refuses them.
+- `ArgumentError` for an interval whose stop is before its start, or whose start or stop is
+  not finite; a run's form other than `:leader`; a run with no `limits` and no `:leader`;
+  a quantity with no gate and band in the style where none are given; a `quantity` that is
+  not a [`Quantity`](@ref); a `time_unit` naming no unit; a `background_range` other than
+  `:fixed` and `:values`; and `limits` as `rankplot` refuses them.
 
 # Examples
 ```jldoctest
@@ -91,8 +113,14 @@ Makie.@recipe LanePlot (starts, stops, rows) begin
     categories = Any[]
     "The name of each lane, top first."
     lanes = String[]
+    "How many lanes of other plots stand above these in the axis."
+    first_row = 0
     "Each category in the legend's order, with its colour."
-    category_colors = Pair[]
+    legend_colors = Pair[]
+    "Whether the legend names the categories."
+    legend_entries = true
+    "The name of each category in the legend, in the order of `legend_colors`."
+    legend_labels = String[]
     "Whether a bar is outlined, over a value behind, rather than filled."
     outlined = false
     "The edges in time of the value behind the lanes, or `nothing` for none."
@@ -103,23 +131,29 @@ Makie.@recipe LanePlot (starts, stops, rows) begin
     colormap = _STYLE.other_quantity.colormap
     "The values the colormap spans."
     colorrange = (0.0, 1.0)
-    "The text at the end of each lane, one per lane, or `nothing`."
+    "The unit the times are shown in."
+    time_unit = "s"
+    "The length in seconds of the unit the times are shown in."
+    time_factor = 1.0
+    "What a sign-off quotes of each lane against its limit, one row per lane, or `nothing`."
     totals = nothing
-    "The time the text at each lane's end is set against, the right end of the lanes."
-    totals_at = 0.0
-    "Whether the legend names the categories."
-    legend_entries = true
-    "The name of each category in the legend, in the order of `category_colors`."
-    legend_labels = String[]
     "The height of a bar, as a share of its lane's."
     barheight = _STYLE.laneplot.bar_height
 end
 
 """
+    _lane_height(plot::LanePlot, row) -> Int
+
+Return the height lane `row` of `plot` stands at: the first lane of an axis at `-1`, each
+lane below one less.
+"""
+_lane_height(plot, row) = -(Makie.to_value(plot.first_row) + row)
+
+"""
     Makie.plot!(plot::LanePlot)
 
 Draw a [`laneplot`](@ref): the value behind each lane, then each category's bars in one
-call, then the text at each lane's end.
+call.
 """
 function Makie.plot!(plot::LanePlot)
     starts, stops, rows = Makie.to_value.((plot.starts, plot.stops, plot.rows))
@@ -129,12 +163,13 @@ function Makie.plot!(plot::LanePlot)
     outlined = Makie.to_value(plot.outlined)
     edges = Makie.to_value(plot.background_edges)
     if edges !== nothing
-        # Lane `row` stands at height `nlanes - row + 1`, the first on top.
+        # The heatmap's rows run upwards, the lanes downwards from the first.
+        bottom = _lane_height(plot, nlanes)
         cells = permutedims(Makie.to_value(plot.background_values)[end:-1:1, :])
         Makie.heatmap!(
             plot,
             edges,
-            0.5:1:(nlanes + 0.5),
+            (bottom - 0.5):1:(bottom + nlanes - 0.5),
             cells;
             colormap=plot.colormap,
             colorrange=plot.colorrange,
@@ -142,11 +177,11 @@ function Makie.plot!(plot::LanePlot)
             inspectable=false,
         )
     end
-    for (category, color) in Makie.to_value(plot.category_colors)
+    for (category, color) in Makie.to_value(plot.legend_colors)
         bars = [
             Makie.Rect2f(
                 starts[index],
-                nlanes - rows[index] + 1 - height / 2,
+                _lane_height(plot, rows[index]) - height / 2,
                 stops[index] - starts[index],
                 height,
             ) for index in eachindex(categories) if isequal(categories[index], category)
@@ -158,21 +193,6 @@ function Makie.plot!(plot::LanePlot)
             color=outlined ? Makie.RGBAf(0, 0, 0, 0) : color,
             strokecolor=color,
             strokewidth=outlined ? _STYLE.laneplot.outline_width : 0,
-        )
-    end
-    totals = Makie.to_value(plot.totals)
-    if totals !== nothing
-        right = Makie.to_value(plot.totals_at)
-        Makie.text!(
-            plot,
-            [Makie.Point2f(right, nlanes - row + 1) for row in 1:nlanes];
-            text=totals,
-            align=(:right, :center),
-            offset=(-4, 0),
-            fontsize=_STYLE.label_fontsize,
-            strokecolor=_STYLE.tilemap.name_halo_color,
-            strokewidth=_STYLE.tilemap.name_halo_width,
-            inspectable=false,
         )
     end
     return plot
@@ -210,7 +230,7 @@ end
     laneplot!(axis, run::ChipRun, :leader[, selection]; <keyword arguments>)
     laneplot!(axis, run::ChipRun[, selection]; limits, <keyword arguments>)
 
-Draw a [`laneplot`](@ref) into `axis` and return the plot.
+Draw a [`laneplot`](@ref) into `axis`, below any lanes already there, and return the plot.
 """
 function laneplot!(
     axis::Makie.Axis,
@@ -228,11 +248,14 @@ function laneplot!(
     )
     names = unique(string.(lanes))
     row_of = Dict(name => row for (row, name) in enumerate(names))
+    _check_intervals(names, [row_of[string(lane)] for lane in lanes], starts, stops)
+    # A category of `nothing` or `missing` is no interval, as in the form from states.
+    kept = [index for index in eachindex(categories) if !_no_state(categories[index])]
     intervals = (;
-        lane=[row_of[string(lane)] for lane in lanes],
-        start=Float64.(starts),
-        stop=Float64.(stops),
-        category=collect(categories),
+        lane=[row_of[string(lanes[index])] for index in kept],
+        start=Float64[starts[index] for index in kept],
+        stop=Float64[stops[index] for index in kept],
+        category=[categories[index] for index in kept],
     )
     return _plot_lanes!(axis, names, intervals; kwargs...)
 end
@@ -252,7 +275,13 @@ function laneplot!(
         ),
     )
     intervals = _state_intervals(edges, states)
-    return _plot_lanes!(axis, string.(names), intervals; kwargs...)
+    return _plot_lanes!(
+        axis,
+        string.(names),
+        intervals;
+        span=(Float64(first(edges)), Float64(last(edges))),
+        kwargs...,
+    )
 end
 
 function laneplot!(
@@ -266,7 +295,7 @@ function laneplot!(
 )
     what === :leader || throw(
         ArgumentError(
-            "a run's lanes are :leader, or, given limits, the time above them; " *
+            "a run's lanes are :leader, or, given limits, its excursions over them; " *
             "not $(repr(what))",
         ),
     )
@@ -278,13 +307,18 @@ function laneplot!(
     states = reshape(
         Union{Nothing,Int}[group == 0 ? nothing : group for group in leader], 1, :,
     )
-    intervals = _state_intervals(edges, states)
     palette = _group_colors()
-    colors = Dict(
+    category_colors = Dict(
         group => palette[mod1(group, length(palette))] for group in eachindex(names)
     )
     return _plot_lanes!(
-        axis, ["leader"], intervals; colors, labels=names, quantity=nothing, kwargs...
+        axis,
+        ["leader"],
+        _state_intervals(edges, states);
+        category_colors,
+        labels=names,
+        span=(first(edges), last(edges)),
+        kwargs...,
     )
 end
 
@@ -295,9 +329,10 @@ function laneplot!(
     limits=nothing,
     quantity=TEMPERATURE,
     reduction=nothing,
-    band=_STYLE.laneplot.band,
+    gate=nothing,
+    band=nothing,
+    conventions=(;),
     background=true,
-    time_unit=nothing,
     kwargs...,
 )
     limits === nothing && throw(
@@ -313,109 +348,163 @@ function laneplot!(
     peaks = vec(_row_limits(limits, names, paths, [:peak]))
     kept = findall(isfinite, peaks)
     lines, limit = values[kept, :], peaks[kept]
-    intervals = _state_intervals(edges, _over_states(lines, limit, quantity.worse))
-    unit = _shown_time_unit(time_unit, edges)
-    totals = [
-        _totals_text(
-            _limit_totals(edges, view(lines, row, :), limit[row], band, quantity.worse),
-            band,
-            quantity,
-            unit,
+    levels = [_excursion_levels(quantity, peak, gate, band) for peak in limit]
+    (; intervals, totals) = _limit_lanes(
+        edges, lines, limit, first.(levels), last.(levels), quantity.worse; conventions...
+    )
+    rows = [
+        (;
+            lane=names[kept][row],
+            count=totals.count[row],
+            time_over=totals.time_over[row],
+            rise=totals.rise[row],
         ) for row in eachindex(kept)
     ]
     return _plot_lanes!(
         axis,
         names[kept],
         intervals;
-        colors=Dict(:over => Makie.to_color(_STYLE.limit_color)),
+        category_colors=Dict(:over => Makie.to_color(_STYLE.limit_color)),
         legend_entries=false,
-        prefer=:over,
+        priority=(:over,),
         background=background ? (edges, lines) : nothing,
         quantity,
-        totals,
-        time_unit,
+        totals=rows,
+        span=(first(edges), last(edges)),
         kwargs...,
     )
 end
 
 """
-    _totals_text(totals, band, quantity::Quantity, unit) -> String
+    _excursion_levels(quantity::Quantity, limit::Real, gate, band) -> Tuple{Float64,Float64}
 
-Return what a lane over a limit says at its end: how many times, how long in all and the
-fastest rise, as `2× · 4.1 ms · 10 K in 0.8 ms`, the times in `unit`, the rise left out
-where none was measured, and `never over` where it never was.
+Return the gate and the band of a lane against `limit`, in the unit shown: `gate` and `band`
+where given, and otherwise the quantity's in the style, a fraction of `limit` where the
+style says they are relative.
+
+Throws `ArgumentError` where one is not given and the style gives the quantity none.
 """
-function _totals_text(totals, band, quantity::Quantity, unit)
-    totals.count == 0 && return "never over"
-    shown(time) = "$(round(time / unit.factor; sigdigits=2)) $(unit.unit)"
-    text = "$(totals.count)× · $(shown(totals.time_over))"
-    isnan(totals.rise) && return text
-    band_unit = quantity.name === :temperature ? "K" : quantity.unit
-    return text * " · $(round(band; sigdigits=2)) $band_unit in $(shown(totals.rise))"
+function _excursion_levels(quantity::Quantity, limit::Real, gate, band)
+    look = get(_look(quantity), :excursion, nothing)
+    if look === nothing && (gate === nothing || band === nothing)
+        throw(
+            ArgumentError(
+                "the style gives $(quantity.name) no gate and band over a limit; " *
+                "give them, such as gate=1.0, band=5.0, in $(quantity.unit)",
+            ),
+        )
+    end
+    scale = look !== nothing && look.relative ? abs(limit) : 1.0
+    return (
+        Float64(something(gate, look === nothing ? 0.0 : look.gate * scale)),
+        Float64(something(band, look === nothing ? 0.0 : look.band * scale)),
+    )
 end
 
 """
-    _plot_lanes!(axis, names, intervals; colors=nothing, labels=nothing,
-                 legend_entries=true, prefer=nothing, background=nothing,
-                 quantity=nothing, totals=nothing, merge=true, time_unit=nothing,
-                 attributes...) -> LanePlot
+    _no_state(category) -> Bool
+
+Return whether `category` stands for no state, a gap in its lane: `nothing` or `missing`.
+"""
+_no_state(category) = category === nothing || category === missing
+
+"""
+    _check_intervals(names, rows, starts, stops)
+
+Throw `ArgumentError` for an interval whose stop is before its start, or whose start or
+stop is not finite, naming it, its lane, its start and its stop.
+"""
+function _check_intervals(names, rows, starts, stops)
+    for index in eachindex(starts, stops, rows)
+        start, stop = starts[index], stops[index]
+        (isfinite(start) && isfinite(stop) && start <= stop) || throw(
+            ArgumentError(
+                "interval $index, of lane $(repr(names[rows[index]])), runs from $start " *
+                "to $stop; expected a start no later than its stop, both finite",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    _plot_lanes!(axis, names, intervals; category_colors=nothing, labels=nothing,
+                 legend_entries=true, priority=(), background=nothing,
+                 background_range=:fixed, quantity=nothing, totals=nothing, merge=true,
+                 time_unit=nothing, span=nothing, attributes...) -> LanePlot
 
 Draw `intervals`, as [`_state_intervals`](@ref) gives them, into `axis`, as lanes named
-`names`, top first: the times in the axis's unit, merged to the screen's columns where
-`merge` is set (`prefer` winning a crowded column wherever it is present), each category in
-its colour, named in the legend by `labels[category]` or the category itself unless
-`legend_entries` is `false`, with `background` behind, `(edges, values)`, and `totals` at
-each lane's end.
+`names`, top first, below any lanes already there: the times, over `span` or the
+intervals' own, in the axis's unit, reduced to the screen's columns where `merge` is set
+(`priority` first), each category in its colour, named in the legend by `labels[category]`
+or the category itself unless `legend_entries` is `false`, with `background` behind,
+`(edges, values)`, and `totals` kept on the plot.
 """
 function _plot_lanes!(
     axis,
     names,
     intervals;
-    colors=nothing,
+    category_colors=nothing,
     labels=nothing,
     legend_entries=true,
-    prefer=nothing,
+    priority=(),
     background=nothing,
+    background_range=:fixed,
     quantity=nothing,
     totals=nothing,
     merge=true,
     time_unit=nothing,
+    span=nothing,
     attributes...,
 )
     _check_quantity(quantity)
+    earlier = [plot for plot in axis.scene.plots if plot isa LanePlot]
     times = [intervals.start; intervals.stop]
     background === nothing || append!(times, first(background))
-    unit = _shown_time_unit(time_unit, times)
-    category_colors = _category_colors(intervals.category, colors)
-    span = isempty(times) ? (0.0, 1.0) : extrema(times)
-    shown = merge ? _merge_intervals(intervals, span, _STYLE.columns; prefer) : intervals
-    behind = _lane_background(background, length(names), quantity)
+    span = something(span, isempty(times) ? (0.0, 1.0) : extrema(times))
+    # A second call keeps the unit of the first, so that its lanes share the time axis.
+    unit = if time_unit === nothing && !isempty(earlier)
+        first_plot = first(earlier)
+        (; unit=first_plot.time_unit[], factor=first_plot.time_factor[])
+    else
+        _shown_time_unit(time_unit, collect(span))
+    end
+    legend_colors = _category_colors(intervals.category, category_colors)
+    shown = merge ? _bin_intervals(intervals, span, _STYLE.columns; priority) : intervals
+    behind = _lane_background(background, length(names), quantity, background_range)
     given = Dict{Symbol,Any}(attributes)
     given[:categories] = shown.category
     given[:lanes] = collect(names)
-    given[:category_colors] = category_colors
+    given[:first_row] = sum(plot -> length(Makie.to_value(plot.lanes)), earlier; init=0)
+    given[:legend_colors] = legend_colors
+    given[:legend_entries] = legend_entries
+    given[:legend_labels] = [
+        labels === nothing ? string(category) : labels[category] for
+        (category, _) in legend_colors
+    ]
     given[:outlined] = behind !== nothing
+    # Kept as two plain values: a NamedTuple given to a plot becomes nested observables.
+    given[:time_unit] = unit.unit
+    given[:time_factor] = unit.factor
+    given[:totals] = totals
     if behind !== nothing
         given[:background_edges] = behind.edges ./ unit.factor
         given[:background_values] = behind.values
         given[:colormap] = behind.colormap
         given[:colorrange] = behind.colorrange
     end
-    given[:totals] = totals
-    given[:totals_at] = last(span) / unit.factor
-    given[:legend_entries] = legend_entries
-    given[:legend_labels] = [
-        labels === nothing ? string(category) : labels[category] for
-        (category, _) in category_colors
-    ]
     plot = Makie.plot!(
         axis,
         LanePlot(
             (shown.start ./ unit.factor, shown.stop ./ unit.factor, shown.lane), given
         ),
     )
-    nlanes = length(names)
-    axis.yticks = (collect(nlanes:-1:1), collect(names))
+    # The ticks name every lane in the axis, each call's below the one before.
+    every = [earlier; plot]
+    axis.yticks = (
+        [_lane_height(each, row) for each in every for row in eachindex(each.lanes[])],
+        [name for each in every for name in each.lanes[]],
+    )
     isempty(axis.xlabel[]) && (axis.xlabel = "Time ($(unit.unit))")
     return plot
 end
@@ -444,17 +533,22 @@ function _category_colors(categories, colors)
 end
 
 """
-    _lane_background(background, nlanes::Integer, quantity)
+    _lane_background(background, nlanes::Integer, quantity, range::Symbol)
 
 Return the value drawn behind the lanes, `(; edges, values, colormap, colorrange)`, from
 `background`, `(edges, values)` with one row of `values` per lane, reduced to the screen's
-columns, the worst value of each, in `quantity`'s colours and range; or `nothing` where
+columns, the worst value of each, in `quantity`'s colours, over the quantity's fixed range
+where `range` is `:fixed` and it has one, or the values' span; or `nothing` where
 `background` is.
 
-Throws `DimensionMismatch` for `values` with not one row per lane.
+Throws `DimensionMismatch` for `values` with not one row per lane, and `ArgumentError` for a
+`range` other than `:fixed` and `:values`.
 """
-_lane_background(::Nothing, nlanes::Integer, quantity) = nothing
-function _lane_background(background, nlanes::Integer, quantity)
+_lane_background(::Nothing, nlanes::Integer, quantity, range::Symbol) = nothing
+function _lane_background(background, nlanes::Integer, quantity, range::Symbol)
+    range in (:fixed, :values) || throw(
+        ArgumentError("background_range is $(repr(range)); expected :fixed or :values")
+    )
     edges, values = background
     size(values, 1) == nlanes || throw(
         DimensionMismatch(
@@ -465,23 +559,23 @@ function _lane_background(background, nlanes::Integer, quantity)
     worse = quantity === nothing ? :higher : quantity.worse
     reduced = _column_worst(edges, values, _STYLE.columns, worse)
     look = _look(quantity)
+    fixed = range === :fixed ? look.range : nothing
     return (;
         edges=reduced.edges,
         values=reduced.values,
         colormap=look.colormap,
-        colorrange=_lane_color_range(reduced.values, quantity),
+        colorrange=_lane_color_range(reduced.values, quantity, fixed),
     )
 end
 
 """
-    _lane_color_range(values, quantity) -> Tuple{Float64,Float64}
+    _lane_color_range(values, quantity, fixed) -> Tuple{Float64,Float64}
 
-Return the colour range a value behind the lanes is drawn in: the style's fixed range for
-`quantity`, in the unit shown, where it has one, and otherwise the span of the finite
-`values`.
+Return the colour range a value behind the lanes is drawn in: `fixed`, a range in the
+engine's unit, shown in `quantity`'s, where it is given, and otherwise the span of the
+finite `values`.
 """
-function _lane_color_range(values, quantity)
-    fixed = _look(quantity).range
+function _lane_color_range(values, quantity, fixed)
     if fixed !== nothing && quantity !== nothing
         return Tuple(_to_shown_unit!(collect(Float64, fixed), quantity))
     end
@@ -521,11 +615,11 @@ end
     _lane_legend!(axis, plot::LanePlot)
 
 Put to the right of `axis` a legend of the categories `plot` draws, each by a bar of its
-colour, in place of the one there; none where its categories have no legend.
+colour, outlined where the bars are, in place of the one there; none where its categories
+have no legend.
 """
 function _lane_legend!(axis, plot)
     Makie.to_value(plot.legend_entries) || return _set_legend!(axis, [], String[])
-    pairs = Makie.to_value(plot.category_colors)
     outlined = Makie.to_value(plot.outlined)
     elements = [
         if outlined
@@ -536,7 +630,7 @@ function _lane_legend!(axis, plot)
             )
         else
             Makie.PolyElement(; color)
-        end for (_, color) in pairs
+        end for (_, color) in Makie.to_value(plot.legend_colors)
     ]
     return _set_legend!(axis, elements, Makie.to_value(plot.legend_labels))
 end

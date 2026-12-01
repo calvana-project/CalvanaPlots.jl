@@ -42,6 +42,8 @@ docstrings; they are written plainly.
 | reference | a value a ranking draws as one dotted line across its rows, such as a tornado's baseline |
 | lane | one row of a chart over time, holding a bar for each interval of one core, group or other thing, coloured by what the interval is |
 | interval | a stretch of time with a start, a stop and a category, one bar in a lane |
+| excursion | a stretch over a limit, from the line's crossing of it until it is back a gate inside it, 3 K for a temperature: a line wobbling at its limit makes one excursion, not one per wobble |
+| gate | how far inside its limit a line has to return before its next crossing counts as a new excursion |
 | rise | how fast a line reached its limit: the time from last standing a band inside the limit, 10 K for a temperature, to crossing it |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |

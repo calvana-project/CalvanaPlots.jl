@@ -13,7 +13,10 @@ The look of every figure:
 
 - `quantities`, how each standard quantity looks, by the quantity's name: its fixed colour
   `range`, in the engine's unit, or `nothing` to take the range from the values; its
-  `colormap`; and its `centre`, a value the range is kept symmetric about, or `nothing`.
+  `colormap`; its `centre`, a value the range is kept symmetric about, or `nothing`; and,
+  where it has them, its `excursion` levels over a limit: the `gate` inside the limit that
+  re-arms a count of excursions and the `band` a rise is measured from, in the unit shown,
+  or fractions of the limit where `relative` is set.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
 - `no_value`, the colour of a *Tile* with no value; `tile_color`, the colour of every *Tile*
   where none is given.
@@ -44,8 +47,22 @@ const _STYLE = (;
     quantities=(;
         # 0 to 120 °C, written in kelvin, the engine's unit, so that a temperature shown in
         # any unit spans the same temperatures.
-        temperature=(; range=(0.0, 120.0) .+ 273.15, colormap=:turbo, centre=nothing),
-        power=(; range=nothing, colormap=:viridis, centre=nothing),
+        temperature=(;
+            range=(0.0, 120.0) .+ 273.15,
+            colormap=:turbo,
+            centre=nothing,
+            # Over a limit: a 3 K gate re-arms the count, above a solver's ripple; the rise
+            # is measured from 10 K inside the limit.
+            excursion=(; gate=3.0, band=10.0, relative=false),
+        ),
+        # A power's gate and band are fractions of the limit: a fixed number of watts means
+        # nothing across blocks a hundredfold apart.
+        power=(;
+            range=nothing,
+            colormap=:viridis,
+            centre=nothing,
+            excursion=(; gate=0.02, band=0.10, relative=true),
+        ),
         power_density=(; range=nothing, colormap=:plasma, centre=nothing),
         heat_flux=(; range=nothing, colormap=:cividis, centre=nothing),
         temperature_difference=(; range=nothing, colormap=:balance, centre=0.0),

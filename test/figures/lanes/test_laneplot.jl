@@ -16,7 +16,7 @@ end
 @testset "a lane per name, a bar per interval, coloured by what it is" begin
     figure, axis, plot = laneplot(LANES, STARTS, STOPS, WORK)
     @test plot.lanes[] == ["core0", "core1"]
-    @test axis.yticks[] == ([2, 1], ["core0", "core1"])
+    @test axis.yticks[] == ([-1, -2], ["core0", "core1"])
     @test axis.xlabel[] == "Time (ms)"
     @test plot.starts[] ≈ [0.0, 2.0, 0.5]  # in ms
     @testset "one call per category, in the group colours in turn" begin
@@ -27,12 +27,44 @@ end
         @test length(Makie.to_value(fft.arg1)) == 2  # both fft bars, on two lanes
     end
     @test legend_labels(axis) == ["fft", "gemm"]
+    @testset "no text over the lanes" begin
+        @test !any(child -> child isa Union{Makie.Text,Makie.TextLabel}, plot.plots)
+    end
     @testset "colours given for some categories" begin
-        plot = laneplot(LANES, STARTS, STOPS, WORK; colors=Dict("gemm" => :red)).plot
+        plot =
+            laneplot(LANES, STARTS, STOPS, WORK; category_colors=Dict("gemm" => :red)).plot
         @test Makie.to_value(polys(plot)[2].color) == Makie.to_color(:red)
         @test Makie.to_value(polys(plot)[1].color) == first(CalvanaPlots._group_colors())
     end
     @test_throws DimensionMismatch laneplot(LANES, STARTS, STOPS, WORK[1:2])
+end
+
+@testset "a category of nothing or missing draws nothing, as in the sampled form" begin
+    figure, axis, plot = laneplot(LANES, STARTS, STOPS, ["fft", missing, nothing])
+    @test plot.categories[] == ["fft"]
+    @test legend_labels(axis) == ["fft"]
+end
+
+@testset "an interval with its stop before its start, or not finite, is refused" begin
+    @test_throws "interval 2, of lane \"core0\", runs from 0.002 to 0.001" laneplot(
+        LANES, STARTS, [2e-3, 1e-3, 4e-3], WORK
+    )
+    @test_throws "both finite" laneplot(LANES, STARTS, [2e-3, Inf, 4e-3], WORK)
+    @test_throws "both finite" laneplot(LANES, [NaN, 2e-3, 0.5e-3], STOPS, WORK)
+end
+
+@testset "a second call into the axis adds its lanes below, the ticks naming all" begin
+    figure = Makie.Figure()
+    axis = Makie.Axis(figure[1, 1])
+    laneplot!(axis, LANES, STARTS, STOPS, WORK)
+    second = laneplot!(axis, ["dsp"], [1e-3], [3e-3], ["fir"])
+    @test axis.yticks[] == ([-1, -2, -3], ["core0", "core1", "dsp"])
+    @test CalvanaPlots._lane_height(second, 1) == -3
+    @testset "in the first call's time unit" begin
+        @test second.time_unit[] == "ms"
+        @test second.starts[] ≈ [1.0]
+    end
+    @test CalvanaPlots._legend_of(axis) === nothing  # laneplot! makes no legend
 end
 
 @testset "a state at every Step, cut where it changes, a value behind" begin
@@ -43,12 +75,28 @@ end
     @test length(plot.starts[]) == 3
     @test_throws DimensionMismatch laneplot(edges, states; lanes=["only one"])
     @testset "the value behind as each lane's ground, the bars outlined over it" begin
-        background = (edges, [40.0 50.0 60.0 70.0; 45.0 45.0 45.0 45.0])
-        plot = laneplot(edges, states; background, quantity=CalvanaPlots.TEMPERATURE).plot
+        values = [40.0 50.0 60.0 70.0; 45.0 45.0 45.0 45.0]
+        plot = laneplot(
+            edges, states; background=(edges, values), quantity=CalvanaPlots.TEMPERATURE
+        ).plot
         ground = only(filter(child -> child isa Makie.Heatmap, plot.plots))
         @test size(Makie.to_value(ground[3])) == (4, 2)
         @test plot.outlined[]
         @test all(bar -> Makie.to_value(bar.strokewidth) > 0, polys(plot))
+        @testset "over the quantity's fixed range, or the values' own" begin
+            @test plot.colorrange[] == (0.0, 120.0)  # °C, the style's fixed range
+            own = laneplot(
+                edges,
+                states;
+                background=(edges, values),
+                quantity=CalvanaPlots.TEMPERATURE,
+                background_range=:values,
+            ).plot
+            @test own.colorrange[] == (40.0, 70.0)
+            @test_throws ":fixed or :values" laneplot(
+                edges, states; background=(edges, values), background_range=:run
+            )
+        end
         @test_throws DimensionMismatch laneplot(
             edges, states; background=(edges, [1.0 2.0 3.0 4.0])
         )
@@ -67,42 +115,75 @@ end
     @test plot.lanes[] == ["leader"]
     @test issubset(legend_labels(axis), ["CORE", "CACHE"])
     palette = CalvanaPlots._group_colors()
-    @test all(pair -> last(pair) == palette[first(pair)], plot.category_colors[])
+    @test all(pair -> last(pair) == palette[first(pair)], plot.legend_colors[])
     @test_throws "not :hottest" laneplot(run, :hottest)
 end
 
-@testset "a run against its limits: a lane per group with one, its totals at the end" begin
+@testset "a run against its limits: a lane per group with one, a bar per excursion" begin
     (; run) = two_node_run()
     lines = CalvanaPlots._run_lane_lines(run, nothing, CalvanaPlots.TEMPERATURE, nothing)
     limit = (minimum(lines.values[1, :]) + maximum(lines.values[1, :])) / 2
-    figure, axis, plot = laneplot(run; limits=Dict("/SOC/CORE" => (peak=limit,)), band=0.01)
+    figure, axis, plot = laneplot(
+        run; limits=Dict("/SOC/CORE" => (peak=limit,)), gate=0.01, band=0.01
+    )
     @test plot.lanes[] == ["CORE"]
-    totals = CalvanaPlots._limit_totals(
-        lines.edges, lines.values[1, :], limit, 0.01, :higher
+    expected = CalvanaPlots._limit_lanes(
+        lines.edges, lines.values[1:1, :], [limit], [0.01], [0.01], :higher
     )
-    @test only(plot.totals[]) == CalvanaPlots._totals_text(
-        totals, 0.01, CalvanaPlots.TEMPERATURE, CalvanaPlots._time_unit(last(lines.edges))
-    )
-    @test startswith(only(plot.totals[]), "$(totals.count)×")
+    @testset "the totals, a row per lane, kept on the plot" begin
+        row = only(plot.totals[])
+        @test row.lane == "CORE"
+        @test row.count == only(expected.totals.count) >= 1
+        @test row.time_over == only(expected.totals.time_over)
+        @test isequal(row.rise, only(expected.totals.rise))
+    end
     @testset "bars in the limit's colour, outlined over the line, no legend" begin
-        @test all(
-            bar ->
-                Makie.to_value(bar.strokecolor) ==
-                Makie.to_color(CalvanaPlots._STYLE.limit_color),
-            polys(plot),
-        )
+        limit_color = Makie.to_color(CalvanaPlots._STYLE.limit_color)
+        @test all(bar -> Makie.to_value(bar.strokecolor) == limit_color, polys(plot))
         @test any(child -> child isa Makie.Heatmap, plot.plots)
         @test CalvanaPlots._legend_of(axis) === nothing
     end
-    @testset "a lane never over says so" begin
+    @testset "a lane never over counts none" begin
         never = laneplot(run; limits=Dict("CORE" => (peak=1000,))).plot
-        @test only(never.totals[]) == "never over"
+        @test only(never.totals[]).count == 0
     end
-    @testset "no background where none is asked for" begin
-        bare = laneplot(run; limits=Dict("CORE" => (peak=limit,)), background=false).plot
-        @test !any(child -> child isa Makie.Heatmap, bare.plots)
+    @testset "no background where none is asked for, the axis still the run's" begin
+        bare = laneplot(run; limits=Dict("CORE" => (peak=1000,)), background=false)
+        @test !any(child -> child isa Makie.Heatmap, bare.plot.plots)
+        @test bare.axis.xlabel[] == "Time (ms)"  # the run's 3 ms, not a default second
+    end
+    @testset "the conventions reach the count" begin
+        exact = laneplot(
+            run;
+            limits=Dict("CORE" => (peak=limit,)),
+            gate=0.01,
+            band=0.01,
+            conventions=(; count_open_end=false),
+        ).plot
+        @test only(exact.totals[]).count <= only(expected.totals.count)
     end
     @test_throws "need limits" laneplot(run)
+end
+
+@testset "the gate and the band from the quantity, absolute or relative to the limit" begin
+    @test CalvanaPlots._excursion_levels(
+        CalvanaPlots.TEMPERATURE, 95.0, nothing, nothing
+    ) == (3.0, 10.0)
+    @test all(
+        CalvanaPlots._excursion_levels(CalvanaPlots.POWER, 300.0, nothing, nothing) .≈
+        (6.0, 30.0),
+    )
+    @test all(
+        CalvanaPlots._excursion_levels(CalvanaPlots.POWER, 300.0, 1.0, nothing) .≈
+        (1.0, 30.0),
+    )
+    @testset "a quantity with none in the style must be given them" begin
+        @test_throws "no gate and band" CalvanaPlots._excursion_levels(
+            CalvanaPlots.POWER_DENSITY, 1.0, nothing, nothing
+        )
+        @test CalvanaPlots._excursion_levels(CalvanaPlots.POWER_DENSITY, 1.0, 0.1, 0.2) ==
+            (0.1, 0.2)
+    end
 end
 
 @testset "drawn into a cell of a figure, with its legend beside it" begin

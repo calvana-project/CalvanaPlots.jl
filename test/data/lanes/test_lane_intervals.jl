@@ -18,63 +18,24 @@ include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
     @test_throws DimensionMismatch CalvanaPlots._state_intervals(0:2, [:a :b :c])
 end
 
-@testset "intervals thinner than a pixel column merged, the others kept exactly" begin
-    flicker = CalvanaPlots._state_intervals(
-        0:1000, reshape([isodd(step) ? :a : :b for step in 1:1000], 1, :)
+@testset "each group's excursions over its limit, and the totals a sign-off quotes" begin
+    edges = 0:6
+    lines = [80.0 96 91 96 80 80; 50 50 50 50 50 50]
+    found = CalvanaPlots._limit_lanes(
+        edges, lines, [95.0, 90.0], [3.0, 3.0], [10.0, 10.0], :higher
     )
-    merged = CalvanaPlots._merge_intervals(flicker, (0, 1000), 10)
-    @testset "a tie goes to the category that came first, neighbours joined" begin
-        @test merged == (; lane=[1], start=[0.0], stop=[1000.0], category=[:a])
-    end
-    @testset "a lane changing at most once a column is kept as it is" begin
-        sparse = CalvanaPlots._state_intervals(
-            0:10, reshape([fill(:a, 3); fill(:b, 7)], 1, :)
+    @test found.intervals.lane == [1, 1]
+    @test found.intervals.start == [1.0, 3.0] && found.intervals.stop == [2.0, 4.0]
+    @test found.intervals.category == [:over, :over]
+    @test found.totals.count == [2, 0]
+    @test found.totals.time_over == [2.0, 0.0]
+    @test isequal(found.totals.rise, [1.0, NaN])
+    @testset "the conventions reach the count" begin
+        strict_off = CalvanaPlots._limit_lanes(
+            0:3, [80.0 95 80], [95.0], [3.0], [10.0], :higher; strict=false
         )
-        @test CalvanaPlots._merge_intervals(sparse, (0, 10), 5) == sparse
+        @test strict_off.totals.count == [1]
     end
-    @testset "the category holding a crowded column longest takes it" begin
-        mostly_b = CalvanaPlots._state_intervals(
-            0:10, reshape([:a, :b, :b, :b, :a, :b, :b, :b, :b, :b], 1, :)
-        )
-        @test CalvanaPlots._merge_intervals(mostly_b, (0, 10), 1).category == [:b]
-    end
-    @testset "a gap holding most of a column leaves it empty" begin
-        brief = CalvanaPlots._state_intervals(
-            0:10,
-            reshape(
-                Union{Nothing,Symbol}[step in (3, 6) ? :a : nothing for step in 1:10], 1, :,
-            ),
-        )
-        @test isempty(CalvanaPlots._merge_intervals(brief, (0, 10), 1).lane)
-        @testset "unless it is the category preferred" begin
-            kept = CalvanaPlots._merge_intervals(brief, (0, 10), 1; prefer=:a)
-            @test kept == (; lane=[1], start=[0.0], stop=[10.0], category=[:a])
-        end
-    end
-end
-
-@testset "a line over its limit at each Step" begin
-    values = [90.0 96.0 94.0; 50.0 60.0 70.0]
-    states = CalvanaPlots._over_states(values, [95.0, NaN], :higher)
-    @test isequal(states, [nothing :over nothing; nothing nothing nothing])
-    @test isequal(
-        CalvanaPlots._over_states([3.0 1.0], [2.0], :lower),
-        Union{Nothing,Symbol}[nothing :over],
-    )
-end
-
-@testset "what a sign-off quotes of a line against its limit" begin
-    line = [80, 90, 96, 97, 80, 96]
-    totals = CalvanaPlots._limit_totals(0:6, line, 95, 10, :higher)
-    @test totals == (; count=2, time_over=3.0, rise=1.0)
-    @testset "a crossing that never stood the band inside its limit is no rise" begin
-        @test isnan(CalvanaPlots._limit_totals(0:3, [90, 96, 97], 95, 10, :higher).rise)
-    end
-    @testset "a quantity worse lower crosses downwards" begin
-        @test CalvanaPlots._limit_totals(0:3, [20, 12, 4], 5, 10, :lower) ==
-            (; count=1, time_over=1.0, rise=2.0)
-    end
-    @test CalvanaPlots._limit_totals(0:2, [1, 2], 95, 10, :higher).count == 0
 end
 
 @testset "a value behind the lanes reduced to the columns, the worst of each" begin
@@ -86,6 +47,12 @@ end
         CalvanaPlots._column_worst(0:4, [NaN NaN 1.0 2.0], 2, :higher).values, [NaN 2.0]
     )
     @test CalvanaPlots._column_worst(0:2, [1.0 2.0], 5, :higher).values == [1.0 2.0]
+    @testset "a Step longer than a column reaches every column it overlaps" begin
+        long = CalvanaPlots._column_worst(
+            [0.0, 1.0, 2.0, 1000.0], [5.0 6.0 11.0], 2, :higher
+        )
+        @test long.values == [11.0 11.0]  # the old code left the second column NaN
+    end
 end
 
 @testset "a run's lines, its start left out, in the unit shown" begin

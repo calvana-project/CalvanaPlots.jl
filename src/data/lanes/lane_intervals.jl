@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # What a chart of lanes draws, free of any plotting library: the intervals a state sampled
-# at every Step is cut into, the merge of intervals thinner than a pixel column, a run's
-# stretches over a limit and their totals, and a value behind the lanes reduced to the
-# columns.
+# at every Step is cut into, a run's excursions over its limits as lanes with their totals,
+# and a value behind the lanes reduced to the columns.
 
 """
     _state_intervals(edges::AbstractVector, states::AbstractMatrix)
@@ -50,150 +49,48 @@ function _state_intervals(edges::AbstractVector, states::AbstractMatrix)
 end
 
 """
-    _merge_intervals(intervals, span, columns::Integer; prefer=nothing)
+    _limit_lanes(edges::AbstractVector, lines::AbstractMatrix, limits::AbstractVector,
+                 gates::AbstractVector, bands::AbstractVector, worse::Symbol; conventions...)
+        -> @NamedTuple{intervals, totals}
 
-Return `intervals`, as [`_state_intervals`](@ref) gives them, as a chart `columns` pixels
-wide over the times `span` shows them: in a column where a lane changes state more than
-once, the lane holds one category across the whole column, and every other interval keeps
-its edges exactly. The category a crowded column takes is `prefer` wherever it holds the
-column at all, and otherwise the one holding the column longest, a gap included, so that a
-column mostly empty stays empty. Neighbouring pieces of one category are joined.
-
-A lane's intervals are taken not to overlap.
+Return the excursions of each group's line, a row of `lines`, over its limit, counted by
+[`_excursions`](@ref) with its gate and band: `intervals`, one `:over` interval per
+excursion, its lane the row; and `totals`, the table a sign-off quotes, one row per group,
+with columns `count`, the excursions; `time_over`, the time over the limit in all; and
+`rise`, the fastest rise, `NaN` where none was measured; the times in seconds. `conventions`
+are passed to `_excursions`.
 """
-function _merge_intervals(intervals, span, columns::Integer; prefer=nothing)
-    (; lane, start, stop, category) = intervals
-    first_time, last_time = Float64.(span)
-    width = (last_time - first_time) / columns
-    (width > 0 && !isempty(lane)) || return intervals
-    # The column a time falls in, and the one an interval ending at that time ends in.
-    column_of(time) = clamp(floor(Int, (time - first_time) / width), 0, columns - 1)
-    column_ending(time) = clamp(ceil(Int, (time - first_time) / width) - 1, 0, columns - 1)
-    left(column) = first_time + column * width
-    merged = (; lane=Int[], start=Float64[], stop=Float64[], category=similar(category, 0))
-    for this_lane in unique(lane)
-        rows = sort!(findall(==(this_lane), lane); by=row -> start[row])
-        # A column is crowded where two or more of the lane's changes of state fall in it.
-        changes = Dict{Int,Set{Float64}}()
-        for row in rows, time in (start[row], stop[row])
-            push!(get!(Set{Float64}, changes, column_of(time)), time)
-        end
-        crowded = Set(column for (column, times) in changes if length(times) >= 2)
-        # How long each category holds each crowded column, in the order they first appear
-        # there, so that a tie goes to the first.
-        held = Dict{Int,Vector{Pair{eltype(category),Float64}}}()
-        pieces = similar(rows, 0)
-        piece_start, piece_stop = Float64[], Float64[]
-        for row in rows
-            from, to = column_of(start[row]), column_ending(stop[row])
-            kept_start = from in crowded ? left(from + 1) : start[row]
-            kept_stop = to in crowded ? left(to) : stop[row]
-            if kept_start < kept_stop
-                push!(pieces, row)
-                push!(piece_start, kept_start)
-                push!(piece_stop, kept_stop)
-            end
-            for column in unique((from, to))
-                column in crowded || continue
-                overlap = min(stop[row], left(column + 1)) - max(start[row], left(column))
-                totals = get!(Vector{Pair{eltype(category),Float64}}, held, column)
-                index = findfirst(pair -> isequal(first(pair), category[row]), totals)
-                if index === nothing
-                    push!(totals, category[row] => overlap)
-                else
-                    totals[index] = category[row] => last(totals[index]) + overlap
-                end
-            end
-        end
-        lane_start, lane_stop = piece_start, piece_stop
-        lane_category = category[pieces]
-        for column in crowded
-            totals = held[column]
-            gap = width - sum(last, totals; init=0.0)
-            winner =
-                if prefer !== nothing && any(pair -> isequal(first(pair), prefer), totals)
-                    prefer
-                else
-                    longest = totals[argmax(last.(totals))]
-                    last(longest) >= gap ? first(longest) : nothing
-                end
-            winner === nothing && continue
-            push!(lane_start, left(column))
-            push!(lane_stop, left(column + 1))
-            push!(lane_category, winner)
-        end
-        order = sortperm(lane_start)
-        for index in order
-            joins =
-                !isempty(merged.lane) &&
-                last(merged.lane) == this_lane &&
-                isequal(last(merged.category), lane_category[index]) &&
-                isapprox(last(merged.stop), lane_start[index]; atol=1e-9 * width)
-            if joins
-                merged.stop[end] = lane_stop[index]
-            else
-                push!(merged.lane, this_lane)
-                push!(merged.start, lane_start[index])
-                push!(merged.stop, lane_stop[index])
-                push!(merged.category, lane_category[index])
-            end
-        end
-    end
-    return merged
-end
-
-"""
-    _over_states(values::AbstractMatrix, limits::AbstractVector, worse::Symbol)
-        -> Matrix{Union{Nothing,Symbol}}
-
-Return, for each group's line, a row of `values`, whether it is over its limit at each
-*Step*: `:over` beyond the limit, above it, or below it where `worse` is `:lower`, and
-`nothing` otherwise or where the group has no limit, `NaN`.
-"""
-function _over_states(values::AbstractMatrix, limits::AbstractVector, worse::Symbol)
-    over(value, limit) = worse === :lower ? value < limit : value > limit
-    return Union{Nothing,Symbol}[
-        over(values[row, step], limits[row]) ? :over : nothing for
-        row in axes(values, 1), step in axes(values, 2)
-    ]
-end
-
-"""
-    _limit_totals(edges::AbstractVector, line::AbstractVector, limit::Real, band::Real,
-                  worse::Symbol) -> @NamedTuple{count::Int, time_over::Float64,
-                                                rise::Float64}
-
-Return what a sign-off quotes of a group's line against its limit, its value at the end of
-each *Step* `k`, from `edges[k]` to `edges[k + 1]`: `count`, how many times it went over;
-`time_over`, how long it was over in all; and `rise`, the fastest of its crossings, each the
-time from the last *Step* it stood `band` or more inside the limit to the first *Step* over
-it, `NaN` where no crossing came from that far. Over is above the limit, or below it where
-`worse` is `:lower`.
-"""
-function _limit_totals(
-    edges::AbstractVector, line::AbstractVector, limit::Real, band::Real, worse::Symbol
+function _limit_lanes(
+    edges::AbstractVector,
+    lines::AbstractMatrix,
+    limits::AbstractVector,
+    gates::AbstractVector,
+    bands::AbstractVector,
+    worse::Symbol;
+    conventions...,
 )
-    lower = worse === :lower
-    over(value) = lower ? value < limit : value > limit
-    clear(value) = lower ? value >= limit + band : value <= limit - band
-    count, time_over, rise = 0, 0.0, Inf
-    last_clear = nothing
-    for step in eachindex(line)
-        value = line[step]
-        if over(value)
-            time_over += edges[step + 1] - edges[step]
-            was_over = step > firstindex(line) && over(line[step - 1])
-            if !was_over
-                count += 1
-                last_clear === nothing ||
-                    (rise = min(rise, edges[step + 1] - edges[last_clear + 1]))
-                last_clear = nothing
-            end
-        elseif clear(value)
-            last_clear = step
-        end
+    lane, start, stop = Int[], Float64[], Float64[]
+    count, time_over, rise = Int[], Float64[], Float64[]
+    for row in axes(lines, 1)
+        found = _excursions(
+            edges,
+            view(lines, row, :),
+            limits[row],
+            gates[row],
+            bands[row],
+            worse;
+            conventions...,
+        )
+        append!(lane, fill(row, length(found.start)))
+        append!(start, found.start)
+        append!(stop, found.stop)
+        push!(count, length(found.start))
+        push!(time_over, found.time_over)
+        measured = filter(isfinite, found.rise)
+        push!(rise, isempty(measured) ? NaN : minimum(measured))
     end
-    return (; count, time_over, rise=isfinite(rise) ? rise : NaN)
+    intervals = (; lane, start, stop, category=fill(:over, length(lane)))
+    return (; intervals, totals=(; count, time_over, rise))
 end
 
 """
@@ -204,7 +101,7 @@ Return `values`, one row per lane and one column per *Step* held from `edges[k]`
 `edges[k + 1]`, reduced to `columns` equal slices of their span where they have more
 *Steps* than that: each slice's worst value of each lane, the lowest where `worse` is
 `:lower` and the highest otherwise, `NaN` where it holds none that is finite. Fewer *Steps*
-are returned as they are.
+are returned as they are. A *Step* counts in every slice it overlaps.
 """
 function _column_worst(
     edges::AbstractVector, values::AbstractMatrix, columns::Integer, worse::Symbol
@@ -222,9 +119,11 @@ function _column_worst(
         else
             max(a, b)
         end
+    column_of(time) = clamp(floor(Int, (time - first_time) / width) + 1, 1, columns)
     for step in axes(values, 2)
-        column = clamp(floor(Int, (edges[step] - first_time) / width) + 1, 1, columns)
-        for lane in axes(values, 1)
+        # A Step longer than a column reaches every column it overlaps.
+        from, to = column_of(edges[step]), column_of(prevfloat(Float64(edges[step + 1])))
+        for column in from:to, lane in axes(values, 1)
             value = values[lane, step]
             isfinite(value) && (cells[lane, column] = pick(cells[lane, column], value))
         end
