@@ -77,9 +77,9 @@ Makie.@recipe GroupPlot (times, values) begin
     legend = nothing
     "The width of a line."
     linewidth = _STYLE.line_width
-    "Each group's lowest value at each time, a matrix as `values`, or `nothing` for no band."
+    "Each group's lowest value at each time, a matrix as `values`, or `nothing`: no band."
     low = nothing
-    "Each group's highest value at each time, a matrix as `values`, or `nothing` for no band."
+    "Each group's highest value at each time, a matrix as `values`, or `nothing`: no band."
     high = nothing
     "The opacity of the bands."
     band_alpha = _STYLE.band_alpha

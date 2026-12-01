@@ -100,6 +100,8 @@ end
 
 @testset "leadplot drawn into a cell of a figure" begin
     figure = Makie.Figure()
-    axis, plot = leadplot(figure[1, 2], [1.0, 2.0], [1.0 2.0; 3.0 4.0; 0.0 1.0])
-    @test plot isa CalvanaPlots.GroupPlot
+    values = [1.0 2.0; 3.0 4.0; 0.0 1.0]
+    axis, plot = leadplot(figure[1, 2], [1.0, 2.0], values)
+    # A leadplot draws a GroupPlot too, so the lead itself tells the two apart.
+    @test plot.values[] == leadplot([1.0, 2.0], values).plot.values[]
 end

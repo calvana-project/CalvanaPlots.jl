@@ -370,9 +370,9 @@ end
                   shift_colors=true) -> P
 
 Draw a plot of type `P`, a [`timeplot`](@ref) or a figure that holds one, into `axis` with
-`attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours its
-earlier lines used, where it holds some; on a second value axis for a second quantity; then
-label the axes and gather the legend. Return the plot. A figure whose colours each mean one
+`attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours
+its earlier lines used, where it holds some; on a second value axis for a second quantity;
+then label the axes and gather the legend. Return the plot. A figure whose colours each mean one
 group, as a lead's do, leaves `shift_colors` unset.
 """
 function _plot_series!(

@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The legend a figure stands beside its axis, shared by the figures of several subjects: where
-# it goes, and how a later plot in the same axis replaces it.
+# The legend a figure stands beside its axis, shared by the figures of several subjects:
+# where it goes, and how a later plot in the same axis replaces it.
 
 """
     _cell(axis) -> @NamedTuple{layout::Makie.GridLayout, rows, cols}
@@ -38,11 +38,12 @@ end
 """
     _LEGENDS
 
-The legend a figure made for each axis, held by a weak reference, so that a later plot in
-the axis replaces it, any other legend is left alone, and a figure dropped is freed with its
-axis and its legend.
+The legend a figure made for each axis, if it made one, which a later plot in the axis
+replaces, leaving any other legend alone.
 """
 const _LEGENDS = WeakKeyDict{Makie.Axis,WeakRef}()
+# The legend is held by a weak reference: held strongly, it would keep its figure, and so
+# the axis it is keyed by, alive, and no figure dropped would ever be freed.
 
 """
     _legend_of(axis) -> Union{Makie.Legend,Nothing}

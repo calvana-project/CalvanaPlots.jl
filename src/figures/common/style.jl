@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The style: every figure's look, kept in one place, so that a change made here reaches
-# every figure. It holds plain values (numbers, names of colours and colormaps, colours written
-# as hex strings), free of any plotting library; `makie_style.jl` turns them into Makie's.
+# every figure. It holds plain values (numbers, names of colours and colormaps, colours
+# written as hex strings), free of any plotting library; `makie_style.jl` turns them into
+# Makie's.
 
 """
     _STYLE
@@ -32,9 +33,10 @@ The look of every figure:
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
-  those of a ranking: each dot's marker and whether it is filled, the filled markers a dot of
-  another name takes in turn, the fill of a hollow marker, the width of a marker's edge, and how
-  far below its row a compared run's dots are drawn; `chipviewer`, those of the viewer.
+  those of a ranking: each dot's marker and whether it is filled, the filled markers a dot
+  of another name takes in turn, the fill of a hollow marker, the width of a marker's edge,
+  and how far below its row a compared run's dots are drawn; `chipviewer`, those of the
+  viewer.
 """
 const _STYLE = (;
     quantities=(;

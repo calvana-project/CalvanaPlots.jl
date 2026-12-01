@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# A ranking of groups, one row each, its values as dots on one axis, drawn by Makie from what
-# `data/ranks/` computes.
+# A ranking of groups, one row each, its values as dots on one axis, drawn by Makie from
+# what `data/ranks/` computes.
 
 """
     rankplot(names, values; dots=nothing, quantity=nothing, limits=nothing, sort=nothing,
@@ -23,31 +23,38 @@ legend, and returns the plot.
 - From a `run`, the rows are the groups `selection` names, as [`groupplot`](@ref) takes it,
   or the *Nodes* that part the chip, and the dots are exactly three, worked out from each
   group's line over the run's *Steps*, reduced as `groupplot` reduces it, the run's start
-  left out: `:peak`, the line's worst, its highest, or its lowest for a quantity worse lower;
-  `:average`, its mean; `:last`, its last value. `dots` chooses among them.
+  left out: `:peak`, the line's worst, its highest, or its lowest for a quantity worse
+  lower; `:average`, its mean; `:last`, its last value. `dots` chooses among them.
 - From plain numbers, `names` names the rows and `values` holds a vector, one dot a row, or
   a matrix, a row each, one column per dot. The dots are what the columns are, named by
   `dots` with any names, `:value1`, `:value2`, … where none are given:
   `rankplot(names, [p50 p95 peak]; dots=[:p50, :p95, :peak])`.
 
-`:peak`, `:average` and `:last` take the style's markers, the average hollow; a dot of any
-other name takes a filled marker of its own, in turn. A value that is not finite is not
-drawn.
+`:peak`, `:average` and `:last` take the style's markers, the average hollow. A dot of any
+other name takes, in turn, a filled marker no dot of the style's in the ranking has; past
+the style's last such marker, they repeat. A value that is not finite is not drawn.
 
 # Limits and order
 
 `limits` maps a row's name or path to its limits by dot, in the unit the values are shown
 in, each limit naming the dot it is for: `Dict("/GPU" => (peak=95, average=85), "/HBM*" =>
-(peak=85,))`, a `*` standing for any characters; an exact name wins over a pattern, a longer
-pattern over a shorter one. A key naming no row, and a limit on a dot the ranking does not
-have, are warned about. Each limit is a dotted mark on its row, topped by its dot's marker.
+(peak=85,))`, a `*` standing for any characters. Where several keys name a row, an exact
+name wins over a pattern, a longer key over a shorter one, and between two of the same
+length, the first by its text. A key naming no row, and a limit on a dot the ranking does
+not have, are warned about. Each limit is a dotted mark on its row, topped by its dot's
+marker.
 
-`sort` orders the rows, top first: `:margin`, the least room to a limit first, each row's
-the least of its dots' against their own limits, below the limit, or above it for a quantity
-worse lower, a dot with no value or no limit taking no part, a row with none last; a dot's name, the
-worst value of that dot first, by the quantity's `worse`; `:given`, the order given. Left
-out, `:margin` where limits are given; `:given` for a quantity with no way that is worse;
-otherwise `:peak` where it is a dot, the first dot where it is not.
+`sort` orders the rows, top first:
+
+- `:margin`: the least room to a limit first. A row's margin is the least room any of its
+  dots leaves to its own limit, below it, or above it for a quantity worse lower; a dot with
+  no value or no limit takes no part, and a row with no such dot goes last.
+- a dot's name, such as `:peak`: the worst value of that dot first, by the quantity's
+  `worse`.
+- `:given`: the order given.
+
+Left out, it is `:margin` where limits are given; `:given` for a quantity with no way that
+is worse; otherwise `:peak` where it is a dot, and the first dot where it is not.
 
 # Two runs compared
 
@@ -61,9 +68,9 @@ have is left out, and limits or a `sort` given are not used, each with a warning
 
 - `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or none for a run, a
   dot a run does not give, a `sort` that is none of those above, `limits` that are not a
-  `Dict` from names to limits, a limit that is not a `NamedTuple`, a run's
-  `quantity` that is neither a temperature nor a power, and a *Tile* number the chip does
-  not hold.
+  dictionary from names to limits, limits of a key that are not a `NamedTuple`, a limit that
+  is not a number, a run's `quantity` that is neither a temperature nor a power, and a
+  *Tile* number the chip does not hold.
 - `DimensionMismatch` for `values` with not one row per name, and `dots` with not one name
   per column.
 
@@ -162,14 +169,20 @@ end
 """
     _rank_dot_look(dot::Symbol, dots) -> @NamedTuple{marker::Symbol, filled::Bool}
 
-Return the marker the style gives a dot named `dot`, among `dots`, and whether it is filled:
-the style's own for `:peak`, `:average` and `:last`; for a dot of another name, a filled marker
-taken in turn from the style's, by its place among such dots, so that no two look alike.
+Return the marker the style gives a dot named `dot`, among `dots`, and whether it is
+filled: the style's own for `:peak`, `:average` and `:last`; for a dot of another name, a
+filled marker of the style's others no filled dot of the style's in `dots` has, taken in
+turn by its place among such dots, so that none looks like another while the style has
+markers left, and repeating past its last.
 """
 function _rank_dot_look(dot::Symbol, dots)
-    haskey(_STYLE.rankplot.dots, dot) && return _STYLE.rankplot.dots[dot]
-    others = [name for name in dots if !haskey(_STYLE.rankplot.dots, name)]
-    markers = _STYLE.rankplot.other_dots
+    looks = _STYLE.rankplot.dots
+    haskey(looks, dot) && return looks[dot]
+    taken = [
+        looks[name].marker for name in dots if haskey(looks, name) && looks[name].filled
+    ]
+    markers = [marker for marker in _STYLE.rankplot.other_dots if marker ∉ taken]
+    others = [name for name in dots if !haskey(looks, name)]
     turn = something(findfirst(==(dot), others), 1)
     return (; marker=markers[mod1(turn, length(markers))], filled=true)
 end
@@ -251,8 +264,8 @@ end
     rankplot!(axis, names, values; <keyword arguments>)
     rankplot!(axis, run::ChipRun[, selection]; <keyword arguments>)
 
-Draw a [`rankplot`](@ref) into `axis` and return the plot; into an axis that holds a ranking,
-as a run compared against, on its rows.
+Draw a [`rankplot`](@ref) into `axis` and return the plot; into an axis that holds a
+ranking, as a run compared against, on its rows.
 """
 function rankplot!(
     axis::Makie.Axis,
@@ -411,9 +424,9 @@ end
 """
     _rank_legend!(axis)
 
-Put to the right of `axis` a legend of the rankings in it, in place of the one there: each dot
-of the first by its marker, each limit it draws by its dotted mark and its dot's marker, and
-each run compared against by its translucent dot and dashed line, named by its `label`.
+Put to the right of `axis` a legend of the rankings in it, in place of the one there: each
+dot of the first by its marker, each limit it draws by its dotted mark and its dot's marker,
+and each run compared against by its translucent dot and dashed line, named by its `label`.
 """
 function _rank_legend!(axis)
     rankings = [plot for plot in axis.scene.plots if plot isa RankPlot]

@@ -63,6 +63,24 @@ end
         @test_throws "expected limits by dot" CalvanaPlots._row_limits(
             Dict("GPU" => 95), ["GPU"], ["GPU"], [:peak]
         )
+        @testset "also under a key that names no row" begin
+            @test_throws "expected limits by dot" CalvanaPlots._row_limits(
+                Dict("zzz" => 95), ["GPU"], ["GPU"], [:peak]
+            )
+        end
+    end
+    @testset "a limit that is not a number is refused, naming its key and dot" begin
+        for limit in ("95", nothing, missing)
+            @test_throws "the limit of \"GPU\" on :peak" CalvanaPlots._row_limits(
+                Dict("GPU" => (peak=limit,)), ["GPU"], ["GPU"], [:peak]
+            )
+        end
+    end
+    @testset "two patterns of one length: the first by its text, the other not warned" begin
+        limits = Dict("/A*" => (peak=1.0,), "/*B" => (peak=2.0,))
+        found = @test_logs CalvanaPlots._row_limits(limits, ["AB"], ["/AB"], [:peak])
+        @test found == [2.0;;]  # "/*B" sorts before "/A*"
+        @test CalvanaPlots._limit_keys(limits) == ["/*B", "/A*"]
     end
     @testset "a key by a row's bare name, its path differing" begin
         found = CalvanaPlots._row_limits(
@@ -141,5 +159,20 @@ end
         steps = lines[:, 2:end]
         @test ranks.values[:, 2] == vec(maximum(steps; dims=2))
         @test ranks.values[:, 1] ≈ vec(sum(steps; dims=2)) ./ size(steps, 2)
+    end
+    @testset "a power, which has no start, over every Step" begin
+        power = CalvanaPlots.POWER
+        ranked = CalvanaPlots._run_rank_values(
+            run, nothing, power, nothing, [:peak, :average]
+        )
+        power_lines = CalvanaPlots._run_group_series(
+            run,
+            CalvanaPlots._run_groups(run, nothing).members,
+            power,
+            CalvanaPlots._default_reduction(power),
+            false,
+        ).values
+        @test ranked.values[:, 1] == vec(maximum(power_lines; dims=2))
+        @test ranked.values[:, 2] ≈ vec(sum(power_lines; dims=2)) ./ size(power_lines, 2)
     end
 end

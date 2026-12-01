@@ -14,8 +14,8 @@
 
 Draw, over time, how far the worst group stands from the others: the lead, the distance from
 the worst group to the median of all the groups, the worst one included. The line takes the
-colour of the group that leads, the colour a [`groupplot`](@ref) of the same groups gives it,
-also where other lines share the axis, and the legend names the groups that lead at some
+colour of the group that leads, the colour a [`groupplot`](@ref) of the same groups gives
+it, also where other lines share the axis, and the legend names the groups that lead at some
 time. `leadplot` returns the figure, the axis and the plot; given a `position`, such as
 `figure[1, 2]`, it draws there and returns the axis and the plot; `leadplot!` draws into an
 existing axis and returns the plot.
@@ -112,8 +112,8 @@ end
 """
     _plot_lead!(axis, times, values, names, quantity, attributes) -> GroupPlot
 
-Draw the lead of the groups whose values are the rows of `values` into `axis`: one line in the
-colour of the group that leads at each time, each group's colour its turn in the group
+Draw the lead of the groups whose values are the rows of `values` into `axis`: one line in
+the colour of the group that leads at each time, each group's colour its turn in the group
 colours, named by `names`; with a warning where fewer than two groups are given.
 """
 function _plot_lead!(axis, times, values, names, quantity, attributes)

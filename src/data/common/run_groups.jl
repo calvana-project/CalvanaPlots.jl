@@ -12,9 +12,9 @@
 Return, for each group of `members`, a vector of the *Tiles* or series it holds, its values
 at each of `nsteps` *Steps* reduced to one by `reduction`, as a matrix of one row per group
 and one column per *Step*; and where `band` is set, each group's lowest and highest value at
-each *Step*, in matrices of the same shape, `nothing` otherwise. `column(step)` returns every
-value at a *Step*, indexed by the numbers `members` holds. A group holding nothing is `NaN`
-throughout, a gap in its line.
+each *Step*, in matrices of the same shape, `nothing` otherwise. `column(step)` returns
+every value at a *Step*, indexed by the numbers `members` holds. A group holding nothing is
+`NaN` throughout, a gap in its line.
 
 `reduction` is given a copy of a group's values, made into one buffer for each group, so
 that a reduction that changes its argument, such as `sort!`, leaves the values it was given
@@ -114,8 +114,8 @@ function _run_group_series(run::ChipRun, members, quantity::Quantity, reduction,
     end
     return throw(
         ArgumentError(
-            "a group's line reads temperature and power from a run, not $(quantity.name); " *
-            "give other values as times and a matrix",
+            "a group's line reads temperature and power from a run, " *
+            "not $(quantity.name); give other values as times and a matrix",
         ),
     )
 end

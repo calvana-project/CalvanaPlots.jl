@@ -63,6 +63,12 @@ end
             Makie.Point2f(85, positions[1] - half), Makie.Point2f(85, positions[1] + half)
         ]
         average_top, peak_top = scatters(plot)[3:4]
+        @test Makie.to_value(average_top.strokewidth) ≈
+            CalvanaPlots._STYLE.rankplot.limit_strokewidth
+        @test all(
+            ≈(CalvanaPlots._STYLE.rankplot.limit_markersize),
+            Makie.to_value(peak_top.markersize),
+        )
         @test Makie.to_value(average_top.arg1)[1] ≈
             Makie.Point2f(limits[1, 1], positions[1] + half)
         @test Makie.to_value(average_top.color) ==
@@ -112,6 +118,18 @@ end
     custom = rankplot(RANK_NAMES, RANK_VALUES; dots=[:p50, :p95]).plot
     markers = [Makie.to_value(scatter.marker) for scatter in scatters(custom)]
     @test markers[1] !== markers[2]
+    @testset "a dot of another name never looks like a dot of the style's" begin
+        looks(dots) = [CalvanaPlots._rank_dot_look(dot, dots) for dot in dots]
+        @test allunique(looks([:peak, :p95]))
+        @test allunique(looks([:average, :last, :a, :b]))
+        # The average's circle is hollow, so a filled circle is still a look of its own.
+        @test looks([:average, :p50, :p95]) == [
+            (; marker=:circle, filled=false),
+            (; marker=:circle, filled=true),
+            (; marker=:rect, filled=true),
+        ]
+        @test [look.marker for look in looks([:peak, :p50])] == [:circle, :rect]
+    end
 end
 
 @testset "with no limits, the worst first, or the order given" begin
@@ -157,10 +175,15 @@ end
         @test_logs (:warn, r"not used") rankplot!(
             axis, ["GPU"], [69.0 87.0]; dots=[:average, :peak], sort=:peak
         )
+        @test_logs (:warn, r"not used") rankplot!(
+            axis, ["GPU"], [69.0 87.0]; dots=[:average, :peak], limits=RANK_LIMITS
+        )
     end
     join = first(filter(child -> child isa Makie.LineSegments, compared.plots))
     @test Makie.to_value(join.linestyle) ==
         drawn_linestyle(CalvanaPlots._STYLE.compared_linestyle)
+    @test Makie.to_color(Makie.to_value(join.color)).alpha ≈
+        CalvanaPlots._STYLE.compared_alpha
     @test Makie.to_value(scatters(compared)[2].color).alpha ≈
         CalvanaPlots._STYLE.compared_alpha
     @testset "the legend names the run compared against" begin
@@ -170,14 +193,36 @@ end
             axis, ["GPU"], [69.0 87.0]; dots=[:average, :peak], label="before the fix"
         )
         legend = CalvanaPlots._legend_of(axis)
-        @test last([entry.label[] for entry in legend.entrygroups[][1][2]]) == "before the fix"
+        entries = legend.entrygroups[][1][2]
+        @test last([entry.label[] for entry in entries]) == "before the fix"
         @test count(block -> block isa Makie.Legend, figure.content) == 1
+        compared_line = first(last(entries).elements)
+        @test Makie.to_color(Makie.to_value(compared_line.linecolor)).alpha ≈
+            CalvanaPlots._STYLE.compared_alpha
+        @test Makie.to_value(compared_line.linestyle) ==
+            CalvanaPlots._STYLE.compared_linestyle
+    end
+    @testset "the legend keeps the first ranking's dots" begin
+        rankplot!(axis, ["GPU"], [69.0 87.0]; dots=[:p50, :p95])
+        labels = [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ]
+        @test labels[1:2] == ["average", "peak"]
     end
     @testset "a row the first does not have is left out, with a warning" begin
         @test_logs (:warn, r"NPU") rankplot!(
             axis, ["NPU"], [60.0 70.0]; dots=[:average, :peak]
         )
     end
+end
+
+@testset "drawn into an axis of the caller's, no legend, a compared run included" begin
+    figure = Makie.Figure()
+    axis = Makie.Axis(figure[1, 1])
+    rankplot!(axis, RANK_NAMES, RANK_VALUES; dots=[:average, :peak])
+    rankplot!(axis, ["GPU"], [69.0 87.0]; dots=[:average, :peak])
+    @test CalvanaPlots._legend_of(axis) === nothing
+    @test !any(block -> block isa Makie.Legend, figure.content)
 end
 
 @testset "from a run, its groups' dots, in the unit shown" begin
@@ -191,6 +236,7 @@ end
     @test size(rankplot(run; dots=[:last]).plot.values[], 2) == 1
     @test_throws ArgumentError rankplot(run; quantity=:temperature)
     @test_throws ArgumentError rankplot(run; quantity=nothing)
+    @test rankplot(run; axis=(xlabel="mine",)).axis.xlabel[] == "mine"
 end
 
 @testset "drawn into a cell of a figure, with its legend beside it" begin
