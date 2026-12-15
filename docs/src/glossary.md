@@ -9,6 +9,7 @@ what the engine's glossary says; each term below links to its entry there.
 | *Boundary Tile* | [compile](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-compile) |
 | *Datum* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Elevation* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
+| *Interface* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Layer* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Leaf* | [the tree](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-tree) |
 | *Material* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
@@ -43,6 +44,9 @@ docstrings; they are written plainly.
 | lane | one row of a chart over time, holding a bar for each interval of one core, group or other thing, coloured by what the interval is |
 | interval | a stretch of time with a start, a stop and a category, one bar in a lane |
 | excursion | a stretch over a limit, from the line's crossing of it until it is back a gate inside it, 3 K for a temperature: a line wobbling at its limit makes one excursion, not one per wobble |
+| section | a chip's stack seen from the side: each *Layer* a band, each *Interface* a line on the face between two, a *Layer* held at a fixed temperature a line beyond the end it meets |
+| column (of a section) | a region seen from above, such as a block's, projected through every *Layer* of a section; its value on a *Layer* is the mean of the *Tiles* it crosses, each weighted by the area it shares with them |
+| profile | a column's values drawn across a section, a dot on each *Layer*'s band, the dots joined in order of height |
 | gate | how far inside its limit a line has to return before its next crossing counts as a new excursion |
 | rise | how fast a line reached its limit: the time from last standing a band inside the limit, 10 K for a temperature, to crossing it |
 | moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |

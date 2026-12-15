@@ -2,8 +2,9 @@
 
 Internal names that turn the engine's data into the numbers a figure needs, free of Makie:
 each *Layer*'s geometry, the quantities, one value per *Tile*, how *Tiles* are grouped, the
-units values are shown in, the downsampling of a long series, and a run's series. They are
-not part of the API and may change in any release.
+units values are shown in, the downsampling of a long series, a run's series, and where a
+section draws each *Layer* and a column's values. They are not part of the API and may
+change in any release.
 
 ```@autodocs
 Modules = [CalvanaPlots]
@@ -24,5 +25,7 @@ Pages = [
     "data/maps/moments.jl",
     "data/ranks/rank_values.jl",
     "data/lanes/lane_intervals.jl",
+    "data/sections/section_levels.jl",
+    "data/sections/section_columns.jl",
 ]
 ```

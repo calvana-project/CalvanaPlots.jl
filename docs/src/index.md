@@ -143,6 +143,27 @@ counts it. `plot.totals[]` holds, for each block, how many excursions, the time 
 limit and the fastest rise to it. A lane that changes more often than the screen can show
 is drawn as it can be shown, a crossing of a limit never lost.
 
+## The stack from the side
+
+[`sectionplot`](@ref) draws a chip's stack from the side: each [*Layer*](@ref "Glossary") a
+band, named with its thickness, each *Interface* a dashed line on the face it lies on, and
+the ambient air a line beyond the end of the stack, with its temperature. The bands are
+equally high unless `heights=:thickness` asks for each as thick as it is. From a run, a
+profile goes up each column asked for, at a moment, a dot on each band, with the rise
+between two dots written beside the first profile:
+
+```julia
+sectionplot(chip, catalog)                                             # the stack alone
+sectionplot(run, chip; columns=["/GPU/SM0", :hottest, :average], moment=:last)
+```
+
+A column is the region of a block, or of the hottest *Tile*, projected through every
+*Layer*; its value on a *Layer* is the mean of the *Tiles* it crosses, weighted by the area
+each shares with it, so the column keeps its width however a *Layer* above is cut, and a
+finer cut changes its value only by the finer detail it shows. The dots are the
+temperatures the model holds, one at the middle of each *Layer*; the line between two is
+only a join.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
