@@ -164,3 +164,31 @@ end
         CalvanaPlots.ParetoPlot, PARETO_SPEEDS, PARETO_PEAKS
     ) === Makie.Axis
 end
+
+@testset "paretoplot refuses a limit that is not a number" begin
+    # A string or a tuple failed with a MethodError naming nothing.
+    @test_throws "expected one number on the cost" paretoplot(
+        PARETO_SPEEDS, PARETO_PEAKS; limit="95"
+    )
+    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; limit=(95, 90))
+end
+
+@testset "paretoplot writes the last name of the front on its left, inside the axis" begin
+    (; plot) = draw()
+    names = only(
+        child for child in children(plot, Makie.Text) if "A1" in string.(child.text[])
+    )
+    @test [align[1] for align in names.align[]] == [:left, :left, :left, :right]
+end
+
+@testset "paretoplot cuts a long name to the style's width; hovering gives it whole" begin
+    long = "a run named at much greater length than fits"
+    (; plot) = paretoplot([1.0, 2.0], [80.0, 90.0]; names=["short", long])
+    written = only(
+        child for child in children(plot, Makie.Text) if "short" in string.(child.text[])
+    )
+    cut = last(written.text[])
+    @test endswith(cut, "…") && startswith(long, chop(cut))
+    marked = only(dot for dot in children(plot, Makie.Scatter) if length(dot[1][]) == 2)
+    @test startswith(marked.inspector_label[](marked, 2, marked[1][][2]), long)
+end

@@ -31,6 +31,9 @@ The look of every figure:
 - `crowded_group` and `crowded_alpha`: a group of more lines than `crowded_group` draws
   them at `crowded_alpha`, so that they read as one band.
 - `markersize`, the size of a measurement's markers, in pixels.
+- `name_max_width`, the widest a name written beside a mark may be, in pixels, and
+  `glyph_width`, the width of an average glyph as a fraction of the font's size, which
+  together say how many characters such a name keeps.
 - `label_fontsize` and `hint_color`, the size of a small label and the colour of a hint;
   `title_font`, the font of a section's title.
 - `legend_max_entries`, the most entries a legend is shown with by default.
@@ -92,6 +95,11 @@ const _STYLE = (;
     crowded_group=10,
     crowded_alpha=0.4,
     markersize=6,
+    # A name written beside a mark is cut past this width, in pixels, reckoned at an
+    # average glyph of 0.6 of the font's size, so that long names do not run over the
+    # figure.
+    name_max_width=120,
+    glyph_width=0.6,
     label_fontsize=12,
     hint_color=:gray40,
     title_font=:bold,
@@ -159,3 +167,16 @@ style's other quantity.
 """
 _look(quantity::Quantity) = get(_STYLE.quantities, quantity.name, _STYLE.other_quantity)
 _look(::Nothing) = _STYLE.other_quantity
+
+"""
+    _fitted_name(name::AbstractString, fontsize::Real) -> String
+
+Return `name` as written beside a mark at `fontsize`: whole where it fits the style's
+`name_max_width`, reckoned at `glyph_width` of the size per character, and otherwise cut,
+its last kept character replaced by `…`. At least one character is kept before the `…`.
+"""
+function _fitted_name(name::AbstractString, fontsize::Real)
+    keep = max(2, floor(Int, _STYLE.name_max_width / (_STYLE.glyph_width * fontsize)))
+    length(name) <= keep && return String(name)
+    return first(name, keep - 1) * "…"
+end

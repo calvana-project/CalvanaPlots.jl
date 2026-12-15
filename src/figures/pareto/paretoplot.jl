@@ -31,8 +31,10 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
 - `limit` is a limit on the cost, a dotted line; a run past it, on the side that is worse,
   is drawn translucent and left off the front.
 - `names` names the runs, one per run, a vector or a tuple, `run 1`, `run 2`, … where none
-  are given; those of the front are written beside them, and hovering a run names it with
-  its gain and cost, in their units.
+  are given. Those of the front are written beside them, on the right, the last on the left
+  so that the axis's edge does not cut it, each cut with `…` past the width the package's
+  style allows a written name at its size; hovering a run names it whole, with its gain and
+  cost in their units.
 - The axes are labelled by `gain_label` and `cost_label`, or by their quantity where none is
   given.
 
@@ -42,7 +44,7 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
 
 - `DimensionMismatch` for `costs` or `names` with not one per gain.
 - `ArgumentError` for a quantity that is not a [`Quantity`](@ref), a `front` other than
-  `:line` or `:steps`, and `names` given as one string.
+  `:line` or `:steps`, a `limit` that is not a number, and `names` given as one string.
 
 # Examples
 ```jldoctest
@@ -108,6 +110,13 @@ function Makie.plot!(plot::ParetoPlot)
     gain_better = _better(gain_quantity, :higher)
     cost_better = _better(cost_quantity, :lower)
     limit = Makie.to_value(plot.limit)
+    limit === nothing ||
+        limit isa Real ||
+        throw(
+            ArgumentError(
+                "limit is $(repr(limit)); expected one number on the cost, such as 95"
+            ),
+        )
     over = [_over_limit(cost, limit, cost_better) for cost in costs]
     front = _pareto_front(gains, costs, .!over, gain_better, cost_better)
     Makie.add_constant!(plot.attributes, :front_runs, front)
@@ -157,12 +166,16 @@ function Makie.plot!(plot::ParetoPlot)
             markersize=_STYLE.rankplot.markersize,
             inspector_label=(_, k, _) -> label(front[k]),
         )
+        # Each name on the right of its dot, but the last, at the highest gain, near the
+        # axis's right edge, which is written on its left so that the edge does not cut it.
+        last_run = length(front)
+        fontsize = Makie.to_value(plot.name_fontsize)
         Makie.text!(
             plot,
             point.(front);
-            text=names[front],
-            align=(:left, :top),
-            offset=(5, -3),
+            text=[_fitted_name(names[run], fontsize) for run in front],
+            align=[(k == last_run ? :right : :left, :top) for k in eachindex(front)],
+            offset=[(k == last_run ? -5 : 5, -3) for k in eachindex(front)],
             color,
             fontsize=plot.name_fontsize,
             inspectable=false,

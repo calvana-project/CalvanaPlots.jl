@@ -55,3 +55,15 @@ end
     @test style.markersize == 6
     @test style.no_value === :gray75
 end
+
+@testset "a written name is cut past the style's width, at its font size" begin
+    fitted = CalvanaPlots._fitted_name
+    @test fitted("GPU", 12) == "GPU"
+    keep = floor(
+        Int, CalvanaPlots._STYLE.name_max_width / (CalvanaPlots._STYLE.glyph_width * 12)
+    )
+    long = repeat("x", keep + 5)
+    @test length(fitted(long, 12)) == keep && endswith(fitted(long, 12), "…")
+    @test length(fitted(long, 24)) < length(fitted(long, 12))  # larger type, fewer letters
+    @test fitted(long, 10_000) == "x…"  # one letter kept at least
+end
