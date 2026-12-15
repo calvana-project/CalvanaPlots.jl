@@ -106,6 +106,55 @@ end
     end
 end
 
+@testset "stack_geometry places each Layer at its Elevation from the Datum" begin
+    description = parse_config("""
+        vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
+        materials:
+          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+          copper: {conductivity: 400, density: 8960, specific_heat: 385}
+          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+        stack:
+          - {layer: BOARD, material: copper, thickness: 2, below: BASE}
+          - {layer: BASE, material: silicon, thickness: 0.5, datum: true}
+          - {layer: LEFT, material: silicon, thickness: 0.2, on: BASE}
+          - {layer: RIGHT, material: silicon, thickness: 0.2, on: BASE}
+          - {layer: AMBIENT, material: air, thickness: 1, on: LEFT}
+        voltage_domains: {VDD: "**"}
+        clock_domains: {CLK: "**"}
+        power_models: {default: "**"}
+        tree:
+          - socket: S0
+            contains: [{block: CORE_0}, {block: CORE_1}]
+        """)
+    floorplan = parse_floorplan("""
+        floorplan:
+          - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+          - {layer: BOARD, extent: [0, 0, 20, 10]}
+          - {layer: BASE, extent: [0, 0, 20, 10]}
+          - layer: LEFT
+            extent: [0, 0, 10, 10]
+            contains: [{path: /S0/CORE_0, footprint: [1, 1, 5, 7]}]
+          - layer: RIGHT
+            extent: [10, 0, 20, 10]
+            contains: [{path: /S0/CORE_1, footprint: [11, 1, 15, 7]}]
+        """)
+    (; chip, catalog) = compile_chip(description, floorplan)
+    stack = stack_geometry(chip, catalog)
+    bottom = Dict(layer.name => layer.bottom for layer in stack)
+
+    @test [layer.name for layer in stack] == [:BOARD, :BASE, :LEFT, :RIGHT, :AMBIENT]
+    @testset "a Layer below the Datum is not measured from the lowest Layer" begin
+        @test bottom[:BOARD] ≈ -2.0
+        @test bottom[:BASE] == 0.0
+    end
+    @testset "two Layers side by side are not stacked one above the other" begin
+        @test bottom[:LEFT] ≈ 0.5
+        @test bottom[:RIGHT] ≈ 0.5
+        drawn = CalvanaPlots._drawn_levels(stack, 0, 0)
+        @test drawn[3].bottom ≈ drawn[4].bottom
+    end
+end
+
 @testset "stack_geometry refuses longer codes and leaves, not only shorter" begin
     square = AARegion(AARect(0, 0, 1, 1))
     @test_throws DimensionMismatch stack_geometry([square], [1, 2], DIE_AND_AIR)

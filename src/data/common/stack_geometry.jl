@@ -138,14 +138,11 @@ end
     stack_geometry(chip::CompiledChip, catalog::CompiledCatalog) -> Vector{LayerGeometry}
 
 Group the *Tiles* of a compiled chip by *Layer*, lowest *Layer* first, as the boxes a 3D
-view draws. `chip` and `catalog` are what `compile_chip` returns. A *Layer* is `fixed` where
-its *Material*'s density or specific heat is infinite, and each *Tile* carries its *Leaf*'s
+view draws. `chip` and `catalog` are what `compile_chip` returns. Each *Layer*'s `bottom`
+is its *Elevation*, measured from the *Datum*, so a *Layer* below the *Datum* has a
+negative one, and two *Layers* side by side share theirs. A *Layer* is `fixed` where its
+*Material*'s density or specific heat is infinite, and each *Tile* carries its *Leaf*'s
 path.
-
-!!! note "Layers side by side are drawn stacked"
-    `bottom` is measured from the lowest *Layer*'s bottom face, not from the *Datum*, and
-    each *Layer* sits on top of the *Layer* coded below it, so two *Layers* side by side at
-    one *Elevation* are drawn one above the other.
 
 # Examples
 ```jldoctest
@@ -158,6 +155,7 @@ julia> description = parse_config(\"\"\"
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
+         - {layer: BOARD, material: copper, thickness: 2, below: DIE}
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
@@ -173,6 +171,7 @@ julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
          - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}
+         - {layer: BOARD, extent: [0, 0, 20, 10]}
          - layer: DIE
            extent: [0, 0, 20, 10]
            contains:
@@ -185,57 +184,33 @@ julia> (; chip, catalog) = compile_chip(description, floorplan);
 julia> stack = stack_geometry(chip, catalog);
 
 julia> [geometry.name for geometry in stack]
-3-element Vector{Symbol}:
+4-element Vector{Symbol}:
+ :BOARD
  :DIE
  :SINK
  :AMBIENT
 
-julia> [geometry.bottom for geometry in stack]
-3-element Vector{Float64}:
- 0.0
- 0.7
- 5.7
+julia> [geometry.bottom for geometry in stack]  # the board lies below the Datum
+4-element Vector{Float64}:
+ -2.0
+  0.0
+  0.7
+  5.7
 
 julia> last(stack).fixed  # the ambient air
 true
 ```
 """
 function stack_geometry(chip::CompiledChip, catalog::CompiledCatalog)
-    (; names, bottoms) = _to_be_deleted_layer_names_and_bottoms(chip, catalog)
-    layers = map(eachindex(names)) do code
-        (; thickness, density, specific_heat) = layer_properties(chip, code)
+    names = declared_symbols(catalog, Layer)
+    layers = map(1:nlayers(chip)) do code
+        (; elevation, thickness, density, specific_heat) = layer_properties(chip, code)
         fixed = isinf(density) || isinf(specific_heat)
-        return (; name=names[code], bottom=bottoms[code], thickness, fixed)
+        return (; name=names[code], bottom=elevation, thickness, fixed)
     end
     codes = [layer(chip, tile) for tile in 1:ntiles(chip)]
     leaves = [leafpath(catalog, tile) for tile in 1:ntiles(chip)]
     return stack_geometry(regions(chip), codes, layers; leaves)
-end
-
-# A placeholder, to be deleted once the engine publishes each Layer's Elevation and names a
-# Layer by its code; `stack_geometry` then reads those instead. Until then it works them out
-# of the compiled chip alone, which is exact for a stack where each Layer rests on the one
-# coded just below it, and wrong in three cases: two Layers side by side at one Elevation
-# are stacked instead; Elevations are measured from the lowest Layer rather than from the
-# Datum; and a Layer with no Tiles above the highest code a Tile carries is not counted.
-"""
-    _to_be_deleted_layer_names_and_bottoms(chip, catalog)
-        -> @NamedTuple{names::Vector{Symbol}, bottoms::Vector{Float64}}
-
-Return each *Layer*'s name and the *Elevation* of its bottom face, by code, as far as the
-compiled chip shows them. A *Layer* with no *Tiles* is named by its code.
-"""
-function _to_be_deleted_layer_names_and_bottoms(
-    chip::CompiledChip, catalog::CompiledCatalog
-)
-    count = maximum(tile -> layer(chip, tile), 1:ntiles(chip); init=0)
-    names = [Symbol("layer ", code) for code in 1:count]
-    for tile in 1:ntiles(chip)
-        names[layer(chip, tile)] = layername(catalog, tile)
-    end
-    thickness = [layer_properties(chip, code).thickness for code in 1:count]
-    bottoms = cumsum([0.0; thickness[1:(end - 1)]])
-    return (; names, bottoms)
 end
 
 """
