@@ -19,7 +19,8 @@ const _SECTION_HEIGHTS = (:equal, :thickness)
 
 Return where a section draws each *Layer* of `stack`, by position: `bands`, the drawn bottom
 and top of each *Layer* not held at a fixed temperature, `NaN` for a held one; `held`, the
-height of the line each held *Layer* is drawn as, beyond the end of the stack it meets, `NaN`
+height of the line each held *Layer* is drawn as, beyond the end of the stack it meets,
+`NaN`
 for the others and for all where no *Layer* is left that is not held; and `low` and `high`,
 the heights the drawing spans, a little beyond the stack and its held lines, room for a
 held line left only at an end that has one. `heights` is `:equal` or `:thickness`.
@@ -112,11 +113,14 @@ end
 """
     _difference_unit(quantity) -> String
 
-Return the unit a difference of `quantity` is written in: `K` for a temperature, whatever
-unit it is shown in; the quantity's own unit otherwise; none for plain numbers.
+Return the unit a difference of `quantity`'s shown values is written in: `K` for a
+temperature shown in degrees of a kelvin's size, as °C or K are; the unit it is shown in
+otherwise; none for plain numbers.
 """
 _difference_unit(::Nothing) = ""
-_difference_unit(quantity::Quantity) = quantity.name === :temperature ? "K" : quantity.unit
+function _difference_unit(quantity::Quantity)
+    return quantity.name === :temperature && quantity.scale == 1 ? "K" : quantity.unit
+end
 
 """
     _short_number(value::Real) -> String
@@ -125,5 +129,7 @@ Return `value` to three significant digits, written without a trailing `.0`.
 """
 function _short_number(value::Real)
     rounded = round(value; sigdigits=3)
-    return isinteger(rounded) ? string(Int(rounded)) : string(rounded)
+    # Past an Int's range a whole number is written as a float, 1.0e19, not converted.
+    whole = isinteger(rounded) && abs(rounded) < typemax(Int)
+    return whole ? string(Int(rounded)) : string(rounded)
 end

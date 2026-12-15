@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A column through a chip's stack, free of any plotting library: a region seen from above,
-# projected through every Layer, and each Layer's value over it. The value is the mean of the
-# Tiles the region crosses, weighted by the Area each shares with it: a Tile's value is one
-# number spread over the Tile, so this is the exact mean of that patchwork over the region,
-# and cutting a Layer finer changes it only by the finer detail it shows. Following the
-# vertical links from the region's Tiles instead would widen the column at each Layer by
-# however that Layer is cut.
+# projected through every Layer, and each Layer's value over it. The value is the mean of
+# the Tiles the region crosses, weighted by the Area each shares with it: a Tile's value is
+# one number spread over the Tile, so this is the exact mean of that patchwork over the
+# region, and cutting a Layer finer changes it only by the finer detail it shows. Following
+# the vertical links from the region's Tiles instead would widen the column at each Layer
+# by however that Layer is cut.
 
 """
     _column_values(stack::AbstractVector{LayerGeometry}, values::AbstractVector{<:Real},
@@ -31,6 +31,9 @@ function _column_values(
             isnan(value) && continue
             shared =
                 region === nothing ? area(rect) : area(intersect(AARegion(rect), region))
+            # A Tile the region misses takes no part, even with an infinite value, which
+            # would make its zero weight a NaN.
+            iszero(shared) && continue
             total += shared * value
             weight += shared
         end
@@ -54,10 +57,11 @@ function _column_region(stack::AbstractVector{LayerGeometry}, tiles)
 end
 
 """
-    _hottest_tile(stack::AbstractVector{LayerGeometry}, values::AbstractVector{<:Real}) -> Int
+    _hottest_tile(stack::AbstractVector{LayerGeometry}, values::AbstractVector{<:Real})
+        -> Int
 
 Return the *Tile* of largest value among those not held at a fixed temperature, `NaN`
-values left out.
+values left out; of several with that value, the first in `stack`'s order.
 
 Throws `ArgumentError` where no such *Tile* has a value.
 """

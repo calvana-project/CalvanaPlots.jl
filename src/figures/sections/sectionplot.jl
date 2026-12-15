@@ -15,15 +15,16 @@
 
 Draw a chip's stack seen from the side, its lowest *Layer* at the bottom, and a value's
 profile through it up each column asked for. `sectionplot` returns the figure, the axis and
-the plot, with a legend of the columns to the right; given a `position`, such as
+the plot, with a legend of the columns to the right where there are no more than the
+package's style allows a legend, ten; given a `position`, such as
 `figure[1, 2]`, it draws there and returns the axis and the plot; `sectionplot!` draws into
 an existing axis and returns the plot.
 
 - **Each *Layer* is a band**, named with its thickness, in the unit that reads best for the
-  stack, such as mm; from `layers`, what [`stack_geometry`](@ref) returns, in the documents'
-  unit. `heights=:equal`, the default, draws every band as high as the next; `heights=:thickness`
-  draws each as thick as it is. Two *Layers* side by side are drawn over one another, at one
-  height.
+  stack, such as mm; from `layers`, what [`stack_geometry`](@ref) returns, in the
+  documents' unit. `heights=:equal`, the default, draws every band as high as the next;
+  `heights=:thickness` draws each as thick as it is. Two *Layers* side by side are drawn
+  over one another, at one height.
 - **Each *Interface* is a dashed line** on the face between the two *Layers* it joins, named
   with its thickness, and takes no height.
 - **A *Layer* held at a fixed temperature is a line**, beyond the end of the stack it meets,
@@ -31,7 +32,12 @@ an existing axis and returns the plot.
 - **A profile is a dot on each *Layer*'s band**, at its middle, the dots joined in order of
   height; a *Layer* with no value has no dot, and the line breaks there. Beside the first
   profile's segments, `rises=true` writes the difference between their ends, a quarter of
-  the way from the upper end, off the face between them: in K for a temperature.
+  the way from the upper end, off the face between them: in K for a temperature in °C or K,
+  in the unit shown otherwise.
+
+`plot.band_names[]` and `plot.held_names[]` hold the names written on the bands and on the
+held *Layers*' lines, lowest first, and `plot.section_limits[]` the span drawn, across and
+up, which `sectionplot` gives its axis.
 
 From `layers`, `profiles` gives each profile's name paired with one value per *Layer*, in
 the engine's unit of `quantity`, and `interfaces` each *Interface*'s `lower` and `upper`
@@ -97,7 +103,7 @@ Makie.@recipe SectionPlot (layers,) begin
     interfaces = @NamedTuple{lower::Int, upper::Int, thickness::Float64}[]
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
-    "`:equal` to draw every band as high as the next, `:thickness` to draw each as thick as it is."
+    "`:equal` to draw the bands equally high, `:thickness` to draw each as thick as it is."
     heights = :equal
     "Whether the differences along the first profile are written beside it."
     rises = true
@@ -137,6 +143,9 @@ function Makie.plot!(plot::SectionPlot)
     end
     interfaces = Makie.to_value(plot.interfaces)
     left, right = _section_xrange(profiles)
+    Makie.add_constant!(
+        plot.attributes, :section_limits, ((left, right), (levels.low, levels.high))
+    )
     thickness = _thickness_text(stack, interfaces, Makie.to_value(plot.metres_per_unit))
 
     solid = findall(geometry -> !geometry.fixed, stack)
@@ -197,7 +206,8 @@ function Makie.plot!(plot::SectionPlot)
     )
     # A line above the stack is named below it, one below above it, so that every name
     # stays inside the span the axis is given.
-    above = [levels.held[k] > levels.bands[first(solid)].bottom for k in held]
+    lowest = minimum(k -> levels.bands[k].bottom, solid; init=0.0)
+    above = [levels.held[k] > lowest for k in held]
     Makie.text!(
         plot,
         [Makie.Point2f(left, levels.held[k]) for k in held];
@@ -400,6 +410,8 @@ plot.
 """
 function _sectionplot_in!(layout, axis, layers, attributes)
     quantity = get(attributes, :quantity, nothing)
+    # Checked here as well as in the recipe: the axis label reads the quantity first.
+    _check_quantity(quantity)
     profiles = get(attributes, :profiles, Pair{String,Vector{Float64}}[])
     xlabel = quantity === nothing ? "" : "$(quantity.label) ($(quantity.unit))"
     ax = Makie.Axis(
@@ -414,11 +426,7 @@ function _sectionplot_in!(layout, axis, layers, attributes)
         axis...,
     )
     plot = sectionplot!(ax, layers; attributes...)
-    levels = _section_levels(layers, get(attributes, :heights, :equal))
-    shown = [
-        name => _to_shown_unit!(Vector{Float64}(v), quantity) for (name, v) in profiles
-    ]
-    Makie.limits!(ax, _section_xrange(shown), (levels.low, levels.high))
+    Makie.limits!(ax, plot.section_limits[]...)
     if 1 <= length(profiles) <= _STYLE.legend_max_entries
         palette = _group_colors()
         elements = [

@@ -159,7 +159,8 @@ sectionplot(run, chip; columns=["/GPU/SM0", :hottest, :average], moment=:last)
 
 A column is the region of a block, or of the hottest *Tile*, projected through every
 *Layer*; its value on a *Layer* is the mean of the *Tiles* it crosses, weighted by the area
-each shares with it, so it stays the same however a *Layer* above is cut. The dots are the
+each shares with it, so the column keeps its width however a *Layer* above is cut, and a
+finer cut changes its value only by the finer detail it shows. The dots are the
 temperatures the model holds, one at the middle of each *Layer*; the line between two is
 only a join.
 

@@ -5,7 +5,7 @@ include(joinpath(@__DIR__, "..", "..", "data", "sections", "sections_setup.jl"))
 include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
 
 using CalvanaEngine.Catalog: tiles
-using CalvanaPlots: _chip_interfaces, _section_levels
+using CalvanaPlots: _chip_interfaces, _section_levels, _section_xrange
 
 """
     profile_lines(plot)
@@ -27,7 +27,8 @@ function texts(plot)
     )
 end
 
-const PLOT_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)  # BOARD DIE SINK AMBIENT
+# BOARD, DIE, SINK, AMBIENT
+const PLOT_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
 
 @testset "sectionplot from a chip: the bands and Interfaces named, no profile" begin
     (; plot) = sectionplot(SECTION_CHIP.chip, SECTION_CHIP.catalog)
@@ -53,6 +54,7 @@ end
     profiles = ["centre" => [300.0, NaN, 315.0, 318.15]]
     (; plot) = sectionplot(PLOT_STACK; profiles)
     @test isnan(only(profile_lines(plot))[2][1])
+    @test !any(contains("NaN"), texts(plot))  # no rise to or from the missing dot
 end
 
 @testset "sectionplot: the rises of the first profile, off the faces between bands" begin
@@ -69,6 +71,8 @@ end
         child for child in plot.plots if child isa Makie.Text && "60 K" in child.text[]
     )
     @test all(point -> all(face -> !(point[2] ≈ face), faces), rises[1][])
+    middles = [(band.bottom + band.top) / 2 for band in levels.bands[1:2]]
+    @test first(rises[1][])[2] ≈ middles[1] + 0.75 * (middles[2] - middles[1])
     (; plot) = sectionplot(PLOT_STACK; profiles, rises=false)
     @test !("60 K" in texts(plot))
 end
@@ -87,6 +91,83 @@ end
     (ylow, yhigh) = axis.limits[][2]
     @test (ylow, yhigh) == (levels.low, levels.high)
     @test levels.held[4] < yhigh
+    @test axis.limits[][1] == _section_xrange(["a" => [300.0, 360.0, 315.0]])
+    @test !axis.yticksvisible[] && !axis.yticklabelsvisible[]
+    @test axis.xticksvisible[] && axis.xticklabelsvisible[]
+    bare = sectionplot(SECTION_CHIP.chip, SECTION_CHIP.catalog).axis
+    @test !bare.xticksvisible[] && !bare.xticklabelsvisible[]  # no profile, no scale across
+end
+
+@testset "sectionplot: a held name is written inside the axis, on the stack's side" begin
+    stack = stack_geometry(
+        [
+            AARegion(AARect(0, 0, 1, 1)),
+            AARegion(AARect(0, 0, 1, 1)),
+            AARegion(AARect(0, 0, 1, 1)),
+        ],
+        [1, 2, 3],
+        [
+            (name=:CASE_AIR, bottom=-1.0, thickness=1.0, fixed=true),
+            (name=:DIE, bottom=0.0, thickness=0.5, fixed=false),
+            (name=:AMBIENT, bottom=0.5, thickness=1.0, fixed=true),
+        ],
+    )
+    (; plot) = sectionplot(stack)
+    held = only(
+        child for child in plot.plots if
+        child isa Makie.Text && "CASE_AIR, held" in string.(child.text[])
+    )
+    @test [align[2] for align in held.align[]] == [:bottom, :top]  # below, then above
+end
+
+@testset "sectionplot: a legend of the columns, up to the style's ten" begin
+    profile(n) = ["$k" => [300.0, 310.0, 305.0, 318.15] for k in 1:n]
+    legends(figure) = count(block -> block isa Makie.Legend, figure.content)
+    @test legends(sectionplot(PLOT_STACK; profiles=profile(2)).figure) == 1
+    @test legends(sectionplot(PLOT_STACK).figure) == 0
+    @test legends(sectionplot(PLOT_STACK; profiles=profile(11)).figure) == 0
+end
+
+@testset "sectionplot: the dots are joined in order of height, not of the stack" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1))],
+        [1, 2],
+        [
+            (name=:TOP, bottom=0.5, thickness=0.5, fixed=false),
+            (name=:BOTTOM, bottom=0.0, thickness=0.5, fixed=false),
+        ],
+    )
+    (; plot) = sectionplot(stack; profiles=["a" => [1.0, 2.0]])
+    points = only(profile_lines(plot))
+    @test issorted([point[2] for point in points])
+    @test [point[1] for point in points] == [2.0, 1.0]
+end
+
+@testset "sectionplot: thicknesses in the unit of the thickest Layer not held" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1))],
+        [1, 2],
+        [
+            (name=:DIE, bottom=0.0, thickness=0.15, fixed=false),
+            (name=:AIR, bottom=0.15, thickness=2000.0, fixed=true),
+        ],
+    )
+    (; plot) = sectionplot(stack; metres_per_unit=1e-3)
+    @test plot.band_names[] == ["DIE, 150 µm"]
+end
+
+@testset "sectionplot: a held Layer takes its value from the first profile with one" begin
+    profiles = ["a" => [300.0, 360.0, 315.0, NaN], "b" => [301.0, 350.0, 314.0, 318.15]]
+    (; plot) = sectionplot(PLOT_STACK; profiles, quantity=CalvanaPlots.TEMPERATURE)
+    @test plot.held_names[] == ["AMBIENT, 45 °C held"]
+end
+
+@testset "sectionplot refuses a quantity that is not a Quantity, by ArgumentError" begin
+    # The figure read the quantity's label first and threw a FieldError.
+    @test_throws ArgumentError sectionplot(PLOT_STACK; quantity=:K)
+    @test_throws ArgumentError sectionplot!(
+        Makie.Axis(Makie.Figure()[1, 1]), PLOT_STACK; quantity=:K
+    )
 end
 
 @testset "sectionplot from a chip: values up columns" begin

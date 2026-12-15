@@ -11,7 +11,8 @@ using CalvanaPlots:
     _section_xrange,
     _short_number
 
-const LEVEL_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)  # BOARD DIE SINK AMBIENT
+# BOARD, DIE, SINK, AMBIENT
+const LEVEL_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
 
 @testset "section levels: equal heights draw every band as high as the next" begin
     (; bands) = _section_levels(LEVEL_STACK, :equal)
@@ -79,7 +80,7 @@ end
     )
 end
 
-@testset "section levels: `:true` reaches them as the Bool `true`, and is refused by name" begin
+@testset "section levels: `:true`, read as the Bool `true`, is refused by name" begin
     @test_throws "heights is true; expected :equal or :thickness" _section_levels(
         LEVEL_STACK, :true
     )
@@ -95,32 +96,50 @@ end
     @test isnan(only(bands).top) && isnan(only(held))
 end
 
+@testset "an Interface over a held Layer is drawn at the bottom of the one above" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1))],
+        [1, 2],
+        [
+            (name=:CASE_AIR, bottom=-1.0, thickness=1.0, fixed=true),
+            (name=:DIE, bottom=0.0, thickness=0.5, fixed=false),
+        ],
+    )
+    levels = _section_levels(stack, :equal)
+    @test _interface_heights([(lower=1, upper=2, thickness=0.1)], levels) ≈
+        [levels.bands[2].bottom]
+end
+
 @testset "the chip's Interfaces, the lower Layer first" begin
     interfaces = _chip_interfaces(SECTION_CHIP.chip)
     @test interfaces ==
         [(lower=2, upper=3, thickness=0.02), (lower=3, upper=4, thickness=1.0)]
 end
 
-@testset "an Interface is drawn on its face, under a held Layer at the top of the one below" begin
+@testset "an Interface under a held Layer is drawn at the top of the one below" begin
     levels = _section_levels(LEVEL_STACK, :equal)
     heights = _interface_heights(_chip_interfaces(SECTION_CHIP.chip), levels)
     @test heights ≈ [levels.bands[2].top, levels.bands[3].top]
 end
 
-@testset "section x range: a margin each side, wider on the right; (0, 1) for no value" begin
+@testset "section x range: a margin each side, wider on the right; (0, 1) for none" begin
     @test all(_section_xrange(["a" => [10.0, 20.0, NaN]]) .≈ (9.0, 26.0))
+    @test all(_section_xrange(["a" => [5.0, 5.0]]) .≈ (4.5, 8.0))  # a span of one
     @test _section_xrange(["a" => [NaN]]) == (0.0, 1.0)
     @test _section_xrange(Pair{String,Vector{Float64}}[]) == (0.0, 1.0)
 end
 
-@testset "a difference of temperature is written in K, others in their unit" begin
+@testset "a difference is written in K for °C or K, in the unit shown otherwise" begin
     @test _difference_unit(CalvanaPlots.TEMPERATURE) == "K"
     @test _difference_unit(CalvanaPlots.POWER) == "W"
     @test _difference_unit(nothing) == ""
+    fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
+    @test _difference_unit(fahrenheit) == "°F"  # was K, for a difference 1.8 times as large
 end
 
 @testset "short numbers: three significant digits, no trailing .0" begin
     @test _short_number(5.0) == "5"
     @test _short_number(0.1) == "0.1"
     @test _short_number(21.349) == "21.3"
+    @test _short_number(1.0e19) == "1.0e19"  # past an Int, it threw an InexactError
 end

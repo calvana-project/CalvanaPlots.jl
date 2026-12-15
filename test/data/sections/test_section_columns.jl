@@ -4,9 +4,11 @@
 include("sections_setup.jl")
 
 using CalvanaEngine.Catalog: tiles
+using CalvanaEngine.Vocabulary: VoltageDomain
 using CalvanaPlots: _column_region, _column_values, _hottest_tile, _section_profiles
 
-const COLUMN_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)  # BOARD DIE SINK AMBIENT
+# BOARD, DIE, SINK, AMBIENT
+const COLUMN_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
 
 """
     layered_values(per_layer)
@@ -24,8 +26,9 @@ function layered_values(per_layer)
     return values
 end
 
-# The board at 300 K; CORE_0, x from 0 to 5, at 360 K and CORE_1, x from 5 to 20, at 340 K;
-# the sink's west Tiles, x below 10, at 310 K and its east Tiles at 320 K; the air at 318.15 K.
+# The board at 300 K; CORE_0, x from 0 to 5, at 360 K and CORE_1, x from 5 to 20, at
+# 340 K; the sink's west Tiles, x below 10, at 310 K and its east Tiles at 320 K; the air at
+# 318.15 K.
 const COLUMN_VALUES = layered_values([
     west -> 300.0,
     west -> west < 5 ? 360.0 : 340.0,
@@ -49,6 +52,17 @@ end
     @test _column_values(COLUMN_STACK, COLUMN_VALUES, region)[3] ≈ 310.0
 end
 
+@testset "a Tile the column misses takes no part, even with an infinite value" begin
+    values = copy(COLUMN_VALUES)
+    east = [
+        tile for
+        (rect, tile) in zip(COLUMN_STACK[3].rects, COLUMN_STACK[3].tiles) if rect.west >= 10
+    ]
+    values[east] .= Inf
+    region = _column_region(COLUMN_STACK, tiles(SECTION_CHIP.catalog, "/S0/CORE_0"))
+    @test _column_values(COLUMN_STACK, values, region)[3] ≈ 310.0  # was NaN, from 0 * Inf
+end
+
 @testset "the average column weights each Tile by its area" begin
     values = _column_values(COLUMN_STACK, COLUMN_VALUES, nothing)
     @test values[2] ≈ (5 * 360 + 15 * 340) / 20
@@ -68,6 +82,10 @@ end
     values[last(COLUMN_STACK).tiles] .= 1000.0  # the air, held, is not a candidate
     @test _hottest_tile(COLUMN_STACK, values) ==
         only(tiles(SECTION_CHIP.catalog, "/S0/CORE_0"))
+    tied = copy(COLUMN_VALUES)
+    sink = COLUMN_STACK[3].tiles
+    tied[sink] .= 2000.0
+    @test _hottest_tile(COLUMN_STACK, tied) == first(sink)  # of a tie, the first
     @test_throws "none is the hottest" _hottest_tile(
         COLUMN_STACK, fill(NaN, length(values))
     )
@@ -94,6 +112,9 @@ end
     )
     @test_throws "column is :coolest" _section_profiles(
         COLUMN_STACK, COLUMN_VALUES, :coolest, catalog
+    )
+    @test_throws "names no Tile" _section_profiles(
+        COLUMN_STACK, COLUMN_VALUES, VoltageDomain(:SPARE), catalog
     )
     @test_throws "Tile 99 is not on this chip" _section_profiles(
         COLUMN_STACK, COLUMN_VALUES, 99, catalog
