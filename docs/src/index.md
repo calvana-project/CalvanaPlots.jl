@@ -187,6 +187,30 @@ sweepplot(
 A crossing lies between two runs; its setting is estimated by a straight line between them,
 so more runs near it give a closer estimate.
 
+## A trade-off between a gain and a cost
+
+[`paretoplot`](@ref) draws what several runs gain against what they cost, a point per run:
+its speed across, say, and its peak temperature up. A run is beaten where another is at least
+as good on both and better on one; the runs none beats are the front, marked, named and
+joined, the best trade-offs, and choosing among them is giving some of one for more of the
+other. Which way is better on each axis comes from its quantity, a temperature better lower;
+a run past the `limit` on the cost is faded and left off the front:
+
+```julia
+paretoplot(
+    [1.00, 1.10, 1.22, 1.05, 1.15, 1.30],      # each run's speed, relative
+    [78.0, 83.0, 91.0, 85.0, 80.0, 99.0];      # and its peak, in °C
+    names=["A1", "A2", "A3", "B1", "C2", "B3"],
+    cost_quantity=CalvanaPlots.TEMPERATURE,
+    gain_label="Speed (relative)",
+    limit=95,
+)
+```
+
+The front is joined by straight lines, or with `front=:steps` by a staircase, which claims
+nothing between two runs: from one to the next it rises at the slower run's speed to the
+hotter run's temperature before going across.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
