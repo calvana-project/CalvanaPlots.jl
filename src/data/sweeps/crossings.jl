@@ -33,8 +33,9 @@ function _crossings(
         next = runs[k + 1]
         x2, y2 = Float64(settings[next]), Float64(answers[next])
         # A run on the limit is counted by itself; only a strict change of side between two
-        # runs off it is a crossing between them.
-        if (y - limit) * (y2 - limit) < 0
+        # runs off it is a crossing between them. Sides are compared, not the sign of a
+        # product, which two tiny distances would round to zero.
+        if y2 != limit && (y < limit) != (y2 < limit)
             push!(found, x + (limit - y) * (x2 - x) / (y2 - y))
         end
     end

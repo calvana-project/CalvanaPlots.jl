@@ -16,7 +16,8 @@ labelled `label`, the answer up, labelled by `quantity`. Each group is a marker 
 a line through them, in the runs' order of setting, in the group colours. `sweepplot`
 returns the figure, the axis and the plot, with a legend of the groups to the right;
 given a `position`, such as `figure[1, 2]`, it draws there and returns the axis and the
-plot; `sweepplot!` draws into an existing axis and returns the plot.
+plot. `sweepplot!` draws into an existing axis and returns the plot, with no label and no
+legend, which are the axis's own.
 
 - `settings` holds each run's setting, and `answers` each run's answer, a vector for one
   group or a matrix, a row per run and a column per group, in the unit `quantity` is shown
@@ -35,6 +36,10 @@ plot; `sweepplot!` draws into an existing axis and returns the plot.
   crosses back is marked at each crossing.
 
 A logarithmic axis for the setting is Makie's: `axis=(xscale=log10,)`.
+
+`plot.crossings[]` holds each group's crossings, a vector of settings per group, and
+`plot.sweep_bottom[]` the height the dotted lines go down to, which `sweepplot` gives its
+axis as the bottom.
 
 # Errors
 
@@ -135,11 +140,14 @@ function Makie.plot!(plot::SweepPlot)
         inspectable=false,
     )
     unit = quantity === nothing ? "" : " $(quantity.unit)"
-    right = maximum(x -> isfinite(x) ? x : -Inf, settings; init=0.0)
+    # The limits are written at the largest setting drawn, whatever its sign; with no
+    # setting drawn there is nowhere to write them.
+    right = maximum(x -> isfinite(x) ? Float64(x) : -Inf, settings; init=(-Inf))
+    written = isfinite(right) ? shown : Float64[]
     Makie.text!(
         plot,
-        [Makie.Point2f(right, limit) for limit in shown];
-        text=["limit $(_short_number(limit))$unit" for limit in shown],
+        [Makie.Point2f(right, limit) for limit in written];
+        text=["limit $(_short_number(limit))$unit" for limit in written],
         align=(:right, :bottom),
         offset=(0, 2),
         fontsize=plot.name_fontsize,
@@ -164,7 +172,7 @@ function Makie.plot!(plot::SweepPlot)
             [Makie.Point2f(x, limits[k]) for x in xs];
             color=plot.crossing_fill,
             strokecolor=color,
-            strokewidth=_STYLE.rankplot.dot_strokewidth,
+            strokewidth=_STYLE.sweepplot.crossing_strokewidth,
             markersize=plot.crossing_markersize,
             inspectable=false,
         )

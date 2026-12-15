@@ -136,3 +136,75 @@ end
     @test plot isa CalvanaPlots.SweepPlot
     @test sweepplot!(axis, SWEEP_SETTINGS, SWEEP_PEAKS) isa CalvanaPlots.SweepPlot
 end
+
+@testset "sweepplot: a run with no setting is not drawn" begin
+    lines = sweep_lines(sweepplot([1.0, NaN, 2.0, 4.0], SWEEP_PEAKS).plot)
+    @test [point[1] for point in lines[1]] == [1.0, 2.0, 4.0]
+end
+
+@testset "sweepplot: a group with no limit has no limit line or text" begin
+    (; plot) = @test_logs sweepplot(
+        SWEEP_SETTINGS,
+        SWEEP_PEAKS;
+        names=["/GPU", "/CPU"],
+        limits=Dict("/GPU" => (peak=95,)),
+    )
+    @test !any(startswith("limit NaN"), texts(plot))
+    @test only(child for child in plot.plots if child isa Makie.HLines)[1][] == [95.0]
+end
+
+@testset "sweepplot: the limits are written at the largest setting, of any sign" begin
+    # With settings all below zero, the label went to zero and stretched the axis there.
+    for settings in (SWEEP_SETTINGS, -reverse(SWEEP_SETTINGS))
+        (; plot) = sweepplot(settings, SWEEP_PEAKS[:, 1]; limits=Dict("*" => (peak=95,)))
+        label = only(
+            child for child in plot.plots if
+            child isa Makie.Text && "limit 95" in string.(child.text[])
+        )
+        @test label[1][] == [Makie.Point2f(maximum(settings), 95)]
+    end
+end
+
+@testset "sweepplot: the dotted lines go below every answer and every limit" begin
+    @test sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS).plot.sweep_bottom[] < minimum(SWEEP_PEAKS)
+    low = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; limits=Dict("*" => (peak=70,)))
+    @test low.plot.sweep_bottom[] < 70
+end
+
+@testset "sweepplot: a crossing's marks, in its group's colour" begin
+    (; plot) = sweepplot(
+        SWEEP_SETTINGS, SWEEP_PEAKS; limits=Dict("*" => (peak=95,)), crossing_markersize=20
+    )
+    palette = CalvanaPlots._group_colors()
+    dots = [
+        child for child in plot.plots if child isa Makie.Scatter && length(child[1][]) == 1
+    ]
+    @test [dot.strokecolor[] for dot in dots] == palette[1:2]
+    @test all(dot -> dot.color[] == Makie.to_color(:white), dots)
+    @test all(dot -> all(==(20), dot.markersize[]), dots)
+    drops = [child for child in plot.plots if child isa Makie.LineSegments]
+    @test [drop.color[] for drop in drops] == palette[1:2]
+    x = first(first(plot.crossings[]))
+    written = only(
+        child for child in plot.plots if child isa Makie.Text && child.text[] == ["1.69"]
+    )
+    @test written[1][] == [Makie.Point2f(x, plot.sweep_bottom[])]
+    limit = only(child for child in plot.plots if child isa Makie.HLines)
+    @test limit.linestyle[] == CalvanaPlots._STYLE.limit_linestyle
+end
+
+@testset "sweepplot: a legend of up to the style's entries, naming the groups in order" begin
+    most = CalvanaPlots._STYLE.legend_max_entries
+    answers = repeat(SWEEP_PEAKS[:, 1], 1, most)
+    @test legends(sweepplot(SWEEP_SETTINGS, answers; names=string.(1:most)).figure) == 1
+    figure = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; names=["/GPU", "/CPU"]).figure
+    legend = only(block for block in figure.content if block isa Makie.Legend)
+    @test [entry.label[] for entry in only(legend.entrygroups[])[2]] == ["/GPU", "/CPU"]
+end
+
+@testset "sweepplot refuses too many names and too few runs of answers" begin
+    @test_throws DimensionMismatch sweepplot(
+        SWEEP_SETTINGS, SWEEP_PEAKS; names=["a", "b", "c"]
+    )
+    @test_throws DimensionMismatch sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS[1:3, :])
+end
