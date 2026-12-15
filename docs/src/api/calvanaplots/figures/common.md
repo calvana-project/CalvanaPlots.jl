@@ -2,7 +2,8 @@
 
 Internal names every figure shares: the style, held free of Makie, and its colours and Theme
 in Makie's terms; the legend a figure stands beside its axis; the colour range; the outlines
-of groups and where their names go. They are not part of the API and may change in any
+of groups and where their names go; the room an axis leaves for the names beside its
+marks. They are not part of the API and may change in any
 release.
 
 ```@autodocs
@@ -15,5 +16,6 @@ Pages = [
     "figures/common/colors.jl",
     "figures/common/outlines.jl",
     "figures/common/group_centres.jl",
+    "figures/common/label_room.jl",
 ]
 ```

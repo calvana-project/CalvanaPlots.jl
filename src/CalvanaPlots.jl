@@ -40,6 +40,7 @@ include("data/common/downsampling.jl")
 include("data/common/excursions.jl")
 include("data/common/tile_groups.jl")
 include("data/common/run_groups.jl")
+include("data/common/names.jl")
 include("data/series/run_series.jl")
 include("data/series/group_series.jl")
 include("data/series/lead_series.jl")
@@ -49,6 +50,7 @@ include("data/lanes/lane_intervals.jl")
 include("data/sections/section_levels.jl")
 include("data/sections/section_columns.jl")
 include("data/sweeps/crossings.jl")
+include("data/pareto/pareto_front.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -57,6 +59,7 @@ include("figures/common/makie_legends.jl")
 include("figures/common/colors.jl")
 include("figures/common/outlines.jl")
 include("figures/common/group_centres.jl")
+include("figures/common/label_room.jl")
 include("figures/stack3d/visibility.jl")
 include("figures/stack3d/placement.jl")
 include("figures/stack3d/couplings.jl")
@@ -72,6 +75,7 @@ include("figures/ranks/tornadoplot.jl")
 include("figures/lanes/laneplot.jl")
 include("figures/sections/sectionplot.jl")
 include("figures/sweeps/sweepplot.jl")
+include("figures/pareto/paretoplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -99,6 +103,9 @@ export sectionplot, sectionplot!
 
 # --- an answer against the setting runs differ in ---------------------------------------
 export sweepplot, sweepplot!
+
+# --- the trade-off between a gain and a cost --------------------------------------------
+export paretoplot, paretoplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

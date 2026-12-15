@@ -103,7 +103,7 @@ function Makie.plot!(plot::SweepPlot)
     )
     quantity = Makie.to_value(plot.quantity)
     _check_quantity(quantity)
-    names = _sweep_names(Makie.to_value(plot.names), size(answers, 2))
+    names = _given_names(Makie.to_value(plot.names), size(answers, 2), "group")
     limits = vec(
         _row_limits(
             Makie.to_value(plot.limits), names, names, [Makie.to_value(plot.answer)]
@@ -216,34 +216,6 @@ function _setting_scale(plot)
 end
 
 """
-    _sweep_names(names, ngroups::Integer) -> Vector{String}
-
-Return each group's name: `names` as given, any collection of them, a tuple included, or
-`group 1`, `group 2`, … where it is `nothing`.
-
-Throws `DimensionMismatch` for names with not one per group, and `ArgumentError` for a
-single name, a string, where a collection of them is expected.
-"""
-_sweep_names(::Nothing, ngroups::Integer) = ["group $k" for k in 1:ngroups]
-function _sweep_names(names::AbstractString, ::Integer)
-    return throw(
-        ArgumentError(
-            "names is $(repr(names)), a single name; expected one name per group, " *
-            "such as [$(repr(names))]",
-        ),
-    )
-end
-function _sweep_names(names, ngroups::Integer)
-    length(names) == ngroups || throw(
-        DimensionMismatch(
-            "$(length(names)) names for $ngroups groups of answers; " *
-            "expected one name per column",
-        ),
-    )
-    return String[string(name) for name in names]
-end
-
-"""
     _sweep_bottom(answers::AbstractMatrix, limits::AbstractVector) -> Float64
 
 Return the height a crossing's dotted line goes down to: a little below the lowest of the
@@ -320,7 +292,7 @@ function _sweepplot_in!(layout, axis, settings, answers, attributes)
                 Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
             ] for color in (palette[mod1(k, length(palette))] for k in 1:count)
         ]
-        Makie.Legend(layout[1, 2], elements, _sweep_names(names, count))
+        Makie.Legend(layout[1, 2], elements, _given_names(names, count, "group"))
     end
     return ax, plot
 end
