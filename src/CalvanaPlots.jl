@@ -18,9 +18,9 @@ module CalvanaPlots
 
 using CalvanaEngine: ChipRun, power_density, tile_power
 using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, leafpath
-using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, nlayers
-using CalvanaEngine.Compile: metres_per_unit, ntiles, regions, vertical
-using CalvanaEngine.Geometry: AARect, AARegion, shapes
+using CalvanaEngine.Compile: CompiledChip, codes, edges, interface, layer, layer_properties
+using CalvanaEngine.Compile: metres_per_unit, nlayers, ntiles, regions, vertical
+using CalvanaEngine.Geometry: AARect, AARegion, area, shapes
 using CalvanaEngine.Stack: Layer
 using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord, SimulationRecord
 using CalvanaEngine.Simulation:
@@ -46,6 +46,8 @@ include("data/series/lead_series.jl")
 include("data/maps/moments.jl")
 include("data/ranks/rank_values.jl")
 include("data/lanes/lane_intervals.jl")
+include("data/sections/section_levels.jl")
+include("data/sections/section_columns.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -67,6 +69,7 @@ include("figures/maps/tilemap.jl")
 include("figures/ranks/rankplot.jl")
 include("figures/ranks/tornadoplot.jl")
 include("figures/lanes/laneplot.jl")
+include("figures/sections/sectionplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -88,6 +91,9 @@ export rankplot, rankplot!, tornadoplot, tornadoplot!
 
 # --- lanes of intervals over time -------------------------------------------------------
 export laneplot, laneplot!
+
+# --- the stack seen from the side -------------------------------------------------------
+export sectionplot, sectionplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

@@ -1,0 +1,433 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# The stack seen from the side, drawn by Makie from what `section_levels.jl` places and
+# `section_columns.jl` computes.
+
+"""
+    sectionplot(layers::AbstractVector{LayerGeometry}; <keyword arguments>)
+    sectionplot(chip::CompiledChip, catalog::CompiledCatalog; values, columns,
+                <keyword arguments>)
+    sectionplot(run::ChipRun, chip::CompiledChip; columns, moment, quantity=TEMPERATURE,
+                <keyword arguments>)
+    sectionplot(position::GridPosition, args...; <keyword arguments>)
+    sectionplot!(axis, args...; <keyword arguments>)
+
+Draw a chip's stack seen from the side, its lowest *Layer* at the bottom, and a value's
+profile through it up each column asked for. `sectionplot` returns the figure, the axis and
+the plot, with a legend of the columns to the right; given a `position`, such as
+`figure[1, 2]`, it draws there and returns the axis and the plot; `sectionplot!` draws into
+an existing axis and returns the plot.
+
+- **Each *Layer* is a band**, named with its thickness, in the unit that reads best for the
+  stack, such as mm; from `layers`, what [`stack_geometry`](@ref) returns, in the documents'
+  unit. `heights=:equal`, the default, draws every band as high as the next; `heights=:thickness`
+  draws each as thick as it is. Two *Layers* side by side are drawn over one another, at one
+  height.
+- **Each *Interface* is a dashed line** on the face between the two *Layers* it joins, named
+  with its thickness, and takes no height.
+- **A *Layer* held at a fixed temperature is a line**, beyond the end of the stack it meets,
+  named, with its value where a column gives one, as `AMBIENT, 45 °C held`.
+- **A profile is a dot on each *Layer*'s band**, at its middle, the dots joined in order of
+  height; a *Layer* with no value has no dot, and the line breaks there. Beside the first
+  profile's segments, `rises=true` writes the difference between their ends, a quarter of
+  the way from the upper end, off the face between them: in K for a temperature.
+
+From `layers`, `profiles` gives each profile's name paired with one value per *Layer*, in
+the engine's unit of `quantity`, and `interfaces` each *Interface*'s `lower` and `upper`
+*Layer*, by position, and `thickness`. From a `chip`, these are worked out: the
+*Interfaces* from the chip, and the profiles from `values`, one per *Tile* or one per state,
+as a steady state comes, up each of `columns`:
+
+- `:average`, each *Layer*'s mean over all its *Tiles*;
+- `:hottest`, the column above the *Tile* of largest value, off the *Layers* held at a
+  fixed temperature;
+- a *Tile*'s number, a path such as `"/GPU/SM0"`, or a domain, the column above the *Tiles*
+  it names;
+- a vector of these, one profile each.
+
+A column's value on a *Layer* is the mean of the *Tiles* the column crosses, each weighted
+by the area it shares with the column. From a `run`, `values` is its `quantity` at
+`moment`, as [`tilemap`](@ref) reads it: `:peak`, each *Tile*'s own largest value over the
+run's *Steps*, so that a profile at `:peak` mixes times; `:average`; `:last`; or a *Step*'s
+number.
+
+# Errors
+- `ArgumentError` for `heights` not `:equal` or `:thickness`, a `quantity` that is not a
+  [`Quantity`](@ref), `values` given without `columns` or `columns` without `values`, an
+  empty `columns`, a column that names no *Tile* or that the chip does not hold, and, from a
+  run, what [`tilemap`](@ref) refuses of a `chip`, a `quantity` and a `moment`.
+- `DimensionMismatch` for a profile with not one value per *Layer*, and for `values` with
+  not one per *Tile* nor one per state.
+
+# Examples
+```jldoctest
+julia> using CalvanaPlots; using CalvanaPlots: stack_geometry
+
+julia> using CalvanaEngine.Geometry: AARect, AARegion
+
+julia> stack = stack_geometry(
+           [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1)),
+            AARegion(AARect(0, 0, 1, 1))],
+           [1, 2, 3],
+           [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false),
+            (name=:SINK, bottom=0.1, thickness=5.0, fixed=false),
+            (name=:AMBIENT, bottom=5.1, thickness=1.0, fixed=true)],
+       );
+
+julia> figure, axis, plot = sectionplot(stack;
+           profiles=["centre" => [358.15, 328.15, 318.15]],
+           interfaces=[(lower=1, upper=2, thickness=0.02)],
+           quantity=CalvanaPlots.TEMPERATURE);
+
+julia> plot.band_names[]  # the documents' unit, from `layers`
+2-element Vector{String}:
+ "DIE, 0.1"
+ "SINK, 5"
+
+julia> plot.held_names[]  # the air's value, in °C
+1-element Vector{String}:
+ "AMBIENT, 45 °C held"
+```
+"""
+Makie.@recipe SectionPlot (layers,) begin
+    "Each profile's name paired with one value per *Layer*, in the engine's unit."
+    profiles = Pair{String,Vector{Float64}}[]
+    "Each *Interface*'s `lower` and `upper` *Layer*, by position, and `thickness`."
+    interfaces = @NamedTuple{lower::Int, upper::Int, thickness::Float64}[]
+    "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
+    quantity = nothing
+    "`:equal` to draw every band as high as the next, `:thickness` to draw each as thick as it is."
+    heights = :equal
+    "Whether the differences along the first profile are written beside it."
+    rises = true
+    "The metres in one unit of the documents' lengths, or `nothing` to write that unit."
+    metres_per_unit = nothing
+    "The colours the bands take in turn, from the lowest."
+    band_colors = _STYLE.sectionplot.band_colors
+    "The colour of an *Interface*'s line and name."
+    interface_color = _STYLE.sectionplot.interface_color
+    "The colour of a held *Layer*'s line and name."
+    held_color = _STYLE.sectionplot.held_color
+    "The width of a held *Layer*'s line."
+    held_width = _STYLE.sectionplot.held_width
+    "The size of the names and the differences written."
+    name_fontsize = _STYLE.label_fontsize
+end
+
+"""
+    Makie.plot!(plot::SectionPlot)
+
+Draw a [`sectionplot`](@ref): the bands, the *Interfaces*' and the held *Layers*' lines,
+their names, and each profile.
+"""
+function Makie.plot!(plot::SectionPlot)
+    stack = plot[1][]
+    quantity = Makie.to_value(plot.quantity)
+    _check_quantity(quantity)
+    levels = _section_levels(stack, Makie.to_value(plot.heights))
+    profiles = map(Makie.to_value(plot.profiles)) do (name, values)
+        length(values) == length(stack) || throw(
+            DimensionMismatch(
+                "the profile $(repr(name)) has $(length(values)) values for a stack of " *
+                "$(length(stack)) Layers; expected one per Layer, NaN for none",
+            ),
+        )
+        return name => _to_shown_unit!(Vector{Float64}(values), quantity)
+    end
+    interfaces = Makie.to_value(plot.interfaces)
+    left, right = _section_xrange(profiles)
+    thickness = _thickness_text(stack, interfaces, Makie.to_value(plot.metres_per_unit))
+
+    solid = findall(geometry -> !geometry.fixed, stack)
+    colors = Makie.to_value(plot.band_colors)
+    Makie.hspan!(
+        plot,
+        [levels.bands[k].bottom for k in solid],
+        [levels.bands[k].top for k in solid];
+        color=[Makie.to_color(colors[mod1(n, length(colors))]) for n in eachindex(solid)],
+        inspectable=false,
+    )
+    Makie.add_constant!(
+        plot.attributes,
+        :band_names,
+        ["$(stack[k].name), $(thickness.layers[k])" for k in solid],
+    )
+    Makie.text!(
+        plot,
+        [
+            Makie.Point2f(right, (levels.bands[k].bottom + levels.bands[k].top) / 2) for
+            k in solid
+        ];
+        text=plot.band_names,
+        align=(:right, :center),
+        offset=(-4, 0),
+        fontsize=plot.name_fontsize,
+        inspectable=false,
+    )
+
+    heights = _interface_heights(interfaces, levels)
+    shown = findall(!isnan, heights)
+    Makie.hlines!(
+        plot, heights[shown]; color=plot.interface_color, linestyle=:dash, inspectable=false
+    )
+    Makie.text!(
+        plot,
+        [Makie.Point2f(right, heights[k]) for k in shown];
+        text=["interface, $(thickness.interfaces[k])" for k in shown],
+        align=(:right, :bottom),
+        offset=(-4, 2),
+        fontsize=plot.name_fontsize,
+        color=plot.interface_color,
+        inspectable=false,
+    )
+
+    held = findall(!isnan, levels.held)
+    Makie.add_constant!(
+        plot.attributes,
+        :held_names,
+        [_held_name(stack[k], k, profiles, quantity) for k in held],
+    )
+    Makie.hlines!(
+        plot,
+        levels.held[held];
+        color=plot.held_color,
+        linewidth=plot.held_width,
+        inspectable=false,
+    )
+    # A line above the stack is named below it, one below above it, so that every name
+    # stays inside the span the axis is given.
+    above = [levels.held[k] > levels.bands[first(solid)].bottom for k in held]
+    Makie.text!(
+        plot,
+        [Makie.Point2f(left, levels.held[k]) for k in held];
+        text=plot.held_names,
+        align=[(:left, up ? :top : :bottom) for up in above],
+        offset=[(4, up ? -3 : 3) for up in above],
+        fontsize=plot.name_fontsize,
+        color=plot.held_color,
+        inspectable=false,
+    )
+
+    _plot_profiles!(plot, stack, levels, profiles, quantity)
+    return plot
+end
+
+"""
+    _plot_profiles!(plot::SectionPlot, stack, levels, profiles, quantity)
+
+Draw each of `profiles` as dots on the bands `levels` places, joined in order of height,
+each in a group colour in turn; and, where `rises` is set, the differences along the first.
+"""
+function _plot_profiles!(plot, stack, levels, profiles, quantity)
+    palette = _group_colors()
+    order = sortperm([(band.bottom + band.top) / 2 for band in levels.bands])
+    unit = _difference_unit(quantity)
+    for (n, (_, values)) in enumerate(profiles)
+        points = [
+            Makie.Point2f(values[k], (levels.bands[k].bottom + levels.bands[k].top) / 2) for
+            k in order if !stack[k].fixed
+        ]
+        color = palette[mod1(n, length(palette))]
+        Makie.scatterlines!(
+            plot,
+            points;
+            color,
+            linewidth=_STYLE.line_width,
+            markersize=_STYLE.markersize,
+            inspectable=false,
+        )
+        n == 1 && Makie.to_value(plot.rises) || continue
+        places, texts = Makie.Point2f[], String[]
+        for (a, b) in zip(points[1:(end - 1)], points[2:end])
+            (isfinite(a[1]) && isfinite(b[1])) || continue
+            push!(places, a + 0.75f0 * (b - a))
+            rise = _short_number(abs(b[1] - a[1]))
+            push!(texts, isempty(unit) ? rise : "$rise $unit")
+        end
+        Makie.text!(
+            plot,
+            places;
+            text=texts,
+            align=(:left, :center),
+            offset=(6, 0),
+            fontsize=plot.name_fontsize,
+            color,
+            inspectable=false,
+        )
+    end
+    return nothing
+end
+
+"""
+    _held_name(geometry::LayerGeometry, k::Integer, profiles, quantity) -> String
+
+Return the name a held *Layer*, the `k`-th of the stack, is written with: its name, its
+value from the first of `profiles` that gives it one, in the unit of `quantity`, and
+`held`.
+"""
+function _held_name(geometry::LayerGeometry, k::Integer, profiles, quantity)
+    index = findfirst(((_, values),) -> isfinite(values[k]), profiles)
+    index === nothing && return "$(geometry.name), held"
+    value = _short_number(last(profiles[index])[k])
+    unit = quantity === nothing ? "" : " $(quantity.unit)"
+    return "$(geometry.name), $value$unit held"
+end
+
+"""
+    _thickness_text(stack, interfaces, metres_per_unit)
+        -> @NamedTuple{layers::Vector{String}, interfaces::Vector{String}}
+
+Return each *Layer*'s and each *Interface*'s thickness as written: in the SI unit of metres
+that reads best for the thickest *Layer* not held at a fixed temperature, where
+`metres_per_unit` is known, and as a number in the documents' unit otherwise.
+"""
+function _thickness_text(stack, interfaces, metres_per_unit)
+    metres_per_unit === nothing && return (;
+        layers=[_short_number(geometry.thickness) for geometry in stack],
+        interfaces=[_short_number(film.thickness) for film in interfaces],
+    )
+    thickest = maximum(g -> g.fixed ? 0.0 : g.thickness, stack; init=0.0)
+    (; unit, factor) = _si_unit(thickest * metres_per_unit, "m")
+    written(t) = "$(_short_number(t * metres_per_unit / factor)) $unit"
+    return (;
+        layers=[written(geometry.thickness) for geometry in stack],
+        interfaces=[written(film.thickness) for film in interfaces],
+    )
+end
+
+"""
+    Makie.args_preferred_axis(::Type{<:SectionPlot}, layers)
+
+Let `sectionplot(layers)` draw into a 2D `Axis`.
+"""
+Makie.args_preferred_axis(::Type{<:SectionPlot}, layers) = Makie.Axis
+
+function sectionplot(layers::AbstractVector{LayerGeometry}; figure=(;), axis=(;), kwargs...)
+    return _sectionplot_figure(figure, axis, _section_arguments(layers; kwargs...)...)
+end
+
+function sectionplot(
+    chip::CompiledChip, catalog::CompiledCatalog; figure=(;), axis=(;), kwargs...
+)
+    return _sectionplot_figure(
+        figure, axis, _section_arguments(chip, catalog; kwargs...)...
+    )
+end
+
+function sectionplot(run::ChipRun, chip::CompiledChip; figure=(;), axis=(;), kwargs...)
+    return _sectionplot_figure(figure, axis, _section_arguments(run, chip; kwargs...)...)
+end
+
+function sectionplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
+    layout = Makie.GridLayout(position)
+    return Makie.AxisPlot(
+        _sectionplot_in!(layout, axis, _section_arguments(args...; kwargs...)...)...
+    )
+end
+
+function sectionplot!(axis, chip::CompiledChip, catalog::CompiledCatalog; kwargs...)
+    (layers, attributes) = _section_arguments(chip, catalog; kwargs...)
+    return sectionplot!(axis, layers; attributes...)
+end
+
+function sectionplot!(axis, run::ChipRun, chip::CompiledChip; kwargs...)
+    (layers, attributes) = _section_arguments(run, chip; kwargs...)
+    return sectionplot!(axis, layers; attributes...)
+end
+
+"""
+    _section_arguments(args...; kwargs...) -> Tuple
+
+Return what a section is drawn with, from what a caller gives: the *Layers* and the
+attributes. From a `chip`, the attributes gain its unit of length, its *Interfaces* and,
+from `values` and `columns`, the profiles; from a `run`, the values are its `quantity` at
+`moment`.
+"""
+function _section_arguments(layers::AbstractVector{LayerGeometry}; kwargs...)
+    return (layers, (; kwargs...))
+end
+function _section_arguments(
+    chip::CompiledChip, catalog::CompiledCatalog; values=nothing, columns=nothing, kwargs...
+)
+    (values === nothing) == (columns === nothing) || throw(
+        ArgumentError(
+            "give `values` and `columns` together: the values are drawn up the columns, " *
+            "and a column needs values",
+        ),
+    )
+    stack = stack_geometry(chip, catalog)
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:metres_per_unit] = metres_per_unit(chip)
+    attributes[:interfaces] = _chip_interfaces(chip)
+    if values !== nothing
+        per_tile = _tile_values(values, _tile_counts(stack))
+        attributes[:profiles] = _section_profiles(stack, per_tile, columns, catalog)
+    end
+    return (stack, (; attributes...))
+end
+function _section_arguments(
+    run::ChipRun,
+    chip::CompiledChip;
+    columns,
+    moment,
+    quantity::Quantity=TEMPERATURE,
+    kwargs...,
+)
+    values = _map_values(run, chip, quantity, moment)
+    return _section_arguments(chip, run.catalog; values, columns, quantity, kwargs...)
+end
+
+"""
+    _sectionplot_figure(figure, axis, layers, attributes) -> Makie.FigureAxisPlot
+
+Make a figure with the attributes `figure`, and draw a section in its first cell with an
+axis of the attributes `axis`.
+"""
+function _sectionplot_figure(figure, axis, layers, attributes)
+    fig = Makie.Figure(; figure...)
+    ax, plot = _sectionplot_in!(Makie.GridLayout(fig[1, 1]), axis, layers, attributes)
+    return Makie.FigureAxisPlot(fig, ax, plot)
+end
+
+"""
+    _sectionplot_in!(layout, axis, layers, attributes) -> Tuple
+
+Draw a section in `layout`: an axis with the attributes `axis` in its first cell, labelled
+by the quantity across and with no scale up, spanning the section drawn, and the legend of
+the profiles in the cell to its right where they are few enough. Return the axis and the
+plot.
+"""
+function _sectionplot_in!(layout, axis, layers, attributes)
+    quantity = get(attributes, :quantity, nothing)
+    profiles = get(attributes, :profiles, Pair{String,Vector{Float64}}[])
+    xlabel = quantity === nothing ? "" : "$(quantity.label) ($(quantity.unit))"
+    ax = Makie.Axis(
+        layout[1, 1];
+        xlabel,
+        xgridvisible=false,
+        ygridvisible=false,
+        yticksvisible=false,
+        yticklabelsvisible=false,
+        xticksvisible=(!isempty(profiles)),
+        xticklabelsvisible=(!isempty(profiles)),
+        axis...,
+    )
+    plot = sectionplot!(ax, layers; attributes...)
+    levels = _section_levels(layers, get(attributes, :heights, :equal))
+    shown = [
+        name => _to_shown_unit!(Vector{Float64}(v), quantity) for (name, v) in profiles
+    ]
+    Makie.limits!(ax, _section_xrange(shown), (levels.low, levels.high))
+    if 1 <= length(profiles) <= _STYLE.legend_max_entries
+        palette = _group_colors()
+        elements = [
+            [
+                Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
+                Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
+            ] for color in (palette[mod1(n, length(palette))] for n in eachindex(profiles))
+        ]
+        Makie.Legend(layout[1, 2], elements, first.(profiles))
+    end
+    return ax, plot
+end

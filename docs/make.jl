@@ -33,6 +33,7 @@ makedocs(;
                 "Maps" => "api/calvanaplots/figures/maps.md",
                 "Rankings" => "api/calvanaplots/figures/ranks.md",
                 "Lanes" => "api/calvanaplots/figures/lanes.md",
+                "Sections" => "api/calvanaplots/figures/sections.md",
             ],
             "Apps" => "api/calvanaplots/apps.md",
         ],
