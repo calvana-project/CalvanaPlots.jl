@@ -44,6 +44,8 @@ docstrings; they are written plainly.
 | lane | one row of a chart over time, holding a bar for each interval of one core, group or other thing, coloured by what the interval is |
 | interval | a stretch of time with a start, a stop and a category, one bar in a lane |
 | excursion | a stretch over a limit, from the line's crossing of it until it is back a gate inside it, 3 K for a temperature: a line wobbling at its limit makes one excursion, not one per wobble |
+| sweep | several runs that differ in one setting, each giving an answer per group, drawn against the setting |
+| crossing | where a group's line in a sweep meets its limit: a setting estimated by a straight line between the two runs on either side |
 | section | a chip's stack seen from the side: each *Layer* a band, each *Interface* a line on the face between two, a *Layer* held at a fixed temperature a line beyond the end it meets |
 | column (of a section) | a region seen from above, such as a block's, projected through every *Layer* of a section; its value on a *Layer* is the mean of the *Tiles* it crosses, each weighted by the area it shares with them |
 | profile | a column's values drawn across a section, a dot on each *Layer*'s band, the dots joined in order of height |

@@ -225,3 +225,16 @@ end
         SECTION_CHIP.chip, SECTION_CHIP.catalog; interfaces=[]
     )
 end
+
+@testset "sectionplot! into an axis, with no Interface and no held Layer" begin
+    # Makie's hlines with no line failed when the axis worked out its limits.
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1))],
+        [1],
+        [(name=:DIE, bottom=0.0, thickness=0.5, fixed=false)],
+    )
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    sectionplot!(axis, stack)
+    Makie.reset_limits!(axis)
+    @test all(isfinite, axis.finallimits[].widths)
+end

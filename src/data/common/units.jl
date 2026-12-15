@@ -69,3 +69,15 @@ function _named_time_unit(name::AbstractString)
         ),
     )
 end
+
+"""
+    _short_number(value::Real) -> String
+
+Return `value` to three significant digits, written without a trailing `.0`.
+"""
+function _short_number(value::Real)
+    rounded = round(value; sigdigits=3)
+    # Past an Int's range a whole number is written as a float, 1.0e19, not converted.
+    whole = isinteger(rounded) && abs(rounded) < typemax(Int)
+    return whole ? string(Int(rounded)) : string(rounded)
+end

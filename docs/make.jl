@@ -34,6 +34,7 @@ makedocs(;
                 "Rankings" => "api/calvanaplots/figures/ranks.md",
                 "Lanes" => "api/calvanaplots/figures/lanes.md",
                 "Sections" => "api/calvanaplots/figures/sections.md",
+                "Sweeps" => "api/calvanaplots/figures/sweeps.md",
             ],
             "Apps" => "api/calvanaplots/apps.md",
         ],

@@ -42,7 +42,8 @@ The look of every figure:
   drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `laneplot`, the
   height of a bar in its lane and the width of an outlined bar's edge; `sectionplot`, the
   colours a section's bands take in turn, the colour of an *Interface*'s line, and the
-  colour and width of a held *Layer*'s; `chipviewer`, those of the viewer.
+  colour and width of a held *Layer*'s; `sweepplot`, the fill and size of the hollow dot
+  marking where a line crosses its limit; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -139,6 +140,7 @@ const _STYLE = (;
     laneplot=(; bar_height=0.6, outline_width=1.5),
     # Two light greys, so that a profile's line reads against the bands; the Interfaces in
     # orange and the held Layers in blue, apart from both.
+    sweepplot=(; crossing_fill=:white, crossing_markersize=10),
     sectionplot=(;
         band_colors=((:gray, 0.10), (:gray, 0.18)),
         interface_color=:darkorange3,

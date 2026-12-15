@@ -48,6 +48,7 @@ include("data/ranks/rank_values.jl")
 include("data/lanes/lane_intervals.jl")
 include("data/sections/section_levels.jl")
 include("data/sections/section_columns.jl")
+include("data/sweeps/crossings.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -70,6 +71,7 @@ include("figures/ranks/rankplot.jl")
 include("figures/ranks/tornadoplot.jl")
 include("figures/lanes/laneplot.jl")
 include("figures/sections/sectionplot.jl")
+include("figures/sweeps/sweepplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -94,6 +96,9 @@ export laneplot, laneplot!
 
 # --- the stack seen from the side -------------------------------------------------------
 export sectionplot, sectionplot!
+
+# --- an answer against the setting runs differ in ---------------------------------------
+export sweepplot, sweepplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

@@ -1,0 +1,138 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+const SWEEP_SETTINGS = [0.5, 1.0, 2.0, 4.0]
+const SWEEP_PEAKS = [118.0 101.0; 104.0 92.0; 91.0 83.5; 81.5 76.5]
+
+"""
+    sweep_lines(plot)
+
+Return the points of each group's line, in drawing order.
+"""
+sweep_lines(plot) = [child[1][] for child in plot.plots if child isa Makie.ScatterLines]
+
+"""
+    texts(plot)
+
+Return every text the plot writes, in drawing order.
+"""
+function texts(plot)
+    return reduce(
+        vcat,
+        [string.(child.text[]) for child in plot.plots if child isa Makie.Text];
+        init=String[],
+    )
+end
+
+legends(figure) = count(block -> block isa Makie.Legend, figure.content)
+
+@testset "sweepplot: a line per group, its runs in order of setting" begin
+    order = [3, 1, 4, 2]
+    (; plot) = sweepplot(SWEEP_SETTINGS[order], SWEEP_PEAKS[order, :])
+    lines = sweep_lines(plot)
+    @test length(lines) == 2
+    @test [point[1] for point in lines[1]] == SWEEP_SETTINGS
+    @test [point[2] for point in lines[2]] == SWEEP_PEAKS[:, 2]
+end
+
+@testset "sweepplot: a vector of answers is one group" begin
+    (; plot) = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS[:, 1])
+    @test length(sweep_lines(plot)) == 1
+end
+
+@testset "sweepplot: a run with no answer is stepped over by its group's line" begin
+    answers = copy(SWEEP_PEAKS)
+    answers[2, 1] = NaN
+    lines = sweep_lines(sweepplot(SWEEP_SETTINGS, answers).plot)
+    @test [point[1] for point in lines[1]] == [0.5, 2.0, 4.0]
+    @test length(lines[2]) == 4
+end
+
+@testset "sweepplot: limits by name or pattern, as rankplot takes them" begin
+    limits = Dict("/GPU" => (peak=95,), "/C*" => (peak=90,))
+    (; plot) = sweepplot(
+        SWEEP_SETTINGS,
+        SWEEP_PEAKS;
+        names=["/GPU", "/CPU"],
+        limits,
+        quantity=CalvanaPlots.TEMPERATURE,
+    )
+    @test plot.crossings[][1] ≈ [1 + 9 / 13]
+    @test plot.crossings[][2] ≈ [1 + 2 / 8.5]
+    @test ["limit 95 °C", "limit 90 °C"] ⊆ texts(plot)
+end
+
+@testset "sweepplot: a limit shared by several groups is written once" begin
+    (; plot) = sweepplot(
+        SWEEP_SETTINGS, SWEEP_PEAKS; names=["/GPU", "/CPU"], limits=Dict("*" => (peak=95,))
+    )
+    @test count(==("limit 95"), texts(plot)) == 1
+end
+
+@testset "sweepplot: the limit applies only to the answer it names" begin
+    (; plot) = sweepplot(
+        SWEEP_SETTINGS,
+        SWEEP_PEAKS;
+        names=["/GPU", "/CPU"],
+        answer=:average,
+        limits=Dict("*" => (average=95,)),
+    )
+    @test !isempty(first(plot.crossings[]))
+    (; plot) = @test_logs (:warn,) sweepplot(
+        SWEEP_SETTINGS,
+        SWEEP_PEAKS;
+        names=["/GPU", "/CPU"],
+        limits=Dict("*" => (average=95,)),
+    )
+    @test all(isempty, plot.crossings[])
+end
+
+@testset "sweepplot: a crossing is a hollow dot on the limit, a line down, its setting" begin
+    (; axis, plot) = sweepplot(
+        SWEEP_SETTINGS, SWEEP_PEAKS[:, 1]; limits=Dict("*" => (peak=95,))
+    )
+    x = only(only(plot.crossings[]))
+    dots = [child for child in plot.plots if child isa Makie.Scatter]
+    @test any(dot -> Makie.Point2f(x, 95) in dot[1][], dots)
+    drops = only(child for child in plot.plots if child isa Makie.LineSegments)
+    @test drops[1][] ≈ [Makie.Point2f(x, 95), Makie.Point2f(x, plot.sweep_bottom[])]
+    @test "1.69" in texts(plot)
+    @test axis.limits[][2][1] == plot.sweep_bottom[]  # the line reaches the axis's bottom
+end
+
+@testset "sweepplot: the axes are labelled by the setting and the quantity" begin
+    (; axis) = sweepplot(
+        SWEEP_SETTINGS,
+        SWEEP_PEAKS;
+        label="Sink heat transfer (W/K)",
+        quantity=CalvanaPlots.TEMPERATURE,
+    )
+    @test axis.xlabel[] == "Sink heat transfer (W/K)"
+    @test axis.ylabel[] == "Temperature (°C)"
+end
+
+@testset "sweepplot: a legend where the groups are named and few, or as `legend` says" begin
+    named = ["/GPU", "/CPU"]
+    @test legends(sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; names=named).figure) == 1
+    @test legends(sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS).figure) == 0
+    @test legends(sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; legend=true).figure) == 1
+    @test legends(
+        sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; names=named, legend=false).figure
+    ) == 0
+    many = repeat(SWEEP_PEAKS[:, 1], 1, 11)
+    @test legends(sweepplot(SWEEP_SETTINGS, many; names=string.(1:11)).figure) == 0
+end
+
+@testset "sweepplot refuses answers, names or a quantity that do not fit" begin
+    @test_throws DimensionMismatch sweepplot(SWEEP_SETTINGS[1:3], SWEEP_PEAKS)
+    @test_throws DimensionMismatch sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; names=["/GPU"])
+    @test_throws ArgumentError sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; quantity=:K)
+    @test_throws "expected a Dict" sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; limits=95)
+end
+
+@testset "sweepplot draws into a position and into an axis" begin
+    figure = Makie.Figure()
+    (; axis, plot) = sweepplot(figure[1, 1], SWEEP_SETTINGS, SWEEP_PEAKS)
+    @test plot isa CalvanaPlots.SweepPlot
+    @test sweepplot!(axis, SWEEP_SETTINGS, SWEEP_PEAKS) isa CalvanaPlots.SweepPlot
+end
