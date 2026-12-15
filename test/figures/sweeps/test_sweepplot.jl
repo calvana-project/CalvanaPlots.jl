@@ -87,7 +87,7 @@ end
     @test all(isempty, plot.crossings[])
 end
 
-@testset "sweepplot: a crossing is a hollow dot on the limit, a line down, its setting" begin
+@testset "sweepplot: a crossing is a hollow dot on the limit, a line down, a setting" begin
     (; axis, plot) = sweepplot(
         SWEEP_SETTINGS, SWEEP_PEAKS[:, 1]; limits=Dict("*" => (peak=95,))
     )
@@ -193,7 +193,7 @@ end
     @test limit.linestyle[] == CalvanaPlots._STYLE.limit_linestyle
 end
 
-@testset "sweepplot: a legend of up to the style's entries, naming the groups in order" begin
+@testset "sweepplot: a legend of up to the style's entries, naming groups in order" begin
     most = CalvanaPlots._STYLE.legend_max_entries
     answers = repeat(SWEEP_PEAKS[:, 1], 1, most)
     @test legends(sweepplot(SWEEP_SETTINGS, answers; names=string.(1:most)).figure) == 1
@@ -207,4 +207,21 @@ end
         SWEEP_SETTINGS, SWEEP_PEAKS; names=["a", "b", "c"]
     )
     @test_throws DimensionMismatch sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS[1:3, :])
+end
+
+@testset "sweepplot: on a logarithmic axis the crossing lies on the line drawn" begin
+    # The setting was estimated on a straight line in the setting, off the line drawn.
+    (; plot) = sweepplot(
+        [1.0, 2.0], [104.0, 91.0]; limits=Dict("*" => (peak=95,)), axis=(xscale=log10,)
+    )
+    @test only(only(plot.crossings[])) ≈ exp10(9 / 13 * log10(2.0))
+    (; plot) = sweepplot([1.0, 2.0], [104.0, 91.0]; limits=Dict("*" => (peak=95,)))
+    @test only(only(plot.crossings[])) ≈ 1 + 9 / 13
+end
+
+@testset "sweepplot: names as a tuple; one name alone is refused" begin
+    # A tuple failed with a MethodError naming an internal function.
+    (; plot) = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; names=("/GPU", "/CPU"), legend=true)
+    @test length(sweep_lines(plot)) == 2
+    @test_throws "a single name" sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS[:, 1]; names="/GPU")
 end

@@ -17,9 +17,22 @@ end
     @test _crossings([1.0, 2.0, 3.0], [90.0, 100.0, 90.0], 95.0) ≈ [1.5, 2.5]
 end
 
-@testset "a run exactly on the limit is one crossing at its setting" begin
+@testset "a run exactly on the limit is a crossing where the line goes on across" begin
     @test _crossings([1.0, 2.0, 3.0], [90.0, 95.0, 100.0], 95.0) == [2.0]
-    @test _crossings([1.0, 2.0], [95.0, 95.0], 95.0) == [1.0, 2.0]
+    @test _crossings([1.0, 2.0, 3.0, 4.0], [90.0, 95.0, 95.0, 100.0], 95.0) == [2.0]  # once
+end
+
+@testset "a line that touches the limit, or starts or ends on it, does not cross it" begin
+    # Every run on the limit was a crossing: 95, 90, 100, 90 gave three, not two.
+    @test _crossings([1.0, 2.0, 3.0, 4.0], [95.0, 90.0, 100.0, 90.0], 95.0) ≈ [2.5, 3.5]
+    @test isempty(_crossings([1.0, 2.0, 3.0], [90.0, 95.0, 90.0], 95.0))
+    @test isempty(_crossings([1.0, 2.0], [95.0, 95.0], 95.0))
+    @test isempty(_crossings([1.0, 2.0], [90.0, 95.0], 95.0))
+end
+
+@testset "a crossing follows the line as a logarithmic axis draws it" begin
+    found = _crossings([1.0, 2.0], [104.0, 91.0], 95.0; forward=log10, inverse=exp10)
+    @test found ≈ [exp10(9 / 13 * log10(2.0))]
 end
 
 @testset "no crossing: a line on one side, or a limit that is not finite" begin

@@ -23,17 +23,20 @@ legend, which are the axis's own.
   group or a matrix, a row per run and a column per group, in the unit `quantity` is shown
   in (°C for a temperature), or plain numbers where it is `nothing`. A run whose setting or
   answer is not finite is not drawn, and its group's line joins the runs on either side.
-- `names` names the groups, one per column; the legend shows them where they are given and
-  no more than the package's style allows a legend, ten, unless `legend` set to `true` or
-  `false` decides.
+- `names` names the groups, one per column, a vector or a tuple; the legend shows them
+  where they are given and no more than the package's style allows a legend, ten, unless
+  `legend` set to `true` or `false` decides.
 - `limits` maps a group's name to its limits by answer, `answer` naming which applies to
   these numbers: `Dict("/GPU" => (peak=95,), "/HBM*" => (peak=85,))`, a `*` standing for
   any characters, as [`rankplot`](@ref) takes them. Each limit is a dotted line, written
   once for the groups that share it.
-- **Where a line crosses its limit**, the crossing is a hollow dot on the limit, with a
-  dotted line from it down to the bottom of the axis, its setting written there. The
-  setting is estimated by a straight line between the two runs on either side; a line that
-  crosses back is marked at each crossing.
+- **Where a line crosses its limit**, passing from one side to the other, the crossing is a
+  hollow dot on the limit, with a dotted line from it down to the bottom of the axis, its
+  setting written there. The setting is estimated on the line as drawn between the two runs
+  on either side, straight in the logarithm of the setting on a logarithmic axis; a line
+  that crosses back is marked at each crossing. A run exactly on the limit is a crossing
+  where the line goes on to the other side; one that touches the limit and turns back, or
+  starts or ends on it, is not.
 
 A logarithmic axis for the setting is Makie's: `axis=(xscale=log10,)`.
 
@@ -45,8 +48,8 @@ axis as the bottom.
 
 - `DimensionMismatch` for `answers` with not one row per setting, and `names` with not one
   per group.
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), and for `limits` as
-  [`rankplot`](@ref) refuses them.
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `names` given as one
+  string, and `limits` as [`rankplot`](@ref) refuses them.
 
 # Examples
 ```jldoctest
@@ -106,8 +109,10 @@ function Makie.plot!(plot::SweepPlot)
             Makie.to_value(plot.limits), names, names, [Makie.to_value(plot.answer)]
         ),
     )
+    (; forward, inverse) = _setting_scale(plot)
     crossings = [
-        _crossings(settings, view(answers, :, k), limits[k]) for k in eachindex(limits)
+        _crossings(settings, view(answers, :, k), limits[k]; forward, inverse) for
+        k in eachindex(limits)
     ]
     Makie.add_constant!(plot.attributes, :crossings, crossings)
     bottom = _sweep_bottom(answers, limits)
@@ -199,13 +204,36 @@ _answer_matrix(answers::AbstractMatrix{<:Real}) = answers
 _answer_matrix(answers::AbstractVector{<:Real}) = reshape(answers, :, 1)
 
 """
+    _setting_scale(plot) -> @NamedTuple{forward, inverse}
+
+Return how the axis `plot` is drawn in places a setting, and back: `log10` and `exp10` on a
+logarithmic axis, `identity` and `identity` on a linear one.
+"""
+function _setting_scale(plot)
+    func = Makie.transform_func(plot)
+    forward = func isa Tuple ? first(func) : identity
+    return (; forward, inverse=Makie.inverse_transform(forward))
+end
+
+"""
     _sweep_names(names, ngroups::Integer) -> Vector{String}
 
-Return each group's name: `names` as given, or `group 1`, `group 2`, … where it is
-`nothing`. Throws `DimensionMismatch` for names with not one per group.
+Return each group's name: `names` as given, any collection of them, a tuple included, or
+`group 1`, `group 2`, … where it is `nothing`.
+
+Throws `DimensionMismatch` for names with not one per group, and `ArgumentError` for a
+single name, a string, where a collection of them is expected.
 """
 _sweep_names(::Nothing, ngroups::Integer) = ["group $k" for k in 1:ngroups]
-function _sweep_names(names::AbstractVector, ngroups::Integer)
+function _sweep_names(names::AbstractString, ::Integer)
+    return throw(
+        ArgumentError(
+            "names is $(repr(names)), a single name; expected one name per group, " *
+            "such as [$(repr(names))]",
+        ),
+    )
+end
+function _sweep_names(names, ngroups::Integer)
     length(names) == ngroups || throw(
         DimensionMismatch(
             "$(length(names)) names for $ngroups groups of answers; " *
