@@ -164,6 +164,29 @@ finer cut changes its value only by the finer detail it shows. The dots are the
 temperatures the model holds, one at the middle of each *Layer*; the line between two is
 only a join.
 
+## An answer against a setting
+
+[`sweepplot`](@ref) draws a sweep: several runs that differ in one setting, each giving an
+answer per group, the setting across and the answer up, a line per group through its runs.
+Given limits, as [`rankplot`](@ref) takes them, each is a dotted line, and where a group's
+line crosses its limit, the crossing is marked and its setting written at the bottom of the
+axis: the setting a block needs to stay under its limit. The answers are the caller's, read
+from each run:
+
+```julia
+sweepplot(
+    [0.5, 1.0, 2.0, 4.0],                         # a sink's heat transfer, W/K
+    [118.0 101.0; 104.0 92.0; 91.0 83.5; 81.5 76.5];   # each block's peak, in °C
+    names=["/GPU", "/CPU"],
+    quantity=CalvanaPlots.TEMPERATURE,
+    label="Sink heat transfer (W/K)",
+    limits=Dict("*" => (peak=95,)),
+)
+```
+
+A crossing lies between two runs; its setting is estimated by a straight line between them,
+so more runs near it give a closer estimate.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and

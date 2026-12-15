@@ -4,12 +4,7 @@
 include("sections_setup.jl")
 
 using CalvanaPlots:
-    _chip_interfaces,
-    _difference_unit,
-    _interface_heights,
-    _section_levels,
-    _section_xrange,
-    _short_number
+    _chip_interfaces, _difference_unit, _interface_heights, _section_levels, _section_xrange
 
 # BOARD, DIE, SINK, AMBIENT
 const LEVEL_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
@@ -135,11 +130,4 @@ end
     @test _difference_unit(nothing) == ""
     fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
     @test _difference_unit(fahrenheit) == "°F"  # was K, for a difference 1.8 times as large
-end
-
-@testset "short numbers: three significant digits, no trailing .0" begin
-    @test _short_number(5.0) == "5"
-    @test _short_number(0.1) == "0.1"
-    @test _short_number(21.349) == "21.3"
-    @test _short_number(1.0e19) == "1.0e19"  # past an Int, it threw an InexactError
 end

@@ -190,8 +190,13 @@ function Makie.plot!(plot::SectionPlot)
 
     heights = _interface_heights(interfaces, levels)
     shown = findall(!isnan, heights)
-    Makie.hlines!(
-        plot, heights[shown]; color=plot.interface_color, linestyle=:dash, inspectable=false
+    # Makie's `hlines` cannot give the axis its limits with no line, so none is made then.
+    isempty(shown) || Makie.hlines!(
+        plot,
+        heights[shown];
+        color=plot.interface_color,
+        linestyle=:dash,
+        inspectable=false,
     )
     Makie.text!(
         plot,
@@ -210,7 +215,7 @@ function Makie.plot!(plot::SectionPlot)
         :held_names,
         [_held_name(stack[k], k, profiles, quantity) for k in held],
     )
-    Makie.hlines!(
+    isempty(held) || Makie.hlines!(
         plot,
         levels.held[held];
         color=plot.held_color,
