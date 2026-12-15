@@ -126,6 +126,9 @@ end
     @test legends(sectionplot(PLOT_STACK; profiles=profile(2)).figure) == 1
     @test legends(sectionplot(PLOT_STACK).figure) == 0
     @test legends(sectionplot(PLOT_STACK; profiles=profile(11)).figure) == 0
+    @test legends(sectionplot(PLOT_STACK; profiles=profile(11), legend=true).figure) == 1
+    @test legends(sectionplot(PLOT_STACK; profiles=profile(2), legend=false).figure) == 0
+    @test legends(sectionplot(PLOT_STACK; legend=true).figure) == 0  # no profile, no legend
 end
 
 @testset "sectionplot: the dots are joined in order of height, not of the stack" begin

@@ -16,7 +16,8 @@
 Draw a chip's stack seen from the side, its lowest *Layer* at the bottom, and a value's
 profile through it up each column asked for. `sectionplot` returns the figure, the axis and
 the plot, with a legend of the columns to the right where there are no more than the
-package's style allows a legend, ten; given a `position`, such as
+package's style allows a legend, ten, unless `legend` set to `true` or `false` decides;
+given a `position`, such as
 `figure[1, 2]`, it draws there and returns the axis and the plot; `sectionplot!` draws into
 an existing axis and returns the plot.
 
@@ -121,6 +122,8 @@ Makie.@recipe SectionPlot (layers,) begin
     held_width = _STYLE.sectionplot.held_width
     "The size of the names and the differences written."
     name_fontsize = _STYLE.label_fontsize
+    "Whether the legend of the profiles is shown; left out, where they are few enough."
+    legend = nothing
 end
 
 """
@@ -443,7 +446,8 @@ function _sectionplot_in!(layout, axis, layers, attributes)
     )
     plot = sectionplot!(ax, layers; attributes...)
     Makie.limits!(ax, plot.section_limits[]...)
-    if 1 <= length(profiles) <= _STYLE.legend_max_entries
+    shown = something(plot.legend[], length(profiles) <= _STYLE.legend_max_entries)
+    if shown && !isempty(profiles)
         palette = _group_colors()
         elements = [
             [
