@@ -45,7 +45,7 @@ docstrings; they are written plainly.
 | interval | a stretch of time with a start, a stop and a category, one bar in a lane |
 | excursion | a stretch over a limit, from the line's crossing of it until it is back a gate inside it, 3 K for a temperature: a line wobbling at its limit makes one excursion, not one per wobble |
 | section | a chip's stack seen from the side: each *Layer* a band, each *Interface* a line on the face between two, a *Layer* held at a fixed temperature a line beyond the end it meets |
-| column | a region seen from above, such as a block's, projected through every *Layer* of a section; its value on a *Layer* is the mean of the *Tiles* it crosses, each weighted by the area it shares with them |
+| column (of a section) | a region seen from above, such as a block's, projected through every *Layer* of a section; its value on a *Layer* is the mean of the *Tiles* it crosses, each weighted by the area it shares with them |
 | profile | a column's values drawn across a section, a dot on each *Layer*'s band, the dots joined in order of height |
 | gate | how far inside its limit a line has to return before its next crossing counts as a new excursion |
 | rise | how fast a line reached its limit: the time from last standing a band inside the limit, 10 K for a temperature, to crossing it |

@@ -207,3 +207,18 @@ end
     again = sectionplot!(axis, SECTION_CHIP.chip, SECTION_CHIP.catalog)
     @test again isa CalvanaPlots.SectionPlot
 end
+
+@testset "sectionplot refuses an Interface joining a Layer the stack does not have" begin
+    # It failed with a bare BoundsError, naming nothing.
+    interfaces = [(lower=9, upper=10, thickness=0.1)]
+    @test_throws "joins Layers 9 and 10, but the stack has 4" sectionplot(
+        PLOT_STACK; interfaces
+    )
+end
+
+@testset "sectionplot refuses Interfaces given with a chip, which has its own" begin
+    # They were overwritten by the chip's, silently.
+    @test_throws "a chip gives its own Interfaces" sectionplot(
+        SECTION_CHIP.chip, SECTION_CHIP.catalog; interfaces=[]
+    )
+end

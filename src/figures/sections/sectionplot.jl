@@ -61,8 +61,10 @@ number.
 # Errors
 - `ArgumentError` for `heights` not `:equal` or `:thickness`, a `quantity` that is not a
   [`Quantity`](@ref), `values` given without `columns` or `columns` without `values`, an
-  empty `columns`, a column that names no *Tile* or that the chip does not hold, and, from a
-  run, what [`tilemap`](@ref) refuses of a `chip`, a `quantity` and a `moment`.
+  empty `columns`, a column that names no *Tile* or that the chip does not hold, an
+  *Interface* joining a *Layer* the stack does not have, `interfaces` given with a `chip`,
+  which gives its own, and, from a run, what [`tilemap`](@ref) refuses of a `chip`, a
+  `quantity` and a `moment`.
 - `DimensionMismatch` for a profile with not one value per *Layer*, and for `values` with
   not one per *Tile* nor one per state.
 
@@ -142,6 +144,14 @@ function Makie.plot!(plot::SectionPlot)
         return name => _to_shown_unit!(Vector{Float64}(values), quantity)
     end
     interfaces = Makie.to_value(plot.interfaces)
+    for (; lower, upper) in interfaces
+        (checkbounds(Bool, stack, lower) && checkbounds(Bool, stack, upper)) || throw(
+            ArgumentError(
+                "an Interface joins Layers $lower and $upper, but the stack has " *
+                "$(length(stack)) Layers; expected positions in 1:$(length(stack))",
+            ),
+        )
+    end
     left, right = _section_xrange(profiles)
     Makie.add_constant!(
         plot.attributes, :section_limits, ((left, right), (levels.low, levels.high))
@@ -364,6 +374,12 @@ function _section_arguments(
         ArgumentError(
             "give `values` and `columns` together: the values are drawn up the columns, " *
             "and a column needs values",
+        ),
+    )
+    haskey(kwargs, :interfaces) && throw(
+        ArgumentError(
+            "a chip gives its own Interfaces; leave out `interfaces`, or draw " *
+            "`stack_geometry(chip, catalog)` with them",
         ),
     )
     stack = stack_geometry(chip, catalog)
