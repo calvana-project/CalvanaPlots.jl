@@ -31,10 +31,11 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
 - `limit` is a limit on the cost, a dotted line; a run past it, on the side that is worse,
   is drawn translucent and left off the front.
 - `names` names the runs, one per run, a vector or a tuple, `run 1`, `run 2`, … where none
-  are given. Those of the front are written beside them, on the right, the last on the left
-  so that the axis's edge does not cut it, each cut with `…` past the width the package's
-  style allows a written name at its size; hovering a run names it whole, with its gain and
-  cost in their units.
+  are given. Those of the front are written below and to the right of them, each cut with
+  `…` past the width the package's style allows a written name at its size; `paretoplot`
+  widens its axis so that every name fits, again when the figure is resized, where
+  `paretoplot!` leaves the axis to its owner. Hovering a run names it whole, with its gain
+  and cost in their units.
 - The axes are labelled by `gain_label` and `cost_label`, or by their quantity where none is
   given.
 
@@ -166,16 +167,13 @@ function Makie.plot!(plot::ParetoPlot)
             markersize=_STYLE.rankplot.markersize,
             inspector_label=(_, k, _) -> label(front[k]),
         )
-        # Each name on the right of its dot, but the last, at the highest gain, near the
-        # axis's right edge, which is written on its left so that the edge does not cut it.
-        last_run = length(front)
         fontsize = Makie.to_value(plot.name_fontsize)
         Makie.text!(
             plot,
             point.(front);
             text=[_fitted_name(names[run], fontsize) for run in front],
-            align=[(k == last_run ? :right : :left, :top) for k in eachindex(front)],
-            offset=[(k == last_run ? -5 : 5, -3) for k in eachindex(front)],
+            align=(:left, :top),
+            offset=_NAME_OFFSET,
             color,
             fontsize=plot.name_fontsize,
             inspectable=false,
@@ -202,6 +200,51 @@ function Makie.plot!(plot::ParetoPlot)
         )
     end
     return plot
+end
+
+"""
+    _NAME_OFFSET
+
+Where a name is written from its mark, in pixels: right of it and below it.
+"""
+const _NAME_OFFSET = (5, -3)
+
+"""
+    _make_room_for_names!(axis, plot::ParetoPlot)
+
+Give `axis` the span that holds every run and every name of the front written beside its
+mark, below and to the right; again whenever the axis is laid out anew, as when the figure
+is resized. The width of a name is reckoned as [`_fitted_name`](@ref) reckons it.
+"""
+function _make_room_for_names!(axis, plot)
+    gains, costs = plot[1][], plot[2][]
+    front = plot.front_runs[]
+    fontsize = Makie.to_value(plot.name_fontsize)
+    names = _given_names(Makie.to_value(plot.names), length(gains), "run")
+    widths = [
+        _STYLE.glyph_width * fontsize * length(_fitted_name(names[run], fontsize)) +
+        first(_NAME_OFFSET) for run in front
+    ]
+    height = fontsize - last(_NAME_OFFSET)
+    func = Makie.transform_func(plot)
+    xf, yf = func isa Tuple ? (func[1], func[2]) : (identity, identity)
+    limit = Makie.to_value(plot.limit)
+    xs = Float64[xf(gain) for gain in gains if isfinite(gain)]
+    ys = Float64[yf(cost) for cost in costs if isfinite(cost)]
+    limit === nothing || !isfinite(limit) || push!(ys, yf(limit))
+    function fit(area)
+        width, tall = area.widths
+        xlow, xhigh = _span_with_labels(xs, xf.(gains[front]), widths, width, :high)
+        ylow, yhigh = _span_with_labels(
+            ys, yf.(costs[front]), fill(height, length(front)), tall, :low
+        )
+        xi, yi = Makie.inverse_transform(xf), Makie.inverse_transform(yf)
+        Makie.limits!(axis, (xi(xlow), xi(xhigh)), (yi(ylow), yi(yhigh)))
+        return nothing
+    end
+    fit(axis.scene.viewport[])
+    Makie.on(fit, axis.scene.viewport)
+    return nothing
 end
 
 """
@@ -238,7 +281,8 @@ end
     _paretoplot_in!(layout, axis, gains, costs, attributes) -> Tuple
 
 Draw a trade-off in `layout`: an axis with the attributes `axis`, labelled by `gain_label`
-and `cost_label`, or by the quantities where none is given. Return the axis and the plot.
+and `cost_label`, or by the quantities where none is given, and wide enough for the names
+of the front. Return the axis and the plot.
 """
 function _paretoplot_in!(layout, axis, gains, costs, attributes)
     labels = (:gain_label, :cost_label)
@@ -257,5 +301,6 @@ function _paretoplot_in!(layout, axis, gains, costs, attributes)
     ax = Makie.Axis(layout[1, 1]; xlabel, ylabel, axis...)
     rest = (; (key => value for (key, value) in pairs(attributes) if !(key in labels))...)
     plot = paretoplot!(ax, gains, costs; rest...)
+    _make_room_for_names!(ax, plot)
     return ax, plot
 end

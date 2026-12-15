@@ -173,12 +173,18 @@ end
     @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; limit=(95, 90))
 end
 
-@testset "paretoplot writes the last name of the front on its left, inside the axis" begin
-    (; plot) = draw()
-    names = only(
-        child for child in children(plot, Makie.Text) if "A1" in string.(child.text[])
-    )
-    @test [align[1] for align in names.align[]] == [:left, :left, :left, :right]
+@testset "paretoplot widens its axis so that every name of the front fits" begin
+    long = "a run named long enough to reach far"
+    (; axis, plot) = paretoplot([1.0, 2.0], [80.0, 90.0]; names=["short", long])
+    width = axis.scene.viewport[].widths[1]
+    (xlow, xhigh) = axis.limits[][1]
+    fontsize = plot.name_fontsize[]
+    written = CalvanaPlots._fitted_name(long, fontsize)
+    reach = CalvanaPlots._STYLE.glyph_width * fontsize * length(written) + 5
+    # The name at x = 2 ends `reach` pixels to its right, inside the span.
+    @test 2.0 + reach * (xhigh - xlow) / width <= xhigh + 1e-9
+    (ylow, _) = axis.limits[][2]
+    @test ylow < 80.0
 end
 
 @testset "paretoplot cuts a long name to the style's width; hovering gives it whole" begin
