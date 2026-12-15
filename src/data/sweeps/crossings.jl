@@ -35,8 +35,9 @@ function _crossings(
     x(k) = Float64(settings[runs[k]])
     y(k) = Float64(answers[runs[k]])
     # Which side of the limit a run is on: -1 below, 1 above, 0 on it. Sides are compared,
-    # not the sign of a product of two distances, which two tiny ones would round to zero.
-    side(k) = cmp(y(k), limit)
+    # not the sign of a product of two distances, which two tiny ones would round to zero;
+    # and with `<`, not `cmp`, which puts -0.0 below a limit of 0.0.
+    side(k) = Int(y(k) > limit) - Int(y(k) < limit)
     found = Float64[]
     k = 1
     while k <= length(runs)

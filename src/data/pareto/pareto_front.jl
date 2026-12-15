@@ -28,8 +28,10 @@ better on one, each better the way `gain_better` and `cost_better` say.
 function _beats(
     gains, costs, a::Integer, b::Integer, gain_better::Symbol, cost_better::Symbol
 )
-    # `cmp` by the way that is better: 1 where `a` is better, -1 where worse, 0 where equal.
-    better(x, y, way) = way === :higher ? cmp(x, y) : cmp(y, x)
+    # 1 where `a` is better, -1 where worse, 0 where equal. Compared with `<`, not `cmp`,
+    # which orders -0.0 before 0.0 and would make one beat the other.
+    order(x, y) = Int(x > y) - Int(x < y)
+    better(x, y, way) = way === :higher ? order(x, y) : order(y, x)
     on_gain = better(gains[a], gains[b], gain_better)
     on_cost = better(costs[a], costs[b], cost_better)
     return on_gain >= 0 && on_cost >= 0 && (on_gain > 0 || on_cost > 0)

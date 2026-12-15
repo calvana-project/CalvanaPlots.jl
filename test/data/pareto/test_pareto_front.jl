@@ -27,6 +27,8 @@ end
     @test _pareto_front(
         SPEEDS, PEAKS, [true, true, true, true, true, false], :higher, :lower
     ) == [1, 5, 3]
+    # Neither of two runs beats the other: in order of gain, not of cost.
+    @test _pareto_front([1.0, 2.0], [9.0, 5.0], trues(2), :higher, :higher) == [1, 2]
     # The other way round, the slowest and the hottest are best.
     @test _pareto_front(SPEEDS, PEAKS, everyone, :lower, :higher) == [1, 4, 3, 6]
 end
@@ -38,6 +40,7 @@ end
 @testset "a run with a value that is not finite is left out" begin
     @test _pareto_front([1.0, NaN, 2.0], [80.0, 70.0, 90.0], trues(3), :higher, :lower) ==
         [1, 3]
+    @test _pareto_front([1.0, 2.0], [80.0, NaN], trues(2), :higher, :lower) == [1]
 end
 
 @testset "the staircase claims nothing between two runs" begin
@@ -56,4 +59,13 @@ end
     @test _over_limit(1.0, 2, :higher)
     @test !_over_limit(99.0, nothing, :lower)
     @test !_over_limit(99.0, NaN, :lower)
+    @test !_over_limit(95.0, 95, :lower) && !_over_limit(2.0, 2, :higher)  # on it, not past
+    @test !_over_limit(99.0, -Inf, :lower) && !_over_limit(1.0, Inf, :higher)
+end
+
+@testset "-0.0 and 0.0 are the same cost, and neither run beats the other" begin
+    # `cmp` put -0.0 before 0.0, so the run of cost -0.0 beat the run of cost 0.0.
+    @test issetequal(
+        _pareto_front([1.0, 1.0], [0.0, -0.0], trues(2), :higher, :lower), [1, 2]
+    )
 end

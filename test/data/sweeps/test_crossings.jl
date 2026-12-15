@@ -50,3 +50,9 @@ end
     # The sign of the product of the two distances rounded to zero, and lost the crossing.
     @test _crossings([1.0, 2.0], [-1e-200, 1e-200], 0.0) ≈ [1.5]
 end
+
+@testset "an answer of -0.0 is on a limit of 0.0, not below it" begin
+    # `cmp` put -0.0 below 0.0, so a line touching the limit there and turning back was
+    # taken to cross it.
+    @test isempty(_crossings([1.0, 2.0, 3.0], [1.0, -0.0, 1.0], 0.0))
+end

@@ -30,8 +30,9 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
   the worse of their costs, the point both reach, so that it claims nothing between them.
 - `limit` is a limit on the cost, a dotted line; a run past it, on the side that is worse,
   is drawn translucent and left off the front.
-- `names` names the runs, one per run, a vector or a tuple; those of the front are written
-  beside them, and hovering a run names it with its gain and cost.
+- `names` names the runs, one per run, a vector or a tuple, `run 1`, `run 2`, … where none
+  are given; those of the front are written beside them, and hovering a run names it with
+  its gain and cost, in their units.
 - The axes are labelled by `gain_label` and `cost_label`, or by their quantity where none is
   given.
 
@@ -113,11 +114,12 @@ function Makie.plot!(plot::ParetoPlot)
 
     point(run) = Makie.Point2f(gains[run], costs[run])
     drawn(run) = isfinite(gains[run]) && isfinite(costs[run])
+    unit(quantity) = quantity === nothing ? "" : " $(quantity.unit)"
     label(run) = join(
         (
             names[run],
-            "gain $(_short_number(gains[run]))",
-            "cost $(_short_number(costs[run]))",
+            "gain $(_short_number(gains[run]))$(unit(gain_quantity))",
+            "cost $(_short_number(costs[run]))$(unit(cost_quantity))",
         ),
         '\n',
     )
@@ -176,11 +178,10 @@ function Makie.plot!(plot::ParetoPlot)
             inspectable=false,
         )
         right = maximum(x -> isfinite(x) ? Float64(x) : -Inf, gains; init=(-Inf))
-        unit = cost_quantity === nothing ? "" : " $(cost_quantity.unit)"
         isfinite(right) && Makie.text!(
             plot,
             [Makie.Point2f(right, limit)];
-            text=["limit $(_short_number(limit))$unit"],
+            text=["limit $(_short_number(limit))$(unit(cost_quantity))"],
             align=(:right, :bottom),
             offset=(0, 2),
             fontsize=plot.name_fontsize,
@@ -232,8 +233,10 @@ function _paretoplot_in!(layout, axis, gains, costs, attributes)
     cost_quantity = get(attributes, :cost_quantity, nothing)
     _check_quantity(gain_quantity)
     _check_quantity(cost_quantity)
+    # A label given is passed on whatever it is, rich text included; only an empty string
+    # is replaced by the quantity's.
     function named(label, quantity)
-        (isempty(label) && quantity !== nothing) || return label
+        (label isa AbstractString && isempty(label) && quantity !== nothing) || return label
         return "$(quantity.label) ($(quantity.unit))"
     end
     xlabel = named(get(attributes, :gain_label, ""), gain_quantity)

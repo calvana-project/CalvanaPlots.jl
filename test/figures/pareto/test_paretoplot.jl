@@ -41,6 +41,21 @@ end
         [Makie.Point2f(PARETO_SPEEDS[k], PARETO_PEAKS[k]) for k in [1, 5, 3, 6]]
     @test ["A1", "C2", "A3", "B3"] ⊆ texts(plot)
     @test !("A2" in texts(plot)) && !("B1" in texts(plot))  # off the front, named on hover
+    blue = Makie.to_color(first(CalvanaPlots._group_colors()))
+    marked = only(dot for dot in children(plot, Makie.Scatter) if length(dot[1][]) == 4)
+    @test marked.color[] == blue && line.color[] == blue
+    off = only(dot for dot in children(plot, Makie.Scatter) if length(dot[1][]) == 2)
+    @test first(marked.markersize[]) > first(off.markersize[])
+end
+
+@testset "paretoplot: hovering a run names it, with its gain and cost" begin
+    (; plot) = draw()
+    dots = children(plot, Makie.Scatter)
+    hover(dot, k) = dot.inspector_label[](dot, k, dot[1][][k])
+    marked = only(dot for dot in dots if length(dot[1][]) == 4)
+    off = only(dot for dot in dots if length(dot[1][]) == 2)
+    @test hover(marked, 1) == "A1\ngain 1\ncost 78 °C"
+    @test hover(off, 1) == "A2\ngain 1.1\ncost 83 °C"
 end
 
 @testset "paretoplot: a run past the limit is faded and off the front" begin
@@ -50,6 +65,19 @@ end
     past = only(dot for dot in dots if dot[1][] == [Makie.Point2f(1.30, 99.0)])
     @test past.color[].alpha ≈ CalvanaPlots._STYLE.compared_alpha
     @test "limit 95 °C" in texts(plot)
+    limit = only(children(plot, Makie.HLines))
+    @test limit[1][] == [95.0]
+    @test limit.linestyle[] == CalvanaPlots._STYLE.limit_linestyle
+    label = only(
+        child for child in children(plot, Makie.Text) if child.text[] == ["limit 95 °C"]
+    )
+    @test label[1][] == [Makie.Point2f(1.30, 95)]
+    @test label.align[] == (:right, :bottom)
+end
+
+@testset "paretoplot: no limit written where no run has a gain to write it at" begin
+    (; plot) = paretoplot([NaN, NaN], [1.0, 2.0]; limit=3)
+    @test isempty(children(plot, Makie.Text))
 end
 
 @testset "paretoplot: the runs off the front take the style's grey, not the front's" begin
@@ -58,6 +86,7 @@ end
     off = only(dot for dot in dots if length(dot[1][]) == 2)  # A2 and B1
     grey = Makie.to_color(CalvanaPlots._STYLE.hint_color)
     @test (off.color[].r, off.color[].g, off.color[].b) == (grey.r, grey.g, grey.b)
+    @test off.color[].alpha == 1
 end
 
 @testset "paretoplot: the staircase, up at the slower run, then across" begin
@@ -72,17 +101,34 @@ end
     # every other.
     (; plot) = paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=CalvanaPlots.MARGIN)
     @test plot.front_runs[] == [6]
+    # A temperature as the gain is better lower: the coolest run, also the slowest, wins.
+    (; plot) = paretoplot(
+        PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=CalvanaPlots.TEMPERATURE
+    )
+    @test plot.front_runs[] == [1]
 end
 
 @testset "paretoplot: the axes are labelled as given, or by their quantity" begin
     (; axis) = draw(; gain_label="Speed (relative)")
     @test axis.xlabel[] == "Speed (relative)"
     @test axis.ylabel[] == "Temperature (°C)"
+    gain = paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=CalvanaPlots.TEMPERATURE)
+    @test gain.axis.xlabel[] == "Temperature (°C)"
+end
+
+@testset "paretoplot passes a label that is not a string on to the axis" begin
+    # isempty was asked of every label, and a Symbol or rich text threw a MethodError.
+    (; axis) = paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_label=Makie.rich("Speed"))
+    @test axis.xlabel[] isa Makie.RichText
 end
 
 @testset "paretoplot: a run with a value that is not finite is not drawn" begin
     (; plot) = paretoplot([1.0, NaN, 2.0], [80.0, 70.0, 90.0])
     @test plot.front_runs[] == [1, 3]
+    @test all(
+        dot -> all(point -> all(isfinite, point), dot[1][]), children(plot, Makie.Scatter)
+    )
+    (; plot) = paretoplot([1.0, 2.0], [80.0, NaN])
     @test all(
         dot -> all(point -> all(isfinite, point), dot[1][]), children(plot, Makie.Scatter)
     )
@@ -94,6 +140,15 @@ end
     @test_throws "a single name" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names="A1")
     @test_throws "front is :curve" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; front=:curve)
     @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
+    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    @test_throws ArgumentError paretoplot!(
+        axis, PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K
+    )
+    @test_throws ArgumentError paretoplot!(
+        axis, PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K
+    )
+    @test_throws "one name per run" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names=["A1"])
 end
 
 @testset "paretoplot draws into a position and into an axis" begin
@@ -101,4 +156,11 @@ end
     (; axis, plot) = paretoplot(figure[1, 1], PARETO_SPEEDS, PARETO_PEAKS)
     @test plot isa CalvanaPlots.ParetoPlot
     @test paretoplot!(axis, PARETO_SPEEDS, PARETO_PEAKS) isa CalvanaPlots.ParetoPlot
+end
+
+@testset "paretoplot names unnamed runs by number, and draws into a 2D axis" begin
+    @test "run 1" in texts(paretoplot(PARETO_SPEEDS, PARETO_PEAKS).plot)
+    @test Makie.args_preferred_axis(
+        CalvanaPlots.ParetoPlot, PARETO_SPEEDS, PARETO_PEAKS
+    ) === Makie.Axis
 end
