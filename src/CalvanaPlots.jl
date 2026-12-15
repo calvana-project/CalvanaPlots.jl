@@ -17,15 +17,16 @@ package's look for plots made with Makie's own functions.
 module CalvanaPlots
 
 using CalvanaEngine: ChipRun, power_density, tile_power
-using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, layername, leafpath
-using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, ntiles
-using CalvanaEngine.Compile: metres_per_unit, regions, vertical
+using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, leafpath
+using CalvanaEngine.Compile: CompiledChip, codes, edges, layer, layer_properties, nlayers
+using CalvanaEngine.Compile: metres_per_unit, ntiles, regions, vertical
 using CalvanaEngine.Geometry: AARect, AARegion, shapes
+using CalvanaEngine.Stack: Layer
 using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord, SimulationRecord
 using CalvanaEngine.Simulation:
     dynamic_power_per_step, static_power_per_step, tile_temperatures
 using CalvanaEngine.Vocabulary:
-    AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain
+    AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
 using Makie: Makie
 using Statistics: mean, median, median!
 
