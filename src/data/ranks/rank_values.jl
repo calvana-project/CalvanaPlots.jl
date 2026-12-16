@@ -169,20 +169,37 @@ function _name_matches(key::AbstractString, name::AbstractString)
 end
 
 """
-    _row_margins(values::AbstractMatrix, limits::AbstractMatrix, worse::Symbol)
+    _limit_side(dot::Symbol, worse::Symbol) -> Symbol
+
+Return which side of a limit on `dot` lies past it: `:higher` for `:peak`, whose limit is a
+ceiling, and `:lower` for `:trough`, whose limit is a floor, whatever the quantity; for any
+other dot, the way the quantity is worse, `worse`, a quantity with no way that is worse,
+`:none`, taken as worse higher.
+"""
+function _limit_side(dot::Symbol, worse::Symbol)
+    dot === :peak && return :higher
+    dot === :trough && return :lower
+    return worse === :lower ? :lower : :higher
+end
+
+"""
+    _row_margins(values::AbstractMatrix, limits::AbstractMatrix, dots, worse::Symbol)
         -> Vector{Float64}
 
 Return each row's margin, the least room any of its dots leaves to its own limit, among the
-dots with both a value and a limit; `Inf` for a row with none. The room is below the limit,
-or above it where `worse` is `:lower`; a quantity with no way that is worse, `:none`, is
-taken as worse higher.
+dots with both a value and a limit; `Inf` for a row with none. The room is on the side of
+the limit [`_limit_side`](@ref) gives the dot, of `dots`, one per column: below a `:peak`
+limit, above a `:trough` limit, and for another dot below the limit, or above it where
+`worse` is `:lower`.
 """
-function _row_margins(values::AbstractMatrix, limits::AbstractMatrix, worse::Symbol)
-    room(value, limit) = worse === :lower ? value - limit : limit - value
+function _row_margins(values::AbstractMatrix, limits::AbstractMatrix, dots, worse::Symbol)
+    sides = [_limit_side(dot, worse) for dot in dots]
+    room(value, limit, side) = side === :lower ? value - limit : limit - value
     return [
         minimum(
             (
-                room(values[row, dot], limits[row, dot]) for dot in axes(values, 2) if
+                room(values[row, dot], limits[row, dot], sides[dot]) for
+                dot in axes(values, 2) if
                 isfinite(limits[row, dot]) && isfinite(values[row, dot])
             );
             init=Inf,

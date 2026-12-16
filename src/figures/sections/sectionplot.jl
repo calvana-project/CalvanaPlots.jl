@@ -57,8 +57,8 @@ A column's value on a *Layer* is the mean of the *Tiles* the column crosses, eac
 by the area it shares with the column. From a `run`, `values` is its `quantity` at
 `moment` or at `time`, as [`tilemap`](@ref) reads them: `:peak`, each *Tile*'s own largest
 value over the run's *Steps*, so that a profile at `:peak` mixes times, as one at
-`:trough` does; `:average`; `:last`; `:total_peak`, for a power; a *Step*'s number; or a
-`time` in s.
+`:trough` does; `:average`; `:last`; `:total_peak`, for a power or its density; a *Step*'s
+number; or a `time` in s.
 
 # Errors
 - `ArgumentError` for `heights` not `:equal` or `:thickness`, a `quantity` that is not a

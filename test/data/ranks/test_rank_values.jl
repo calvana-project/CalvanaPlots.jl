@@ -93,14 +93,30 @@ end
 @testset "a row's margin is its tightest dot against its own limit" begin
     values = [71.0 92.0; 80.5 84.0; 48.0 55.0]
     limits = [85.0 95.0; 82.0 85.0; NaN NaN]
-    @test CalvanaPlots._row_margins(values, limits, :higher) == [3.0, 1.0, Inf]
-    @test CalvanaPlots._row_margins([5.0;;], [2.0;;], :lower) == [3.0]
+    dots = [:average, :peak]
+    @test CalvanaPlots._row_margins(values, limits, dots, :higher) == [3.0, 1.0, Inf]
+    @test CalvanaPlots._row_margins([5.0;;], [2.0;;], [:average], :lower) == [3.0]
     @testset "a dot with no value takes no part" begin
-        @test CalvanaPlots._row_margins([NaN 100.0], [90.0 90.0], :higher) == [-10.0]
+        @test CalvanaPlots._row_margins([NaN 100.0], [90.0 90.0], dots, :higher) == [-10.0]
     end
     @testset "no worse way: the room below the limit, as for higher" begin
-        @test CalvanaPlots._row_margins([5.0;;], [8.0;;], :none) == [3.0]
+        @test CalvanaPlots._row_margins([5.0;;], [8.0;;], [:last], :none) == [3.0]
     end
+end
+
+@testset "a peak's limit is a ceiling and a trough's a floor, whatever the quantity" begin
+    side(dot, worse) = CalvanaPlots._limit_side(dot, worse)
+    @test side(:peak, :higher) === side(:peak, :lower) === side(:peak, :none) === :higher
+    @test side(:trough, :higher) ===
+        side(:trough, :lower) ===
+        side(:trough, :none) ===
+        :lower
+    @test side(:average, :lower) === side(:last, :lower) === :lower
+    @test side(:average, :higher) === side(:p95, :none) === :higher
+    # A margin, worse lower, with a ceiling of 20 on its peak and a floor of 5 under its
+    # trough: 12 is 8 under the ceiling, 3 is 2 below the floor.
+    @test CalvanaPlots._row_margins([12.0 3.0], [20.0 5.0], [:peak, :trough], :lower) ==
+        [-2.0]
 end
 
 @testset "the rows' order, top first" begin

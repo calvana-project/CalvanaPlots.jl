@@ -56,8 +56,9 @@ marker.
 `sort` orders the rows, top first:
 
 - `:margin`: the least room to a limit first. A row's margin is the least room any of its
-  dots leaves to its own limit, below it, or above it for a quantity worse lower; a dot with
-  no value or no limit takes no part, and a row with no such dot goes last.
+  dots leaves to its own limit: below a `:peak` limit, a ceiling; above a `:trough` limit, a
+  floor; and below the limit of any other dot, or above it for a quantity worse lower. A
+  dot with no value or no limit takes no part, and a row with no such dot goes last.
 - a dot's name, such as `:peak`: the worst value of that dot first, by the quantity's
   `worse`.
 - `:given`: the order given.
@@ -404,7 +405,7 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     )
     worse = quantity === nothing ? :none : quantity.worse
     found = _row_limits(limits, names, paths, dots)
-    margins = _row_margins(values, found, worse)
+    margins = _row_margins(values, found, dots, worse)
     order = _rank_order(
         values, margins, dots, something(sort, _default_sort(limits, dots, worse)), worse
     )

@@ -49,7 +49,9 @@ is drawn over the lanes.
 - **A run against its limits**: a lane for each group with a limit, a bar for each of its
   excursions over its `:peak` limit, its line reduced as `groupplot` reduces it. `limits`
   are given as [`rankplot`](@ref) takes them, by name or path, `Dict("/GPU" =>
-  (peak=95,))`, in the unit shown. An excursion begins when the line goes over its limit
+  (peak=95,))`, in the unit shown. For a quantity worse lower, such as a margin, the limit
+  is a floor, given as `:trough`, `Dict("GPU" => (trough=5,))`, and an excursion goes
+  below it. An excursion begins when the line goes over its limit
   and ends only once it is back a `gate` inside it, so a line wobbling at its limit makes
   one bar, not one per wobble. `plot.totals[]` holds, for each lane, a row of what a
   sign-off quotes: `count`, the excursions; `time_over`, the time over the limit in all;
@@ -395,7 +397,8 @@ end
                        attributes...) -> LanePlot
 
 Draw into `axis` a lane for each line, a row of `lines` named by `names` or `paths`, that
-`limits` give a `:peak` limit: a bar for each of its excursions over the limit, each line
+`limits` give a `:peak` limit, or a `:trough` limit for a `quantity` worse lower: a bar for
+each of its excursions past the limit, each line
 behind its lane unless `background` is `false`, and the totals kept on the plot.
 """
 function _plot_limit_lanes!(
@@ -414,11 +417,14 @@ function _plot_limit_lanes!(
 )
     _check_quantity(quantity)
     _check_conventions(conventions)
-    peaks = vec(_row_limits(limits, names, paths, [:peak]))
-    kept = findall(isfinite, peaks)
-    kept_lines, limit = lines[kept, :], peaks[kept]
     worse = quantity === nothing ? :higher : quantity.worse
-    levels = [_excursion_levels(quantity, peak, gate, band) for peak in limit]
+    # The limit past which a line is worse: a ceiling on its peak, or for a quantity worse
+    # lower, a floor under its trough.
+    bound = worse === :lower ? :trough : :peak
+    bounds = vec(_row_limits(limits, names, paths, [bound]))
+    kept = findall(isfinite, bounds)
+    kept_lines, limit = lines[kept, :], bounds[kept]
+    levels = [_excursion_levels(quantity, value, gate, band) for value in limit]
     (; intervals, totals) = _limit_lanes(
         edges, kept_lines, limit, first.(levels), last.(levels), worse; conventions...
     )

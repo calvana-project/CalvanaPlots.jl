@@ -37,11 +37,16 @@ end
         CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, :last)
 end
 
-@testset "a map of a total refuses a quantity that does not add up" begin
+@testset "a map of a total: of the chip's power, never of a temperature" begin
     (; run, chip) = small_run()
-    for quantity in (CalvanaPlots.TEMPERATURE, CalvanaPlots.POWER_DENSITY)
-        @test_throws "does not add up" CalvanaPlots._map_values(
-            run, chip, quantity, :total_peak
+    @test_throws "does not add up" CalvanaPlots._map_values(
+        run, chip, CalvanaPlots.TEMPERATURE, :total_peak
+    )
+    @testset "a power density at the Step of the chip's largest total power" begin
+        density = CalvanaPlots._map_values(
+            run, chip, CalvanaPlots.POWER_DENSITY, :total_peak
         )
+        watts = CalvanaPlots._map_values(run, chip, CalvanaPlots.POWER, :total_peak)
+        @test density[1:4] ≈ watts[1:4] ./ 25e-6  # each Tile is 25 mm²
     end
 end

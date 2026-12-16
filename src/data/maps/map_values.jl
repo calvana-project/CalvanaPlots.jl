@@ -20,7 +20,7 @@ const _MAP_QUANTITIES = (:temperature, :power, :power_density)
 Return one value per *Tile* of `chip` at `moment` of `run`, in the engine's unit of
 `quantity`: a temperature in K, a power in W, a power density in W/m². `moment` is one of
 [`_MOMENTS`](@ref) or a *Step*'s number, from 1; at `:total_peak`, every *Tile* at the
-*Step* where the chip's total power is largest.
+*Step* where the chip's total power is largest, for a power or a power density.
 
 # Errors
 
@@ -41,7 +41,11 @@ function _map_values(run::ChipRun, chip::CompiledChip, quantity::Quantity, momen
         ),
     )
     temperatures = tile_temperatures(run)
-    _check_moment(moment, size(temperatures, 2), quantity)
+    # A map's total is the chip's power, for a power density as for a power: its Tiles'
+    # densities do not add up, but the Step of the largest total power is still one Step.
+    _check_moment(
+        moment, size(temperatures, 2), quantity.name === :temperature ? quantity : POWER
+    )
     quantity.name === :temperature && return _moment_values(temperatures, moment)
     watts = _power_at(run, moment)
     quantity.name === :power && return watts
