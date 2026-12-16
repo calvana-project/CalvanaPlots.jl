@@ -13,12 +13,13 @@
         @test moment(:total_peak) == [3.0, 6.0]  # totals 5, 7, 9
         @test CalvanaPlots._moment_values([1.0 2.0 0.0; 2.0 1.0 0.0], :total_peak) ==
             [1.0, 2.0]  # a tie of 3 and 3 goes to the earlier Step
+        @test CalvanaPlots._moment_values([-5.0 -1.0 -3.0], :total_peak) == [-1.0]
     end
 end
 
 @testset "a peak is the largest value, not the worst" begin
     # A margin is worse lower; its peak is still its largest value, and its trough the
-    # worst. Before, a ranking's peak of a quantity worse lower was its smallest value.
+    # worst.
     margins = [12.0 3.0 7.0]
     @test CalvanaPlots._moment_values(margins, :peak) == [12.0]
     @test CalvanaPlots._moment_values(margins, :trough) == [3.0]
@@ -85,9 +86,11 @@ end
         @test_throws "no Step" CalvanaPlots._step_at(Float64[], 0.0)
     end
     @testset "a time that is not a finite number is refused" begin
-        @test_throws "time is NaN" step(NaN)
-        @test_throws "time is true" step(true)
-        @test_throws "time is :last" step(:last)
+        @test_throws "expected a finite number of seconds" step(NaN)
+        @test_throws "expected a finite number of seconds" step(Inf)
+        @test_throws "expected a finite number of seconds" step(true)
+        @test_throws "expected a finite number of seconds" step(:last)
+        @test_throws "expected a finite number of seconds" step(1.0 + 0.0im)
     end
 end
 

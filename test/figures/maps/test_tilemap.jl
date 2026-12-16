@@ -211,6 +211,10 @@ end
         at_time = tilemap(run, chip, :DIE; time=0.0012).plot
         at_step = tilemap(run, chip, :DIE; moment=2).plot
         @test Makie.to_value(at_time.tile_values) == Makie.to_value(at_step.tile_values)
+        # 1.4 ms is nearer the end of the third Step, 1.5 ms, than of the second.
+        nearer_later = tilemap(run, chip, :DIE; time=0.0014).plot
+        @test Makie.to_value(nearer_later.tile_values) ==
+            Makie.to_value(tilemap(run, chip, :DIE; moment=3).plot.tile_values)
         @test_throws "not both" tilemap(run, chip, :DIE; moment=2, time=0.0012)
         @test_throws "give a moment or a time" tilemap(run, chip, :DIE)
         @test_throws "outside the run" tilemap(run, chip, :DIE; time=1.0)

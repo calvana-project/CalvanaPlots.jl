@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The moments of a run a figure reads its values at, free of any plotting library: one set of
-# words for every figure, each figure taking those that apply to what it draws.
+# The moments of a run a figure reads its values at, free of any plotting library: one set
+# of words for every figure, each figure taking those that apply to what it draws.
 
 """
     _MOMENTS
@@ -63,11 +63,11 @@ function _check_total(moment, quantity::Quantity)
 end
 
 """
-    _resolve_moment(moment, time, times::AbstractVector{<:Real}) -> Union{Symbol,Integer}
+    _resolve_moment(moment, time, times::AbstractVector{<:Real})
 
-Return the moment a caller asks for with exactly one of `moment`, returned as given, and
-`time`, in s, the number of the *Step* whose end in `times` is nearest to it; between two
-equally near, the earlier.
+Return the moment a caller asks for with exactly one of `moment` and `time`: `moment` as it
+is given, or for `time`, in s, the number of the *Step* whose end in `times` is nearest to
+it, the earlier of two equally near.
 
 # Errors
 
@@ -128,8 +128,9 @@ total of `:total_peak`; an element with no finite value gives `NaN`. A *Step* gi
 number, and the *Step* `:total_peak` finds, give their values as they are. Two *Steps* of
 the same largest total give the earlier.
 
-`column` is called once for each *Step*, and once more for `:total_peak`, so a column that
-is costly to compute is computed `nsteps` times, not held whole; `nsteps` is at least 1.
+`column` is called once for a *Step* given by number, and otherwise once for each *Step*
+and once more for `:total_peak`, so a column that is costly to compute is never held whole;
+`nsteps` is at least 1.
 `values` of no *Step* gives `NaN` for every element.
 """
 function _moment_values(column, nsteps::Integer, moment)

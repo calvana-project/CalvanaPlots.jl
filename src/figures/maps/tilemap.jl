@@ -21,9 +21,10 @@ returns the plot. A *Layer* with no *Tile* draws an empty map.
   documents' unit; from a `chip`, in the unit that reads best, such as mm.
 - From a `run`, the values are its `quantity` at `moment` or at `time`, exactly one of
   them given. `moment` is `:peak`, each *Tile*'s own largest value over the run's *Steps*;
-  `:trough`, its smallest; `:average`, its mean over them; `:last`, the last *Step*;
+  `:trough`, its smallest; `:average`, its mean over them; `:last`, its last value;
   `:total_peak`, the *Step* at which the chip's total power is largest, for a power; or a
-  *Step*'s number. `time`, in s, is the *Step* whose end is nearest to it, the earlier of
+  *Step*'s number. A value that is not finite takes no part in a *Tile*'s peak, trough,
+  mean or last value. `time`, in s, is the *Step* whose end is nearest to it, the earlier of
   two equally near. The run's start is not one of its *Steps*. `chip` is the one the run
   was built on. The quantity is [`TEMPERATURE`](@ref), [`POWER`](@ref)
   or [`POWER_DENSITY`](@ref); other values are given with `color` and their `quantity`.
@@ -58,7 +59,8 @@ outline within the GPU's.
   run, a `chip` the run was not built on, a `quantity` a map does not read from a run,
   both or neither of `moment` and `time`, a `moment` not among those above, `:total_peak`
   of a quantity that does not add up, such as a temperature or a power density, a `time`
-  before the run's first *Step* ends or after its last, and a run of no *Step*.
+  that is not a finite number or that falls before the run's first *Step* ends or after its
+  last, and a run of no *Step*.
 - `DimensionMismatch` for values with not one per *Tile* nor one per state, and for
   categories or group numbers with not one per *Tile*.
 
