@@ -59,6 +59,7 @@ include("data/sections/section_columns.jl")
 include("data/sweeps/crossings.jl")
 include("data/pareto/pareto_front.jl")
 include("data/links/link_grid.jl")
+include("data/sankey/sankey_layout.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -85,6 +86,7 @@ include("figures/sections/sectionplot.jl")
 include("figures/sweeps/sweepplot.jl")
 include("figures/pareto/paretoplot.jl")
 include("figures/links/linkplot.jl")
+include("figures/sankey/sankeyplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -118,6 +120,9 @@ export paretoplot, paretoplot!
 
 # --- which sources link to which targets ------------------------------------------------
 export linkplot, linkplot!
+
+# --- how a total divides and where it goes ----------------------------------------------
+export sankeyplot, sankeyplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

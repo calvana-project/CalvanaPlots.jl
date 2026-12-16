@@ -37,6 +37,7 @@ makedocs(;
                 "Sweeps" => "api/calvanaplots/figures/sweeps.md",
                 "Trade-offs" => "api/calvanaplots/figures/pareto.md",
                 "Links" => "api/calvanaplots/figures/links.md",
+                "Sankey diagrams" => "api/calvanaplots/figures/sankey.md",
             ],
             "Apps" => "api/calvanaplots/apps.md",
         ],

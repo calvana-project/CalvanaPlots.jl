@@ -49,6 +49,7 @@ docstrings; they are written plainly.
 | crossing | where a group's line in a sweep meets its limit: a setting estimated by a straight line between the two runs on either side |
 | front | in a trade-off of a gain against a cost, the runs no other run beats: none is at least as good on both and better on one |
 | link | a source joined to a target, such as an *Activity* to a *Leaf* that runs it; a matrix of links draws each as a dot where the source's column meets the target's row |
+| ribbon | in a Sankey diagram, one link drawn as a band as wide as its weight, from the bar of where it comes from to the bar of where it goes |
 | section | a chip's stack seen from the side: each *Layer* a band, each *Interface* a line on the face between two, a *Layer* held at a fixed temperature a line beyond the end it meets |
 | column (of a section) | a region seen from above, such as a block's, projected through every *Layer* of a section; its value on a *Layer* is the mean of the *Tiles* it crosses, each weighted by the area it shares with them |
 | profile | a column's values drawn across a section, a dot on each *Layer*'s band, the dots joined in order of height |

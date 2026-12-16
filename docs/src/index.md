@@ -228,6 +228,27 @@ linkplot(chip, catalog, ["/GPU", "/CPU", "/HBM"])  # a row per group
 linkplot(["COMPUTE", "MEMORY"], ["/CORE", "/L2"])  # plain names, one per link
 ```
 
+## How a total divides and where it goes
+
+[`sankeyplot`](@ref) draws a Sankey diagram: each name a bar as long as what flows through
+it, each link a ribbon as wide as its weight, so that the first column reads how a total
+divides and the columns after it where it goes. The quantity must add up, such as power,
+energy or time; the columns follow the links, each name one column right of what flows into
+it, and a link that crosses a column goes through a gap kept for it there:
+
+```julia
+sankeyplot(
+    ["VDD", "VDD", "/CORE", "/CORE", "/L2"],     # where each flow comes from
+    ["/CORE", "/L2", "sink", "board", "sink"],   # where it goes
+    [3.0, 1.0, 2.5, 0.5, 1.0];                   # how much, in W
+    quantity=CalvanaPlots.POWER,
+)
+```
+
+A bar whose in-flow and out-flow differ is drawn as two half-bars, each as long as its side,
+and named with both. The bars of a column keep the order their names first appear in;
+`order=:fewer_crossings` moves them so that fewer ribbons cross.
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
