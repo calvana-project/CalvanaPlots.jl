@@ -232,8 +232,9 @@ linkplot(["COMPUTE", "MEMORY"], ["/CORE", "/L2"])  # plain names, one per link
 
 [`sankeyplot`](@ref) draws a Sankey diagram: each name a bar as long as what flows through
 it, each link a ribbon as wide as its weight, so that the first column reads how a total
-divides and the last where it goes. The quantity must add up, such as power, energy or time;
-the columns follow the links, each name one column right of what flows into it:
+divides and the columns after it where it goes. The quantity must add up, such as power,
+energy or time; the columns follow the links, each name one column right of what flows into
+it, and a link that crosses a column goes through a gap kept for it there:
 
 ```julia
 sankeyplot(

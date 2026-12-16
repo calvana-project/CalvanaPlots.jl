@@ -12,25 +12,27 @@
 
 Draw a Sankey diagram: what flows from each source to each target, such as the power of each
 voltage domain into each block and on to where its heat leaves. Each name is a bar as long
-as what flows through it, and each link a ribbon as wide as its weight, from its source's bar
-to its target's. `sankeyplot` returns the figure, the axis and the plot; given a `position`,
-such as `figure[1, 2]`, it draws there and returns the axis and the plot; `sankeyplot!`
-draws into an existing axis and returns the plot.
+as what flows through it, and each link a ribbon as wide as its weight, from its source's
+bar to its target's. `sankeyplot` returns the figure, the axis and the plot; given a
+`position`, such as `figure[1, 2]`, it draws there and returns the axis and the plot;
+`sankeyplot!` draws into an existing axis and returns the plot.
 
 - `sources[k]` flows into `targets[k]` with `weights[k]`, one entry per link, in the unit
   `quantity` is shown in, such as W for [`POWER`](@ref), or plain numbers where it is
   `nothing`. Names of any kind are compared as `string` writes them. A link whose weight is
   zero or not finite is not drawn.
 - **The columns** follow the links: a name nothing flows into is in the first, and any other
-  one column right of the furthest name flowing into it.
+  one column right of the furthest name flowing into it. A link that crosses a column
+  without stopping goes through a gap kept for it there, never over a bar.
 - **The order in a column** is the order the names first appear in, `order=:given`;
   `order=:fewer_crossings` moves the bars so that fewer ribbons cross, by the barycentre
   heuristic. A bar's ribbons leave it and reach it in the order of where they go and come
   from, top first.
 - **A bar** is as long as what flows in and out of it. Where the two differ, it is two
   half-bars, the left as long as what flows in and the right as long as what flows out, and
-  its name says both, `/MC  in 2.5 W, out 2 W`; otherwise its name says its total,
-  `/L2  1.5 W`. A difference within rounding is no difference.
+  its name says both, with as many digits as tell them apart, `/MC  in 2.5 W, out 2 W`;
+  otherwise its name says its total, `/L2  1.5 W`. A difference within rounding is no
+  difference.
 - **Colours**: the first column's bars take the group colours in turn, and their ribbons
   their colour; every later bar and ribbon is grey.
 
@@ -80,11 +82,14 @@ function Makie.plot!(plot::SankeyPlot)
     _check_sankey_quantity(quantity)
     style = _STYLE.sankeyplot
     layout = _sankey_layout(
-        plot[1][], plot[2][], plot[3][]; order=Makie.to_value(plot.order), gap=style.gap
+        plot[1][], plot[2][], plot[3][]; order=Makie.to_value(plot.order), gaps=style.gaps
     )
-    (; names, columns, inflow, outflow, tops, links) = layout
+    (; names, columns, inflow, outflow, tops, ribbons) = layout
+    # The names are numbered first; a number past them is a pass, a gap kept in a column
+    # for a link that crosses it, with no bar and no name.
+    bars = eachindex(names)
     Makie.add_constant!(plot.attributes, :names, names)
-    Makie.add_constant!(plot.attributes, :columns, columns)
+    Makie.add_constant!(plot.attributes, :columns, columns[bars])
 
     unit = quantity === nothing ? "" : " $(quantity.unit)"
     amount(value) = "$(_short_number(value))$unit"
@@ -109,27 +114,30 @@ function Makie.plot!(plot::SankeyPlot)
     half = style.bar_width / 2
     balanced(name) =
         inflow[name] == 0 || outflow[name] == 0 || isapprox(inflow[name], outflow[name])
+    # A ribbon meets a bar at its edge, and goes through a pass at the column's middle.
+    edge(node) = node in bars ? half : 0.0
 
-    for link in links
-        x0, x1 = columns[link.source] + half, columns[link.target] - half
-        steps = range(0, 1; length=_SANKEY_RIBBON_POINTS)
-        # A smooth step, level where it leaves and where it arrives.
-        rise = @. 3 * steps^2 - 2 * steps^3
+    steps = range(0, 1; length=_SANKEY_RIBBON_POINTS)
+    # A smooth step, level where it leaves and where it arrives.
+    rise = @. 3 * steps^2 - 2 * steps^3
+    for ribbon in ribbons
+        x0 = columns[ribbon.source] + edge(ribbon.source)
+        x1 = columns[ribbon.target] - edge(ribbon.target)
         xs = @. x0 + (x1 - x0) * steps
-        upper = @. link.from + (link.to - link.from) * rise
+        upper = @. ribbon.from + (ribbon.to - ribbon.from) * rise
+        label = "$(names[ribbon.origin]) → $(names[ribbon.ending]): $(amount(ribbon.weight))"
         Makie.band!(
             plot,
             Makie.Point2f.(xs, upper),
-            Makie.Point2f.(xs, upper .- link.weight);
-            color=ribbon_color(link.source),
-            inspector_label=(_, _, _) ->
-                "$(names[link.source]) → $(names[link.target]): $(amount(link.weight))",
+            Makie.Point2f.(xs, upper .- ribbon.weight);
+            color=ribbon_color(ribbon.origin),
+            inspector_label=(_, _, _) -> label,
         )
     end
 
-    for name in eachindex(names)
+    for name in bars
         x, top = columns[name], tops[name]
-        bars = if balanced(name)
+        rectangles = if balanced(name)
             extent = max(inflow[name], outflow[name])
             [Makie.Rect2f(x - half, top - extent, 2half, extent)]
         else
@@ -140,7 +148,7 @@ function Makie.plot!(plot::SankeyPlot)
         end
         Makie.poly!(
             plot,
-            bars;
+            rectangles;
             color=bar_color(name),
             inspector_label=(_, _, _) -> join(
                 (names[name], "in $(amount(inflow[name]))", "out $(amount(outflow[name]))"),
@@ -149,15 +157,18 @@ function Makie.plot!(plot::SankeyPlot)
         )
     end
 
-    last_column = maximum(columns; init=0)
-    labels = map(eachindex(names)) do name
+    last_column = maximum(columns[bars]; init=0)
+    labels = map(bars) do name
         balanced(name) &&
             return "$(names[name])  $(amount(max(inflow[name], outflow[name])))"
-        return "$(names[name])  in $(amount(inflow[name])), out $(amount(outflow[name]))"
+        # As many digits as tell the two apart, so that the name says what the half-bars
+        # show: in 100 W, out 100.4 W, not both 100 W.
+        written_in, written_out = _distinct_numbers(inflow[name], outflow[name])
+        return "$(names[name])  in $written_in$unit, out $written_out$unit"
     end
     Makie.add_constant!(plot.attributes, :labels, labels)
-    for (right, kept) in ((false, columns .< last_column), (true, columns .== last_column))
-        chosen = findall(kept)
+    for right in (false, true)
+        chosen = [name for name in bars if (columns[name] == last_column) == right]
         isempty(chosen) && continue
         Makie.text!(
             plot,
@@ -169,7 +180,7 @@ function Makie.plot!(plot::SankeyPlot)
             ];
             text=labels[chosen],
             align=(right ? :left : :right, :center),
-            offset=(right ? 4 : -4, 0),
+            offset=(right ? _SANKEY_NAME_OFFSET : -_SANKEY_NAME_OFFSET, 0),
             fontsize=plot.name_fontsize,
             glowcolor=style.name_halo_color,
             glowwidth=style.name_halo_width,
@@ -178,6 +189,13 @@ function Makie.plot!(plot::SankeyPlot)
     end
     return plot
 end
+
+"""
+    _SANKEY_NAME_OFFSET
+
+How far a name is written from its bar, in pixels.
+"""
+const _SANKEY_NAME_OFFSET = 4
 
 """
     _SANKEY_RIBBON_POINTS
@@ -189,8 +207,8 @@ const _SANKEY_RIBBON_POINTS = 40
 """
     _check_sankey_quantity(quantity)
 
-Throw `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or that does not add
-up, such as a temperature, whose values no bar can be the sum of.
+Throw `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or that does not
+add up, such as a temperature, whose values no bar can be the sum of.
 """
 function _check_sankey_quantity(quantity)
     _check_quantity(quantity)
@@ -198,8 +216,9 @@ function _check_sankey_quantity(quantity)
         quantity.additive ||
         throw(
             ArgumentError(
-                "quantity is $(quantity.name), which does not add up; a Sankey diagram's bars " *
-                "are the sums of their ribbons, so its quantity must add up, such as POWER",
+                "quantity is $(quantity.name), which does not add up; a Sankey " *
+                "diagram's bars are the sums of their ribbons, so its quantity must add " *
+                "up, such as POWER",
             ),
         )
     return nothing
@@ -209,32 +228,30 @@ end
     _make_room_for_sankey_names!(axis, plot::SankeyPlot)
 
 Give `axis` the span across that holds every column and the names written left of the first
-column and right of the last, again whenever the axis is laid out anew, as when the figure is
-resized. A name's width is reckoned at the style's `glyph_width` of its size per character.
+column and right of the last, again whenever the axis is laid out anew, as when the figure
+is resized. A name's width is reckoned at the style's `glyph_width` of its size per character.
 """
 function _make_room_for_sankey_names!(axis, plot)
     columns, labels = plot.columns[], plot.labels[]
     isempty(columns) && return nothing
     last_column = maximum(columns)
     fontsize = Makie.to_value(plot.name_fontsize)
-    width(label) = _STYLE.glyph_width * fontsize * length(label) + 4
+    width(label) = _STYLE.glyph_width * fontsize * length(label) + _SANKEY_NAME_OFFSET
     half = _STYLE.sankeyplot.bar_width / 2
-    left = maximum(
-        (width(labels[k]) for k in eachindex(columns) if columns[k] == 0); init=0.0
+    widest(column) = maximum(
+        (width(labels[k]) for k in eachindex(columns) if columns[k] == column); init=0.0
     )
-    right = maximum(
-        (width(labels[k]) for k in eachindex(columns) if columns[k] == last_column);
-        init=0.0,
-    )
+    left, right = widest(0), widest(last_column)
     function fit(area)
         pixels = area.widths[1]
-        # The span W holds the columns' own, plus `left` and `right` pixels of it beside
-        # the first and the last bar: W = (span of the bars) / (1 - (left + right) / pixels).
+        # The span holds the bars and, beside the first and the last, `left` and `right`
+        # pixels of it: span = bars / (1 - (left + right) / pixels). Names as wide as the
+        # axis, or wider, fit no span, and are left to its edges.
         share = (left + right) / pixels
         bars = last_column + 2half
-        total = share < 0.9 ? bars / (1 - share) : 10bars
-        low = -half - left / pixels * total
-        Makie.xlims!(axis, low, low + total)
+        span = share < 1 ? bars / (1 - share) : bars
+        low = -half - (share < 1 ? left / pixels * span : 0.0)
+        Makie.xlims!(axis, low, low + span)
         return nothing
     end
     fit(axis.scene.viewport[])

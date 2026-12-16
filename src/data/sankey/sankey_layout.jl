@@ -14,27 +14,35 @@ appear in the links; `:fewer_crossings`, moved so that fewer ribbons cross.
 const _SANKEY_ORDERS = (:given, :fewer_crossings)
 
 """
-    _sankey_layout(sources, targets, weights; order=:given, gap=0.1)
+    _sankey_layout(sources, targets, weights; order=:given, gaps=0.5)
         -> @NamedTuple{names::Vector{String}, columns::Vector{Int},
                        inflow::Vector{Float64}, outflow::Vector{Float64},
-                       tops::Vector{Float64}, links::Vector{...}}
+                       tops::Vector{Float64}, ribbons::Vector{<:NamedTuple}}
 
 Return where a Sankey diagram of the links from `sources[k]` to `targets[k]`, each carrying
-`weights[k]`, draws its bars and ribbons, in the weights' own unit up and in columns across:
+`weights[k]`, draws its bars and ribbons, in the weights' own unit up and in columns across.
+Each column holds bars, one per name, and a gap kept for each link that crosses it without
+stopping, a *pass*, so that no ribbon is drawn over a bar. The names are numbered first, in
+the order they first appear among the links drawn, written as [`_link_name`](@ref) writes
+them; the passes after them.
 
-- `names`, each name once, in the order it first appears among the links drawn, written as
-  [`_link_name`](@ref) writes it;
-- `columns`, each name's column from 0: a name nothing flows into in column 0, any other one
-  column right of the furthest name that flows into it;
-- `inflow` and `outflow`, what flows into each name and out of it;
-- `tops`, the top of each name's bar: each column's bars stacked top first in its `order`,
-  each in a slot as long as the larger of its in- and out-flow, `gap` of the longest
-  column's length between two, and each column centred on 0;
-- `links`, each link drawn: its `source` and `target`, by number in `names`, its `weight`,
-  and where its ribbon leaves the source's bar, `from`, and reaches the target's, `to`,
-  each the top of the ribbon. A bar's ribbons are stacked from its top in the order of the
-  height of the bar at their other end, top first, so that a ribbon leaves from the side
-  facing where it goes.
+- `names`, each name once;
+- `columns`, the column of each name and each pass, from 0: a name nothing flows into in
+  column 0, any other one column right of the furthest name flowing into it; a link's
+  passes in the columns between its two ends;
+- `inflow` and `outflow`, what flows into each and out of it, a pass's both its link's
+  weight;
+- `tops`, the top of each bar and pass: each column's stacked top first in its `order`, a
+  pass after the names of its column where the order is `:given`, each in a slot as long as
+  the larger of its in- and out-flow, a gap between two, and each column centred on 0. The
+  gap is the same in every column: the gaps of the column with the most slots together take
+  `gaps` of the longest column's length;
+- `ribbons`, each stretch of a link from one column to the next: its `source` and `target`,
+  by number, the names its link leaves and reaches, `origin` and `ending`, its `weight`, and
+  where it leaves the source's slot, `from`, and reaches the
+  target's, `to`, each the top of the ribbon. A slot's ribbons are stacked from its top in
+  the order of the middle of the slot at their other end, top first, so that a ribbon leaves
+  from the side facing where it goes.
 
 A link whose weight is zero or not finite is not drawn, and a name only such links have is
 left out.
@@ -46,7 +54,7 @@ left out.
   cycle, a name flowing back into itself, which no order of columns draws; and for an
   `order` that is neither `:given` nor `:fewer_crossings`.
 """
-function _sankey_layout(sources, targets, weights; order=:given, gap=0.1)
+function _sankey_layout(sources, targets, weights; order=:given, gaps=0.5)
     length(targets) == length(sources) == length(weights) || throw(
         DimensionMismatch(
             "$(length(sources)) sources, $(length(targets)) targets and " *
@@ -72,28 +80,48 @@ function _sankey_layout(sources, targets, weights; order=:given, gap=0.1)
     flows = Float64[weights[k] for k in kept]
     names = unique([name for pair in zip(from, to) for name in pair])
     number = Dict(name => k for (k, name) in enumerate(names))
-    pairs = [(number[a], number[b]) for (a, b) in zip(from, to)]
-    columns = _sankey_columns(pairs, names)
-    inflow, outflow = zeros(length(names)), zeros(length(names))
-    for ((a, b), flow) in zip(pairs, flows)
+    links = [(number[a], number[b]) for (a, b) in zip(from, to)]
+    columns = _sankey_columns(links, names)
+    # Each link longer than one column is cut into stretches of one, through a pass in each
+    # column it crosses: the virtual nodes of layered-graph drawing.
+    pairs, weights_of, origins, ends = Tuple{Int,Int}[], Float64[], Int[], Int[]
+    for ((a, b), flow) in zip(links, flows)
+        previous = a
+        for column in (columns[a] + 1):(columns[b] - 1)
+            push!(columns, column)
+            push!(pairs, (previous, length(columns)))
+            push!(weights_of, flow)
+            push!(origins, a)
+            push!(ends, b)
+            previous = length(columns)
+        end
+        push!(pairs, (previous, b))
+        push!(weights_of, flow)
+        push!(origins, a)
+        push!(ends, b)
+    end
+    nodes = length(columns)
+    inflow, outflow = zeros(nodes), zeros(nodes)
+    for ((a, b), flow) in zip(pairs, weights_of)
         outflow[a] += flow
         inflow[b] += flow
     end
     lengths = max.(inflow, outflow)
     stacks = [findall(==(column), columns) for column in 0:maximum(columns; init=-1)]
-    order === :fewer_crossings && _fewer_crossings!(stacks, columns, pairs, flows)
+    order === :fewer_crossings && _fewer_crossings!(stacks, columns, pairs, weights_of)
     longest = maximum((sum(lengths[stack]) for stack in stacks); init=0.0)
-    tops = zeros(length(names))
+    most = maximum(length, stacks; init=1)
+    gap = most > 1 ? gaps * longest / (most - 1) : 0.0
+    tops = zeros(nodes)
     for stack in stacks
-        extent = sum(lengths[stack]) + gap * longest * (length(stack) - 1)
-        top = extent / 2
-        for name in stack
-            tops[name] = top
-            top -= lengths[name] + gap * longest
+        top = (sum(lengths[stack]) + gap * (length(stack) - 1)) / 2
+        for node in stack
+            tops[node] = top
+            top -= lengths[node] + gap
         end
     end
-    links = _sankey_ribbons(pairs, flows, tops, lengths)
-    return (; names, columns, inflow, outflow, tops, links)
+    ribbons = _sankey_ribbons(pairs, weights_of, origins, ends, tops, lengths)
+    return (; names, columns, inflow, outflow, tops, ribbons)
 end
 
 """
@@ -101,7 +129,8 @@ end
 
 Return each name's column, from 0: 0 for a name nothing flows into, and otherwise one more
 than the furthest column of a name flowing into it, so the longest path of links before it.
-Throws `ArgumentError` for links that go round in a cycle, naming the names on it.
+Throws `ArgumentError` for links that go round in a cycle, naming the names on a cycle, or
+on a path from one cycle to another.
 """
 function _sankey_columns(pairs::Vector{Tuple{Int,Int}}, names)
     # Kahn's order: a name is placed once every name flowing into it is.
@@ -122,14 +151,22 @@ function _sankey_columns(pairs::Vector{Tuple{Int,Int}}, names)
             waiting[target] == 0 && push!(ready, target)
         end
     end
-    placed == length(names) || throw(
+    placed == length(names) && return columns
+    # What Kahn's order could not place is a cycle and what follows it; dropping, again and
+    # again, each name that flows into none of the rest leaves the names on a cycle.
+    left = Set(findall(>(0), waiting))
+    while true
+        stuck = [n for n in left if !any(a == n && b in left for (a, b) in pairs)]
+        isempty(stuck) && break
+        setdiff!(left, stuck)
+    end
+    return throw(
         ArgumentError(
             "the links go round in a cycle through " *
-            "$(join(repr.(names[waiting .> 0]), ", ")); a Sankey diagram draws flows that " *
-            "only go forward",
+            "$(join(repr.(names[sort!(collect(left))]), ", ")); a Sankey diagram draws " *
+            "flows that only go forward",
         ),
     )
-    return columns
 end
 
 """
@@ -191,16 +228,18 @@ function _fewer_crossings!(stacks, columns, pairs, flows)
 end
 
 """
-    _sankey_ribbons(pairs, flows, tops, lengths)
-        -> Vector{@NamedTuple{source::Int, target::Int, weight::Float64,
-                              from::Float64, to::Float64}}
+    _sankey_ribbons(pairs, flows, origins, ends, tops, lengths)
+        -> Vector{@NamedTuple{source::Int, target::Int, origin::Int, ending::Int,
+                              weight::Float64, from::Float64, to::Float64}}
 
-Return each link with the top of its ribbon where it leaves its source's bar, `from`, and
-where it reaches its target's, `to`: a bar's outgoing ribbons stacked down from its top in
-the order of their targets' middles, highest first, and its incoming ones in the order of
-their sources' middles, in the order the links are given.
+Return each stretch of `pairs`, with the names its link leaves and reaches, `origins` and
+`ends`, and the top of its
+ribbon where it leaves its source's slot, `from`, and where it reaches its target's, `to`: a
+slot's outgoing ribbons stacked down from its top in the order of their targets' middles,
+highest first, and its incoming ones in the order of their sources' middles; two of the
+same middle in the order of `pairs`.
 """
-function _sankey_ribbons(pairs, flows, tops, lengths)
+function _sankey_ribbons(pairs, flows, origins, ends, tops, lengths)
     middle(name) = tops[name] - lengths[name] / 2
     from, to = zeros(length(pairs)), zeros(length(pairs))
     for name in eachindex(tops)
@@ -218,7 +257,14 @@ function _sankey_ribbons(pairs, flows, tops, lengths)
         end
     end
     return [
-        (; source=a, target=b, weight=flows[k], from=from[k], to=to[k]) for
-        (k, (a, b)) in enumerate(pairs)
+        (;
+            source=a,
+            target=b,
+            origin=origins[k],
+            ending=ends[k],
+            weight=flows[k],
+            from=from[k],
+            to=to[k],
+        ) for (k, (a, b)) in enumerate(pairs)
     ]
 end

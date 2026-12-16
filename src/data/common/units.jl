@@ -71,13 +71,30 @@ function _named_time_unit(name::AbstractString)
 end
 
 """
-    _short_number(value::Real) -> String
+    _short_number(value::Real; sigdigits=3) -> String
 
-Return `value` to three significant digits, written without a trailing `.0`.
+Return `value` to `sigdigits` significant digits, three where none are given, written
+without a trailing `.0`.
 """
-function _short_number(value::Real)
-    rounded = round(value; sigdigits=3)
+function _short_number(value::Real; sigdigits=3)
+    rounded = round(value; sigdigits)
     # Past an Int's range a whole number is written as a float, 1.0e19, not converted.
     whole = isinteger(rounded) && abs(rounded) < typemax(Int)
     return whole ? string(Int(rounded)) : string(rounded)
+end
+
+"""
+    _distinct_numbers(a::Real, b::Real) -> Tuple{String,String}
+
+Return `a` and `b` written as [`_short_number`](@ref) writes them, to three significant
+digits, or to as many more as it takes for two values that differ to be written apart, up
+to the 17 that tell any two `Float64`s apart: `100` and `100.4` are written `100` and
+`100.4`, not both `100`.
+"""
+function _distinct_numbers(a::Real, b::Real)
+    for digits in 3:17
+        written = (_short_number(a; sigdigits=digits), _short_number(b; sigdigits=digits))
+        (a == b || written[1] != written[2]) && return written
+    end
+    return (string(a), string(b))
 end

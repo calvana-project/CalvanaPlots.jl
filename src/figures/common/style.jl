@@ -41,18 +41,19 @@ The look of every figure:
 - `legend_max_entries`, the most entries a legend is shown with by default.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
-  those of a ranking: each dot's marker, whether it is filled, and a colour of its own where
-  it has one, the filled markers a dot of another name takes in turn, the fill of a hollow
-  marker, the width of a marker's edge, and how far below its row a compared run's dots are
-  drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `laneplot`, the
-  height of a bar in its lane and the width of an outlined bar's edge; `sectionplot`, the
-  colours a section's bands take in turn, the colour of an *Interface*'s line, and the
-  colour and width of a held *Layer*'s; `sweepplot`, the fill, size and edge width of
-  the hollow dot marking where a line crosses its limit; `linkplot`, the two greys a
-  matrix's rows take in turn, the width of a line and of an error's, the size and edge of
-  a link's dot, and the slant of the columns' names; `sankeyplot`, the width of a bar, the gap between two
-  bars of a column, as a share of the longest column, the colours of a bar and a ribbon past
-  the first column, a ribbon's opacity, and the halo of a name; `chipviewer`, those of the viewer.
+  those of a ranking: each dot's marker, whether it is filled, and a colour of its own
+  where it has one, the filled markers a dot of another name takes in turn, the fill of a
+  hollow marker, the width of a marker's edge, and how far below its row a compared run's
+  dots are drawn; `tornadoplot`, the colour of a tornado's lines and baseline; `laneplot`,
+  the height of a bar in its lane and the width of an outlined bar's edge; `sectionplot`,
+  the colours a section's bands take in turn, the colour of an *Interface*'s line, and the
+  colour and width of a held *Layer*'s; `sweepplot`, the fill, size and edge width of the
+  hollow dot marking where a line crosses its limit; `linkplot`, the two greys a matrix's
+  rows take in turn, the width of a line and of an error's, the size and edge of a link's
+  dot, and the slant of the columns' names; `sankeyplot`, the width of a bar, the share of
+  the longest column the gaps of the most crowded take, the colours of a bar and a ribbon
+  past the first column, a ribbon's opacity, and the halo of a name; `chipviewer`, those
+  of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -165,11 +166,11 @@ const _STYLE = (;
         held_width=3.0,
     ),
     sweepplot=(; crossing_fill=:white, crossing_markersize=10, crossing_strokewidth=1.5),
-    # Bars a sliver of the space between two columns; a column's bars apart by a tenth of the
-    # longest column, so that a short bar still reads as its own.
+    # Bars a sliver of the space between two columns; the gaps of the most crowded column
+    # together half the longest column, the same gap in every column, as d3-sankey keeps it.
     sankeyplot=(;
         bar_width=0.06,
-        gap=0.1,
+        gaps=0.5,
         bar_color=:gray30,
         ribbon_color=:gray45,
         ribbon_alpha=0.4,
