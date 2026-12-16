@@ -20,7 +20,7 @@ bar to its target's. `sankeyplot` returns the figure, the axis and the plot; giv
 - `sources[k]` flows into `targets[k]` with `weights[k]`, one entry per link, in the unit
   `quantity` is shown in, such as W for [`POWER`](@ref), or plain numbers where it is
   `nothing`. Names of any kind are compared as `string` writes them. A link whose weight is
-  zero or not finite is not drawn.
+  zero is not drawn.
 - **The columns** follow the links: a name nothing flows into is in the first, and any other
   one column right of the furthest name flowing into it. A link that crosses a column
   without stopping goes through a gap kept for it there, never over a bar.
@@ -45,7 +45,7 @@ one's column, from 0.
 # Errors
 
 - `DimensionMismatch` for `targets` or `weights` with not one per source.
-- `ArgumentError` for a negative weight, for links that go round in a cycle, for an `order`
+- `ArgumentError` for a weight that is negative or not finite, for links that go round in a cycle, for an `order`
   other than `:given` or `:fewer_crossings`, and for a `quantity` that is not a
   [`Quantity`](@ref) or does not add up, such as a temperature.
 

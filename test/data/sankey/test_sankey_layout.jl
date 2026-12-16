@@ -109,10 +109,8 @@ end
     @test b - 1 >= pass || pass - 2 >= b
 end
 
-@testset "a link of weight zero or not finite is not drawn" begin
-    (; names, ribbons) = CalvanaPlots._sankey_layout(
-        ["A", "A", "A", "A"], ["B", "C", "D", "E"], [1.0, 0.0, NaN, Inf]
-    )
+@testset "a link of weight zero is not drawn" begin
+    (; names, ribbons) = CalvanaPlots._sankey_layout(["A", "A"], ["B", "C"], [1.0, 0.0])
     @test names == ["A", "B"] && length(ribbons) == 1
 end
 
@@ -151,9 +149,13 @@ end
         end
         @test occursin("\"A\", \"B\";", message) && !occursin("\"C\"", message)
     end
-    @test_throws "is -1.0; a flow is never negative" CalvanaPlots._sankey_layout(
-        ["A"], ["B"], [-1.0]
-    )
+    @testset "a weight that is negative or not finite" begin
+        for weight in (-1.0, NaN, Inf, -Inf)
+            @test_throws "is $weight; a flow is a finite number" CalvanaPlots._sankey_layout(
+                ["A"], ["B"], [weight]
+            )
+        end
+    end
     @test_throws "order is :sorted" CalvanaPlots._sankey_layout(
         ["A"], ["B"], [1.0]; order=:sorted
     )

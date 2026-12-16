@@ -44,13 +44,13 @@ them; the passes after them.
   the order of the middle of the slot at their other end, top first, so that a ribbon leaves
   from the side facing where it goes.
 
-A link whose weight is zero or not finite is not drawn, and a name only such links have is
-left out.
+A link whose weight is zero is not drawn, and a name only such links have is left out.
 
 # Errors
 
 - `DimensionMismatch` for `targets` or `weights` with not one per source.
-- `ArgumentError` for a negative weight, which no flow is; for links that go round in a
+- `ArgumentError` for a weight that is negative or not finite, which no flow is, and which
+  left out would make a bar a sum short of a part, unmarked; for links that go round in a
   cycle, a name flowing back into itself, which no order of columns draws; and for an
   `order` that is neither `:given` nor `:fewer_crossings`.
 """
@@ -67,14 +67,15 @@ function _sankey_layout(sources, targets, weights; order=:given, gaps=0.5)
         ),
     )
     for (k, weight) in enumerate(weights)
-        weight < 0 && throw(
+        isfinite(weight) && weight >= 0 || throw(
             ArgumentError(
                 "the weight of link $k, $(_link_name(sources[k])) to " *
-                "$(_link_name(targets[k])), is $weight; a flow is never negative",
+                "$(_link_name(targets[k])), is $weight; a flow is a finite number, zero " *
+                "or more",
             ),
         )
     end
-    kept = [k for k in eachindex(weights) if isfinite(weights[k]) && weights[k] > 0]
+    kept = [k for k in eachindex(weights) if weights[k] > 0]
     from = String[_link_name(sources[k]) for k in kept]
     to = String[_link_name(targets[k]) for k in kept]
     flows = Float64[weights[k] for k in kept]
