@@ -24,9 +24,12 @@ columns, and returns the plot.
   link given twice is drawn once. The columns are
   `source_names` and the rows `target_names`, in their order, so that a name with no link
   can be shown; left out, they are the names the links have, in the order they first
-  appear. A link naming one the names given leave out adds it after them, with a warning.
+  appear. A name given twice is drawn once, with a warning. A link naming one the names
+  given leave out adds it after them, with a warning, and it is named in the style's hint
+  colour with `(not listed)`.
 - **A chip**: the sources are every *Activity* its vocabulary declares, in the order it
-  codes them, and the targets each *Leaf*, in the order of the tree; a *Leaf* links to each
+  codes them, and the targets each *Leaf*, in the order of the tree, but for a *Leaf* only
+  on a *Layer* held at a fixed temperature, which comes last; a *Leaf* links to each
   *Activity* it runs. `selection` takes what [`groupplot`](@ref) takes, a path such as
   `"/GPU"`, a domain, a *Tile*'s number, or a vector of them, each a row, linked to every
   *Activity* one of its *Tiles* runs.
@@ -84,7 +87,7 @@ dashed in the colour of an error, and a dot for each link.
 """
 function Makie.plot!(plot::LinkPlot)
     sources, targets = plot[1][], plot[2][]
-    (; columns, rows, links) = _link_grid(
+    (; columns, rows, links, unlisted_columns, unlisted_rows) = _link_grid(
         sources,
         targets,
         Makie.to_value(plot.source_names),
@@ -93,6 +96,8 @@ function Makie.plot!(plot::LinkPlot)
     Makie.add_constant!(plot.attributes, :columns, columns)
     Makie.add_constant!(plot.attributes, :rows, rows)
     Makie.add_constant!(plot.attributes, :links, links)
+    Makie.add_constant!(plot.attributes, :unlisted_columns, unlisted_columns)
+    Makie.add_constant!(plot.attributes, :unlisted_rows, unlisted_rows)
 
     ncolumns, nrows = length(columns), length(rows)
     linked_columns = Set(first.(links))
@@ -150,8 +155,9 @@ _row_position(row::Integer, nrows::Integer) = nrows - row + 1
     _name_links!(axis, plot::LinkPlot)
 
 Name the columns and the rows of `plot` on `axis`'s ticks: a column in its line's colour, a
-row in the axis's own colour, and a column or a row with no link in the colour of an error,
-with what the plot writes beside an empty one.
+row in the axis's own colour, a column or a row with no link in the colour of an error, with
+what the plot writes beside an empty one, and one the names given left out in the hint
+colour, `(not listed)`.
 """
 function _name_links!(axis, plot)
     columns, rows, links = plot.columns[], plot.rows[], plot.links[]
@@ -159,24 +165,30 @@ function _name_links!(axis, plot)
     linked_rows = Set(last.(links))
     palette = _group_colors()
     error_rgba = Makie.to_color(_STYLE.error_color)
+    hint = Makie.to_color(_STYLE.hint_color)
     empty_column = Makie.to_value(plot.empty_column)
     empty_row = Makie.to_value(plot.empty_row)
-    column_names = [
-        if column in linked_columns
-            Makie.rich(name; color=palette[mod1(column, length(palette))])
-        else
-            Makie.rich("$name\n($empty_column)"; color=error_rgba)
-        end for (column, name) in enumerate(columns)
-    ]
-    row_names = [
-        if row in linked_rows
-            Makie.rich(name)
-        else
-            Makie.rich("$name  ($empty_row)"; color=error_rgba)
-        end for (row, name) in enumerate(rows)
-    ]
-    axis.xticks = (collect(1:length(columns)), column_names)
-    axis.yticks = ([_row_position(row, length(rows)) for row in eachindex(rows)], row_names)
+    unlisted_columns, unlisted_rows = plot.unlisted_columns[], plot.unlisted_rows[]
+    function column_name(column, name)
+        column in linked_columns ||
+            return Makie.rich("$name\n($empty_column)"; color=error_rgba)
+        color = palette[mod1(column, length(palette))]
+        column in unlisted_columns || return Makie.rich(name; color)
+        return Makie.rich(Makie.rich(name; color), Makie.rich("\n(not listed)"; color=hint))
+    end
+    function row_name(row, name)
+        row in linked_rows || return Makie.rich("$name  ($empty_row)"; color=error_rgba)
+        row in unlisted_rows || return Makie.rich(name)
+        return Makie.rich(name, Makie.rich("  (not listed)"; color=hint))
+    end
+    axis.xticks = (
+        collect(1:length(columns)),
+        [column_name(column, name) for (column, name) in enumerate(columns)],
+    )
+    axis.yticks = (
+        [_row_position(row, length(rows)) for row in eachindex(rows)],
+        [row_name(row, name) for (row, name) in enumerate(rows)],
+    )
     return nothing
 end
 

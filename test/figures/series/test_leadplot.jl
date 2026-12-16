@@ -85,7 +85,8 @@ end
 @testset "from a run, a selection and a reduction given" begin
     (; run) = two_node_run()
     plot = leadplot(run, [1, 2]).plot
-    @test issubset(plot.names[], ["Tile 1", "Tile 2"])
+    # Each Tile named by its Leaf, its Layer and its number.
+    @test all(name -> occursin(r"^/SOC/\w+ on \w+ \(Tile [12]\)$", name), plot.names[])
     hottest = leadplot(run).plot
     coolest = leadplot(run; reduction=minimum).plot
     @test !isequal(hottest.values[], coolest.values[])

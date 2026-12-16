@@ -133,6 +133,22 @@ end
     @test_throws DimensionMismatch linkplot(["A"], ["B", "C"])
 end
 
+@testset "a name the names given leave out is drawn after them, marked not listed" begin
+    figure, axis, plot = @test_logs (:warn, r"\"/NPU\"") match_mode = :any linkplot(
+        ["COMPUTE", "COMPUTE", "DMA"],
+        ["/CORE_0", "/NPU", "/CORE_0"];
+        source_names=["COMPUTE"],
+        target_names=["/CORE_0", "/GPU"],
+    )
+    @test plot.rows[] == ["/CORE_0", "/GPU", "/NPU"] && plot.unlisted_rows[] == [3]
+    @test plot.unlisted_columns[] == [2]
+    @test tick_names(axis.yticks[]) == ["/CORE_0", "/GPU  (no link)", "/NPU  (not listed)"]
+    @test tick_names(axis.xticks[]) == ["COMPUTE", "DMA\n(not listed)"]
+    hint = Makie.to_color(CalvanaPlots._STYLE.hint_color)
+    note = last(axis.yticks[][2]).children[2]
+    @test note.attributes[:color] == hint
+end
+
 @testset "names of mixed kinds are drawn, each written as a string" begin
     (; plot) = linkplot([:A, 2], [1, :B])
     @test plot.columns[] == ["A", "2"] && plot.rows[] == ["1", "B"]

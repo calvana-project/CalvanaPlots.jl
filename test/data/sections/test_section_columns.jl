@@ -99,7 +99,12 @@ end
         [:average, :hottest, "/S0/CORE_1", core],
         SECTION_CHIP.catalog,
     )
-    @test first.(profiles) == ["average", "hottest, Tile $core", "/S0/CORE_1", "Tile $core"]
+    @test first.(profiles) == [
+        "average",
+        "hottest, /S0/CORE_0 on DIE (Tile $core)",
+        "/S0/CORE_1",
+        "/S0/CORE_0 on DIE (Tile $core)",
+    ]
     @test last(profiles[2]) ≈ last(profiles[4])
     @test first(only(_section_profiles(COLUMN_STACK, COLUMN_VALUES, :average, nothing))) ==
         "average"

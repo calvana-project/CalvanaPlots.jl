@@ -27,9 +27,16 @@ include(joinpath(@__DIR__, "..", "..", "links_fixture.jl"))
         )
         @test grid.rows == ["/L2", "NPU"]
         @test grid.links == [(1, 1), (1, 2)]
+        @test grid.unlisted_rows == [2] && isempty(grid.unlisted_columns)
         @test_logs (:warn, r"sources \"DMA\"") CalvanaPlots._link_grid(
             ["DMA"], ["/L2"], ["IO"], nothing
         )
+    end
+    @testset "a name given twice is kept once, at its first place, with a warning" begin
+        grid = @test_logs (:warn, r"target names give \"/L2\" more than once") CalvanaPlots._link_grid(
+            ["IO"], ["/L2"], nothing, ["/L2", "/GPU", "/L2"]
+        )
+        @test grid.rows == ["/L2", "/GPU"] && isempty(grid.unlisted_rows)
     end
     @testset "names given as one string are refused" begin
         @test_throws "target_names is \"BC\", a single name" CalvanaPlots._link_grid(

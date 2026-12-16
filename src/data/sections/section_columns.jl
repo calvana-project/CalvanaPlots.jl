@@ -94,7 +94,7 @@ Return a profile for each of `columns`, its name paired with each *Layer*'s valu
 
 - `:average`, each *Layer*'s mean over all its *Tiles*, named `average`;
 - `:hottest`, the column above the *Tile* of largest value off the *Layers* held at a fixed
-  temperature, named by it, such as `hottest, Tile 12`;
+  temperature, named by it, such as `hottest, /GPU on DIE (Tile 12)`;
 - a *Tile*'s number, a path such as `"/GPU/SM0"`, or a domain, the column above the *Tiles*
   it names, named as written;
 - a vector of these, one profile for each, in its order.
@@ -132,7 +132,7 @@ function _section_profile(stack, values, column::Symbol, catalog)
     )
     tile = _hottest_tile(stack, values)
     region = _column_region(stack, (tile,))
-    return "hottest, Tile $tile" => _column_values(stack, values, region)
+    return "hottest, $(_group_name(catalog, tile))" => _column_values(stack, values, region)
 end
 function _section_profile(stack, values, column, catalog)
     tiles = _group_tiles(catalog, column)
@@ -140,5 +140,5 @@ function _section_profile(stack, values, column, catalog)
         throw(ArgumentError("the column $(repr(column)) names no Tile, so has no region"))
     _check_tile_numbers(tiles, length(values))
     region = _column_region(stack, tiles)
-    return _group_name(column) => _column_values(stack, values, region)
+    return _group_name(catalog, column) => _column_values(stack, values, region)
 end
