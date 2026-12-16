@@ -257,6 +257,30 @@ end
             conventions=(; strictly=false),
         )
     end
+    @testset "a quantity worse lower is bounded by a floor under its trough" begin
+        margins = [8.0 4.0 6.0 3.0 8.0]  # a margin, in K, dropping below 5 twice
+        below = laneplot(
+            edges,
+            margins;
+            lanes=["GPU"],
+            limits=Dict("GPU" => (trough=5,)),
+            quantity=CalvanaPlots.MARGIN,
+            gate=0.5,
+            band=2,
+        ).plot
+        @test only(below.totals[]).count == 2
+        # A limit on its peak is a ceiling, not the floor of a margin: no lane is drawn.
+        ceiling = @test_logs (:warn, r":peak") match_mode = :any laneplot(
+            edges,
+            margins;
+            lanes=["GPU"],
+            limits=Dict("GPU" => (peak=5,)),
+            quantity=CalvanaPlots.MARGIN,
+            gate=0.5,
+            band=2,
+        )
+        @test isempty(ceiling.plot.totals[])
+    end
     @test_throws "lines against limits are numbers" laneplot(
         [0.0, 1, 2], [:a :b]; limits=Dict("Lane 1" => (peak=1,))
     )

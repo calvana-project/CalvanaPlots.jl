@@ -3,30 +3,16 @@
 
 include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
 
-@testset "a dot from a group's line over time" begin
-    line = [40.0, 90.0, NaN, 60.0]
-    @test CalvanaPlots._dot_value(line, :peak, :higher) == 90.0
-    @test CalvanaPlots._dot_value(line, :peak, :lower) == 40.0
-    @test CalvanaPlots._dot_value(line, :average, :higher) ≈ 190 / 3
-    @test CalvanaPlots._dot_value(line, :last, :higher) == 60.0
-    @test CalvanaPlots._dot_value(line, :peak, :none) == 90.0
-    @test isnan(CalvanaPlots._dot_value([NaN], :peak, :higher))
-    @testset "the last value that is finite" begin
-        @test CalvanaPlots._dot_value([1.0, Inf], :last, :higher) == 1.0
-        @test isnan(CalvanaPlots._dot_value(Float64[], :last, :higher))
-    end
-    @testset "a long line is read without a copy" begin
-        allocations(line, dot) = @allocated CalvanaPlots._dot_value(line, dot, :higher)
-        long = [rand(1000); NaN]
-        for dot in (:peak, :average, :last)
-            allocations(long, dot)
-            @test allocations(long, dot) == 0
-        end
-    end
-end
-
 @testset "a dot a run does not give is refused" begin
-    @test_throws "not :median" CalvanaPlots._check_dots([:peak, :median])
+    @test_throws "not :median" CalvanaPlots._check_dots(
+        [:peak, :median], CalvanaPlots.TEMPERATURE
+    )
+    @test_throws "does not add up" CalvanaPlots._check_dots(
+        [:total_peak], CalvanaPlots.TEMPERATURE
+    )
+    @test CalvanaPlots._check_dots(
+        [:peak, :trough, :average, :last, :total_peak], CalvanaPlots.POWER
+    ) === nothing
 end
 
 @testset "limits matched by name or path, exact before pattern, longer before shorter" begin
@@ -107,14 +93,30 @@ end
 @testset "a row's margin is its tightest dot against its own limit" begin
     values = [71.0 92.0; 80.5 84.0; 48.0 55.0]
     limits = [85.0 95.0; 82.0 85.0; NaN NaN]
-    @test CalvanaPlots._row_margins(values, limits, :higher) == [3.0, 1.0, Inf]
-    @test CalvanaPlots._row_margins([5.0;;], [2.0;;], :lower) == [3.0]
+    dots = [:average, :peak]
+    @test CalvanaPlots._row_margins(values, limits, dots, :higher) == [3.0, 1.0, Inf]
+    @test CalvanaPlots._row_margins([5.0;;], [2.0;;], [:average], :lower) == [3.0]
     @testset "a dot with no value takes no part" begin
-        @test CalvanaPlots._row_margins([NaN 100.0], [90.0 90.0], :higher) == [-10.0]
+        @test CalvanaPlots._row_margins([NaN 100.0], [90.0 90.0], dots, :higher) == [-10.0]
     end
     @testset "no worse way: the room below the limit, as for higher" begin
-        @test CalvanaPlots._row_margins([5.0;;], [8.0;;], :none) == [3.0]
+        @test CalvanaPlots._row_margins([5.0;;], [8.0;;], [:last], :none) == [3.0]
     end
+end
+
+@testset "a peak's limit is a ceiling and a trough's a floor, whatever the quantity" begin
+    side(dot, worse) = CalvanaPlots._limit_side(dot, worse)
+    @test side(:peak, :higher) === side(:peak, :lower) === side(:peak, :none) === :higher
+    @test side(:trough, :higher) ===
+        side(:trough, :lower) ===
+        side(:trough, :none) ===
+        :lower
+    @test side(:average, :lower) === side(:last, :lower) === :lower
+    @test side(:average, :higher) === side(:p95, :none) === :higher
+    # A margin, worse lower, with a ceiling of 20 on its peak and a floor of 5 under its
+    # trough: 12 is 8 under the ceiling, 3 is 2 below the floor.
+    @test CalvanaPlots._row_margins([12.0 3.0], [20.0 5.0], [:peak, :trough], :lower) ==
+        [-2.0]
 end
 
 @testset "the rows' order, top first" begin
@@ -174,6 +176,14 @@ end
         ).values
         @test ranked.values[:, 1] == vec(maximum(power_lines; dims=2))
         @test ranked.values[:, 2] ≈ vec(sum(power_lines; dims=2)) ./ size(power_lines, 2)
+        @testset "the trough, and every group at the Step of their largest total" begin
+            more = CalvanaPlots._run_rank_values(
+                run, nothing, power, nothing, [:trough, :total_peak]
+            )
+            @test more.values[:, 1] == vec(minimum(power_lines; dims=2))
+            busiest = argmax(vec(sum(power_lines; dims=1)))
+            @test more.values[:, 2] == power_lines[:, busiest]
+        end
     end
 end
 

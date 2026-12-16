@@ -83,12 +83,14 @@ leadplot(run, ["/GPU", "/CPU", "/NPU"]; quantity=CalvanaPlots.POWER)  # the larg
 [*Tile*](@ref "Glossary") at its region, coloured by a value with a colour bar, or by a
 category, such as its voltage domain, with a legend. Every *Leaf* is outlined thinly, and
 the *Nodes* of the first level that parts the *Layer* are outlined and named. From a run,
-the moment is always said: each *Tile*'s `:peak` or `:average` over the run's *Steps*, the
-`:last` *Step*, or a *Step*'s number:
+the moment is always said: each *Tile*'s `:peak`, `:trough` or `:average` over the run's
+*Steps*, the `:last` *Step*, the `:total_peak` of a power, a *Step*'s number, or a `time`
+in s, the *Step* ending nearest to it:
 
 ```julia
 tilemap(run, chip, :DIE; moment=:peak)                         # temperature, in °C
 tilemap(run, chip, :DIE; moment=:average, quantity=CalvanaPlots.POWER_DENSITY)
+tilemap(run, chip, :DIE; time=1.0)                             # the Step ending nearest 1 s
 tilemap(chip, catalog, :DIE; color=domains)                    # a category per Tile
 ```
 

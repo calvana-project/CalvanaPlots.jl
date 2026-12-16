@@ -37,7 +37,7 @@ docstrings; they are written plainly.
 | ranking | rows of groups, one each, their dots on one axis, ordered by a margin, a dot or as given |
 | reduction | how a group's values at one time become one value on its line: the sum of an additive quantity such as power, the worst *Tile* of a quantity with a way that is worse, the mean of any other and of plain numbers, or a function given |
 | lead | how far the worst group stands from the median of all the groups at a time, the worst one included; never negative; the group that leads is the worst |
-| dot | one of a ranking's values on a row: from a run, a group's `:peak`, `:average` or `:last` over its line; from plain numbers, a column the caller names |
+| dot | one of a ranking's values on a row: from a run, a moment of a group's line, such as its `:peak` or `:average`; from plain numbers, a column the caller names |
 | margin | the room a group's dot leaves to its limit, below it, or above it for a quantity worse lower; a row's margin is its tightest dot's |
 | tornado | a ranking of settings: each row one setting, its dots the answer with it moved low and high, the widest gap on top, and a baseline, the answer with no setting moved |
 | reference | a value a ranking draws as one dotted line across its rows, such as a tornado's baseline |
@@ -52,5 +52,5 @@ docstrings; they are written plainly.
 | profile | a column's values drawn across a section, a dot on each *Layer*'s band, the dots joined in order of height |
 | gate | how far inside its limit a line has to return before its next crossing counts as a new excursion |
 | rise | how fast a line reached its limit: the time from last standing a band inside the limit, 10 K for a temperature, to crossing it |
-| moment | the point of a run a map shows: each *Tile*'s `:peak` or `:average` over its *Steps*, the `:last` *Step*, or a *Step* by number; a map of a run always says which |
+| moment | the point of a run a figure reads its values at, in the same words in every figure: each element's `:peak`, its largest value over the run's *Steps*, its `:trough`, its smallest, its `:average` or its `:last`; every element at the `:total_peak`, the *Step* at which their total is largest, for a quantity that adds up; or a *Step* by number. A map or a section of a run says which, or gives a `time`, the *Step* ending nearest to it |
 | style | the look of every figure, kept in one place: each quantity's colour range and colormap, the colours groups take in turn, the marks of a compared run, a reference value and a limit, line widths and sizes; `calvana_theme` gives it to plots made with Makie's own functions |

@@ -197,6 +197,12 @@ end
     @test length(profile_lines(plot)) == 2
     @test only(plot.held_names[]) == "AMBIENT, 45 °C held"
     @test_throws "moment is :first" sectionplot(run, chip; columns=:average, moment=:first)
+    @testset "at a time, the Step ending nearest to it" begin
+        at_time = sectionplot(run, chip; columns=:average, time=0.0012).plot
+        at_step = sectionplot(run, chip; columns=:average, moment=2).plot
+        @test profile_lines(at_time) == profile_lines(at_step)
+        @test_throws "not both" sectionplot(run, chip; columns=:average, moment=2, time=0.0)
+    end
 end
 
 @testset "sectionplot refuses a profile with not one value per Layer" begin

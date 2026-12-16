@@ -21,10 +21,11 @@ legend, and returns the plot.
 # Dots
 
 - From a `run`, the rows are the groups `selection` names, as [`groupplot`](@ref) takes it,
-  or the *Nodes* that part the chip, and the dots are exactly three, worked out from each
-  group's line over the run's *Steps*, reduced as `groupplot` reduces it, the run's start
-  left out: `:peak`, the line's worst, its highest, or its lowest for a quantity worse
-  lower; `:average`, its mean; `:last`, its last value. `dots` chooses among them.
+  or the *Nodes* that part the chip, and the dots are moments of each group's line over the
+  run's *Steps*, reduced as `groupplot` reduces it, the run's start left out: `:peak`, the
+  line's largest value; `:trough`, its smallest; `:average`, its mean; `:last`, its last
+  value; `:total_peak`, its value at the *Step* where the groups' total is largest, for a
+  quantity that adds up, such as power. `dots` chooses among them.
 - From plain numbers, `names` names the rows and `values` holds a vector, one dot a row, or
   a matrix, a row each, one column per dot. The dots are what the columns are, named by
   `dots` with any names, `:value1`, `:value2`, … where none are given:
@@ -55,8 +56,9 @@ marker.
 `sort` orders the rows, top first:
 
 - `:margin`: the least room to a limit first. A row's margin is the least room any of its
-  dots leaves to its own limit, below it, or above it for a quantity worse lower; a dot with
-  no value or no limit takes no part, and a row with no such dot goes last.
+  dots leaves to its own limit: below a `:peak` limit, a ceiling; above a `:trough` limit, a
+  floor; and below the limit of any other dot, or above it for a quantity worse lower. A
+  dot with no value or no limit takes no part, and a row with no such dot goes last.
 - a dot's name, such as `:peak`: the worst value of that dot first, by the quantity's
   `worse`.
 - `:given`: the order given.
@@ -76,10 +78,10 @@ have is left out, and limits or a `sort` given are not used, each with a warning
 # Errors
 
 - `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), or none for a run, a
-  dot a run does not give, a `sort` that is none of those above, `limits` that are not a
-  dictionary from names to limits, limits of a key that are not a `NamedTuple`, a limit that
-  is not a number, a run's `quantity` that is neither a temperature nor a power, and a
-  *Tile* number the chip does not hold.
+  dot a run does not give, `:total_peak` of a quantity that does not add up, a `sort` that
+  is none of those above, `limits` that are not a dictionary from names to limits, limits
+  of a key that are not a `NamedTuple`, a limit that is not a number, a run's `quantity`
+  that is neither a temperature nor a power, and a *Tile* number the chip does not hold.
 - `DimensionMismatch` for `values` with not one row per name, and `dots` with not one name
   per column.
 
@@ -403,7 +405,7 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     )
     worse = quantity === nothing ? :none : quantity.worse
     found = _row_limits(limits, names, paths, dots)
-    margins = _row_margins(values, found, worse)
+    margins = _row_margins(values, found, dots, worse)
     order = _rank_order(
         values, margins, dots, something(sort, _default_sort(limits, dots, worse)), worse
     )
