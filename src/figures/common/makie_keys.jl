@@ -63,13 +63,22 @@ end
 """
     _KEYS
 
-The pieces of the key a figure made for each axis, if it made one, which a later plot in the
-axis replaces, leaving any other block alone.
+The pieces of the key of each axis a figure made, none where it has nothing to show, which
+a later plot in the axis replaces, leaving any other block alone. An axis a figure did not
+make has no entry: a `!` form draws no key beside an axis of the caller's.
 """
 const _KEYS = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
 # Held by weak references: held strongly, a piece would keep its figure, and so the axis it
 # is keyed by, alive, and no figure dropped would ever be freed. A listener lives as long as
 # the observable it listens to, an axis's own.
+
+"""
+    _keyed(axis) -> Bool
+
+Return whether `axis` has a key a figure keeps, made with the axis by a figure's figure form
+or position form, so that a `!` form drawing into it updates the key.
+"""
+_keyed(axis) = haskey(_KEYS, axis)
 
 """
     _key_of(axis) -> Vector{Any}
@@ -130,7 +139,8 @@ end
     _set_key!(axis; colorbar=nothing, legend=nothing)
 
 Replace the key a figure made for `axis` by one of `colorbar` and `legend`, or by none where
-both are `nothing` or the legend is empty.
+both are `nothing` or the legend is empty; either way, `axis` is keyed from then on, as
+[`_keyed`](@ref) says.
 
 `colorbar` holds the keywords of a Makie `Colorbar`, and `plot` where it reads a plot's
 colours. `legend` holds `elements` and `labels`, one each per entry, and is shown as given:
@@ -144,8 +154,9 @@ wrapping into as many rows as the axis's width needs, again on a resize.
 function _set_key!(axis; colorbar=nothing, legend=nothing)
     _clear_key!(axis)
     legend !== nothing && isempty(legend.labels) && (legend = nothing)
-    colorbar === nothing && legend === nothing && return nothing
     pieces = Any[]
+    _KEYS[axis] = WeakRef[]
+    colorbar === nothing && legend === nothing && return nothing
     long = legend !== nothing && length(legend.labels) > _STYLE.legend_max_entries
     if colorbar !== nothing || (legend !== nothing && !long)
         right = _key_layout!(pieces, axis, Makie.Right())

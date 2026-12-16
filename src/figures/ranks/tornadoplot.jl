@@ -16,7 +16,8 @@ style's colours for low and high, joined, the widest gap on top. `baseline`, the
 no setting moved, is one dotted line across the rows. `tornadoplot` returns the figure, the
 axis and the plot, with a legend to the right, shown as `rankplot`'s is; given a
 `position`, such as `figure[1, 2]`, it draws there and returns the axis and the plot;
-`tornadoplot!` draws into an existing axis, with no legend, and returns the plot.
+`tornadoplot!` draws into an existing axis and returns the plot, adding to the legend of an
+axis `tornadoplot` made, and drawing none beside an axis of the caller's.
 
 The answers and `baseline` are in the unit `quantity` is shown in (°C for a temperature), or
 plain numbers where it is `nothing`. A row with an answer that is not finite has one dot or

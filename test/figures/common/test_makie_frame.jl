@@ -63,3 +63,53 @@ end
         @test lanes.time_unit[] == "ms"
     end
 end
+
+@testset "a ! form updates the key of an axis a figure made, and makes none in the caller's" begin
+    @testset "timeplot!" begin
+        figure, axis, _ = timeplot([1.0, 2.0], [1.0 2.0]; names=["a"])
+        timeplot!(axis, [1.0, 2.0], [3.0 4.0]; names=["b"])
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["a", "b"]
+        own = Makie.Axis(figure[2, 1])
+        timeplot!(own, [1.0, 2.0], [1.0 2.0]; names=["c"])
+        @test !CalvanaPlots._keyed(own)
+        @test isempty(CalvanaPlots._key_of(own))
+    end
+    @testset "laneplot!" begin
+        figure, axis, _ = laneplot(["core0"], [0.0], [1.0], ["fft"])
+        laneplot!(axis, ["core1"], [0.0], [1.0], ["gemm"])
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["fft", "gemm"]
+        own = Makie.Axis(figure[2, 1])
+        laneplot!(own, ["core0"], [0.0], [1.0], ["fft"])
+        @test !CalvanaPlots._keyed(own)
+    end
+    @testset "tilemap!" begin
+        stack = stack_geometry(
+            [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(1, 0, 2, 1))],
+            [1, 1],
+            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+        )
+        figure, axis, _ = tilemap(stack, :DIE; color=[:a, :b])
+        tilemap!(
+            axis, stack, :DIE; color=[318.15, 358.15], quantity=CalvanaPlots.TEMPERATURE
+        )
+        @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
+        @test CalvanaPlots._legend_of(axis) === nothing
+        own = Makie.Axis(figure[2, 1])
+        tilemap!(own, stack, :DIE; color=[:a, :b])
+        @test !CalvanaPlots._keyed(own)
+    end
+    @testset "sweepplot!" begin
+        figure, axis, _ = sweepplot([1.0, 2.0], [1.0 2.0; 3.0 4.0]; names=["x", "y"])
+        sweepplot!(axis, [1.0, 2.0], [5.0, 6.0]; names=["z"])
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["z"]
+        own = Makie.Axis(figure[2, 1])
+        sweepplot!(own, [1.0, 2.0], [5.0, 6.0]; names=["z"])
+        @test !CalvanaPlots._keyed(own)
+    end
+end

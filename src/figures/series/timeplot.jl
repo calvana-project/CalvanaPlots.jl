@@ -56,7 +56,8 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
   stacked in one column of a figure keep one width; a legend of more than
   $(_STYLE.legend_max_entries) entries stands below the axis, across, in as many rows as
   the axis's width needs. It is made with the plot: setting `legend` later changes nothing.
-  An axis label already set is left as it is.
+  `timeplot!` into an axis `timeplot` made adds its groups to the legend there, and into an
+  axis of the caller's draws no legend. An axis label already set is left as it is.
 - `timeplot!` into an axis that draws time already, a `timeplot` or a
   [`laneplot`](@ref), draws in the time unit there, warning where `time_unit` names
   another, and its groups take the colours after those a `timeplot` there used. Values of
@@ -340,8 +341,9 @@ end
 Draw a plot of type `P`, a [`timeplot`](@ref) or a figure that holds one, into `axis` with
 `attributes`: in the axis's time unit, and, where `shift_colors` is set, after the colours
 its earlier lines used, where it holds some; on a second value axis for a second quantity;
-then label the axes and gather the legend. Return the plot. A figure whose colours each mean one
-group, as a lead's do, leaves `shift_colors` unset.
+then label the axes, and gather the legend where a figure made the axis with its key.
+Return the plot. A figure whose colours each mean one group, as a lead's do, leaves
+`shift_colors` unset.
 """
 function _plot_series!(
     axis, P, times, values, attributes::Dict{Symbol,Any}; shift_colors::Bool=true
@@ -362,7 +364,7 @@ function _plot_series!(
     target = _value_axis(axis, get(attributes, :quantity, nothing))
     plot = Makie.plot!(target, P((times, values), attributes))
     _label_axes!(target, only(_held_timeplots(plot)))
-    _legend!(axis)
+    _keyed(axis) && _legend!(axis)
     return plot
 end
 
@@ -397,10 +399,12 @@ end
     _series_in!(position, draw!, args...; axis=(;), kwargs...) -> Tuple
 
 Make an axis with the attributes `axis` at `position`, draw there with
-`draw!(axis, args...; kwargs...)`, `timeplot!` or a figure drawn as one, which places its
-key, and return the axis and the plot.
+`draw!(axis, args...; kwargs...)`, `timeplot!` or a figure drawn as one, and its key, and
+return the axis and the plot.
 """
 function _series_in!(position, draw!, args...; axis=(;), kwargs...)
     ax = Makie.Axis(position; axis...)
-    return ax, draw!(ax, args...; kwargs...)
+    plot = draw!(ax, args...; kwargs...)
+    _legend!(ax)
+    return ax, plot
 end

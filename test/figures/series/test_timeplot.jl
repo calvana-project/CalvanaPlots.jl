@@ -167,25 +167,16 @@ end
         right.axis.scene.viewport[].origin[1]
 end
 
-@testset "beside an axis of the caller's, what stands to its right stays where it is" begin
+@testset "beside an axis of the caller's, no legend, and what stands there stays" begin
     figure = Makie.Figure()
     mine, other = Makie.Axis(figure[1, 1]), Makie.Axis(figure[1, 2])
     timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
+    @test CalvanaPlots._legend_of(mine) === nothing
+    @test !any(block -> block isa Makie.Legend, figure.content)
     @test Makie.GridLayoutBase.gridcontent(other).span.cols == 2:2
-    Makie.update_state_before_display!(figure)
-    @test right_edge(CalvanaPlots._legend_of(mine)) <= other.scene.viewport[].origin[1]
-    @testset "a legend of the caller's beside the axis stays" begin
+    @testset "beside the whole span of a cell spanning several columns" begin
         figure = Makie.Figure()
-        mine = Makie.Axis(figure[1, 1])
-        theirs = Makie.Legend(figure[1, 2], [Makie.LineElement(; color=:red)], ["theirs"])
-        timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
-        @test theirs in figure.content
-        @test Makie.GridLayoutBase.gridcontent(theirs).span.cols == 2:2
-    end
-    @testset "beside the whole span of an axis spanning several columns" begin
-        figure = Makie.Figure()
-        wide = Makie.Axis(figure[1, 1:2])
-        timeplot!(wide, [0.0, 1.0], [1.0, 2.0])
+        wide = timeplot(figure[1, 1:2], [0.0, 1.0], [1.0, 2.0]).axis
         @test key_cell(wide).span.cols == 1:2
     end
 end

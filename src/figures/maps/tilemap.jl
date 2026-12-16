@@ -15,7 +15,8 @@ Draw the *Layer* named `layer` seen from above, each *Tile* at its region, colou
 value or a category. `tilemap` returns the figure, an axis of equal scales, and the plot,
 with a colour bar or a legend to its right; given a `position`, such as `figure[1, 2]`, it
 draws there and returns the axis and the plot; `tilemap!` draws into an existing axis and
-returns the plot. A *Layer* with no *Tile* draws an empty map.
+returns the plot, replacing the key of an axis `tilemap` made, and drawing none beside an
+axis of the caller's. A *Layer* with no *Tile* draws an empty map.
 
 - From `layers`, what [`stack_geometry`](@ref) returns, lengths are drawn in the
   documents' unit; from a `chip`, in the unit that reads best, such as mm.
@@ -458,6 +459,14 @@ end
 
 function tilemap(position::Makie.GridPosition, args...; kwargs...)
     return _position_form(_tilemap_in!, position, args...; kwargs...)
+end
+
+function tilemap!(
+    axis::Makie.Axis, layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...
+)
+    plot = Makie.plot!(axis, TileMap((layers, layer), Dict{Symbol,Any}(kwargs)))
+    _keyed(axis) && _map_key!(axis, plot)
+    return plot
 end
 
 function tilemap!(

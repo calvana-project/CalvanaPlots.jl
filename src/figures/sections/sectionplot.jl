@@ -19,7 +19,8 @@ the plot, with a legend of the columns to the right where there are no more than
 package's style allows a legend, ten, unless `legend` set to `true` or `false` decides;
 given a `position`, such as
 `figure[1, 2]`, it draws there and returns the axis and the plot; `sectionplot!` draws into
-an existing axis and returns the plot.
+an existing axis and returns the plot, replacing the legend of an axis `sectionplot` made,
+and drawing none beside an axis of the caller's.
 
 - **Each *Layer* is a band**, named with its thickness, in the unit that reads best for the
   stack, such as mm; from `layers`, what [`stack_geometry`](@ref) returns, in the
@@ -348,6 +349,12 @@ function sectionplot(position::Makie.GridPosition, args...; kwargs...)
     return _position_form(_sectionplot_in!, position, args...; kwargs...)
 end
 
+function sectionplot!(axis::Makie.Axis, layers::AbstractVector{LayerGeometry}; kwargs...)
+    plot = Makie.plot!(axis, SectionPlot((layers,), Dict{Symbol,Any}(kwargs)))
+    _keyed(axis) && _section_key!(axis, plot)
+    return plot
+end
+
 function sectionplot!(axis, chip::CompiledChip, catalog::CompiledCatalog; kwargs...)
     (layers, attributes) = _section_arguments(chip, catalog; kwargs...)
     return sectionplot!(axis, layers; attributes...)
@@ -435,16 +442,30 @@ function _sectionplot_in!(position, args...; axis=(;), kwargs...)
     )
     plot = sectionplot!(ax, layers; attributes...)
     Makie.limits!(ax, plot.section_limits[]...)
-    _check_legend(plot.legend[])
-    if !isempty(profiles) && _shows_legend(plot.legend[], length(profiles))
-        palette = _group_colors()
-        elements = [
-            [
-                Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
-                Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
-            ] for color in (palette[mod1(n, length(palette))] for n in eachindex(profiles))
-        ]
-        _set_key!(ax; legend=(; elements, labels=first.(profiles)))
-    end
+    _section_key!(ax, plot)
     return ax, plot
+end
+
+"""
+    _section_key!(axis, plot::SectionPlot)
+
+Make the key of `axis`, in place of the one there: the legend of `plot`'s profiles, each by
+its line and dot, where it has profiles and shows a legend, as [`_shows_legend`](@ref)
+decides.
+"""
+function _section_key!(axis, plot)
+    profiles = Makie.to_value(plot.profiles)
+    _check_legend(plot.legend[])
+    if isempty(profiles) || !_shows_legend(plot.legend[], length(profiles))
+        return _set_key!(axis)
+    end
+    palette = _group_colors()
+    elements = [
+        [
+            Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
+            Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
+        ] for color in (palette[mod1(n, length(palette))] for n in eachindex(profiles))
+    ]
+    _set_key!(axis; legend=(; elements, labels=first.(profiles)))
+    return nothing
 end

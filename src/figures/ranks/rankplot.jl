@@ -17,8 +17,8 @@ line, the rows ranked. `rankplot` returns the figure, the axis and the plot, wit
 of the dots and limits to the right, shown while it has no more than
 $(_STYLE.legend_max_entries) entries, or as `legend`, `true` or `false`, decides, and below
 the axis past that; given a `position`, such as `figure[1, 2]`, it draws there and returns
-the axis and the plot; `rankplot!` draws into an existing axis, with no legend, and returns
-the plot. The rows' names are written on the axis's ticks where the axis has no ticks of
+the axis and the plot; `rankplot!` draws into an existing axis and returns the plot, adding
+to the legend of an axis `rankplot` made, and drawing none beside an axis of the caller's. The rows' names are written on the axis's ticks where the axis has no ticks of
 its own.
 
 # Dots
@@ -463,7 +463,7 @@ function _plot_compared_ranks!(
     given[:positions] = [row_of[names[row]] - dodge for row in kept]
     given[:compared] = true
     plot = Makie.plot!(axis, RankPlot((names[kept], values[kept, :]), given))
-    isempty(_key_of(axis)) || _rank_legend!(axis)
+    _keyed(axis) && _rank_legend!(axis)
     return plot
 end
 
