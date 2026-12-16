@@ -27,6 +27,8 @@ The look of every figure:
 - `compared_linestyle` and `compared_alpha`, the mark of a run compared against.
 - `reference_linestyle`, the mark of a reference value, such as a steady state.
 - `limit_linestyle` and `limit_color`, the mark of a limit.
+- `error_color` and `error_linestyle`, the mark of what is wrong, such as a row of a matrix
+  of links with no link.
 - `band_alpha`, the opacity of a band showing the spread within a group.
 - `crowded_group` and `crowded_alpha`: a group of more lines than `crowded_group` draws
   them at `crowded_alpha`, so that they read as one band.
@@ -46,7 +48,9 @@ The look of every figure:
   height of a bar in its lane and the width of an outlined bar's edge; `sectionplot`, the
   colours a section's bands take in turn, the colour of an *Interface*'s line, and the
   colour and width of a held *Layer*'s; `sweepplot`, the fill, size and edge width of
-  the hollow dot marking where a line crosses its limit; `chipviewer`, those of the viewer.
+  the hollow dot marking where a line crosses its limit; `linkplot`, the two greys a
+  matrix's rows take in turn, the width of a line and of an error's, and the size and edge
+  of a link's dot; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -91,6 +95,10 @@ const _STYLE = (;
     reference_linestyle=:dot,
     limit_linestyle=:dot,
     limit_color=:black,
+    # A crimson, apart from the group colours' vermillion, and dashed, so that a mark of
+    # an error cannot pass for a group's.
+    error_color="#C8102E",
+    error_linestyle=:dash,
     band_alpha=0.2,
     crowded_group=10,
     crowded_alpha=0.4,
@@ -155,6 +163,15 @@ const _STYLE = (;
         held_width=3.0,
     ),
     sweepplot=(; crossing_fill=:white, crossing_markersize=10, crossing_strokewidth=1.5),
+    # Two greys apart enough that a row is followed across the columns' lines.
+    linkplot=(;
+        row_colors=(:gray35, :gray70),
+        line_width=1.0,
+        error_width=1.5,
+        markersize=10,
+        dot_stroke_color=:white,
+        dot_strokewidth=1.0,
+    ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )
 
