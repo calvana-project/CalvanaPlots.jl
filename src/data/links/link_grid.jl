@@ -17,9 +17,13 @@ The columns are `source_names` and the rows `target_names`, in their order, each
 which may name some that no link has; `nothing` gives the names the links have, in the order
 they first appear. A link naming a source or a target the names given leave out adds it
 after them, with a warning, since the names given are likely missing it. Names are compared
-as written, `string` of each.
+as [`_link_name`](@ref) writes them.
 
-Throws `DimensionMismatch` for `targets` with not one per source.
+# Errors
+
+- `DimensionMismatch` for `targets` with not one per source.
+- `ArgumentError` for `source_names` or `target_names` given as one string, which would
+  otherwise be read as a name per character.
 """
 function _link_grid(sources, targets, source_names, target_names)
     length(targets) == length(sources) || throw(
@@ -28,8 +32,8 @@ function _link_grid(sources, targets, source_names, target_names)
             "each per link",
         ),
     )
-    from = String[string(source) for source in sources]
-    to = String[string(target) for target in targets]
+    from = String[_link_name(source) for source in sources]
+    to = String[_link_name(target) for target in targets]
     columns = _link_names(from, source_names, "source")
     rows = _link_names(to, target_names, "target")
     column = Dict(name => k for (k, name) in enumerate(columns))
@@ -44,16 +48,32 @@ end
 Return the names of one side of a grid: `given`, each once, followed by any name of `found`
 it leaves out, with a warning naming them, or where `given` is `nothing`, the names of
 `found` in the order they first appear. `kind` says which side, `source` or `target`.
+Throws `ArgumentError` for `given` that is one string.
 """
 function _link_names(found::Vector{String}, given, kind::AbstractString)
     given === nothing && return unique(found)
-    names = unique!(String[string(name) for name in given])
+    given isa AbstractString && throw(
+        ArgumentError(
+            "$(kind)_names is $(repr(given)), a single name; expected one name per " *
+            "$kind, such as [$(repr(given))]",
+        ),
+    )
+    names = unique!(String[_link_name(name) for name in given])
     missing_names = setdiff(unique(found), names)
     isempty(missing_names) || @warn "a link names the $(kind)s " *
         "$(join(repr.(missing_names), ", ")), which the $(kind) names given leave out; " *
         "they are drawn after them"
     return append!(names, missing_names)
 end
+
+"""
+    _link_name(name) -> String
+
+Return how a matrix of links writes and compares `name`: a typed symbol, such as an
+*Activity*'s name, by the name it wraps, `COMPUTE`; anything else as `string` writes it.
+"""
+_link_name(name::AbstractTypedSymbol) = string(name.name)
+_link_name(name) = string(name)
 
 """
     _chip_links(chip::CompiledChip, catalog::CompiledCatalog, selection)
@@ -80,11 +100,17 @@ function _chip_links(chip::CompiledChip, catalog::CompiledCatalog, selection)
         _check_tile_numbers(tiles, ntiles(chip))
         target_names = names
     end
+    # The Tiles that run each Activity, a column of the map, which `findall` reads by its
+    # stored entries only.
     runs = activity_map(chip)
-    linked = Set{Tuple{Int,Int}}()
+    members = Dict{Int,Vector{Int}}()
     for (tile, group) in zip(tiles, groups)
-        for activity in axes(runs, 2)
-            runs[tile, activity] && push!(linked, (activity, group))
+        push!(get!(members, tile, Int[]), group)
+    end
+    linked = Set{Tuple{Int,Int}}()
+    for activity in axes(runs, 2), tile in findall(runs[:, activity])
+        for group in get(members, tile, Int[])
+            push!(linked, (activity, group))
         end
     end
     links = sort!(collect(linked); by=reverse)

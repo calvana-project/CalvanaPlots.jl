@@ -97,8 +97,13 @@ end
     @test plot.columns[] == ["ACCEL", "COMPUTE", "IO", "MEMORY"]
     @test plot.rows[] == ["/CORE_0", "/CORE_1", "/L2", "/GPU"]
     @test plot.links[] == [(2, 1), (2, 2), (3, 2), (3, 3), (4, 3)]
-    @test tick_names(axis.xticks[])[1] == "ACCEL\n(no block)"
-    @test tick_names(axis.yticks[])[end] == "/GPU  (no input)"
+    @test tick_names(axis.xticks[])[1] == "ACCEL\n(no link)"  # in its place, first
+    @test tick_names(axis.yticks[])[end] == "/GPU  (no link)"
+    @testset "the words beside an empty row or column, the caller's" begin
+        (; axis) = linkplot(chip, catalog; empty_row="no input", empty_column="no block")
+        @test tick_names(axis.xticks[])[1] == "ACCEL\n(no block)"
+        @test tick_names(axis.yticks[])[end] == "/GPU  (no input)"
+    end
     @testset "rows by a selection" begin
         (; plot) = linkplot(chip, catalog, ["/CORE_1", "/GPU"])
         @test plot.rows[] == ["/CORE_1", "/GPU"]
@@ -125,4 +130,49 @@ end
 
 @testset "targets with not one per source are refused" begin
     @test_throws DimensionMismatch linkplot(["A", "B"], ["C"])
+    @test_throws DimensionMismatch linkplot(["A"], ["B", "C"])
+end
+
+@testset "names of mixed kinds are drawn, each written as a string" begin
+    (; plot) = linkplot([:A, 2], [1, :B])
+    @test plot.columns[] == ["A", "2"] && plot.rows[] == ["1", "B"]
+    typed = CalvanaEngine.Vocabulary.ActivityName(:COMPUTE)
+    @test linkplot([typed], ["/CORE"]).plot.columns[] == ["COMPUTE"]
+end
+
+@testset "an empty row or column in the middle keeps the colours of its place" begin
+    figure, axis, plot = linkplot(
+        ["COMPUTE", "MEMORY"],
+        ["/CORE_0", "/L2"];
+        source_names=["COMPUTE", "IO", "MEMORY"],
+        target_names=["/CORE_0", "/GPU", "/L2"],
+    )
+    solid = first(children(plot, Makie.LineSegments))
+    greys = Makie.to_color.(collect(CalvanaPlots._STYLE.linkplot.row_colors))
+    palette = CalvanaPlots._group_colors()
+    # Rows 1 and 3, then columns 1 and 3: each the colour of its place, the second skipped.
+    @test solid.color[] == repeat([greys[1], greys[1], palette[1], palette[3]]; inner=2)
+    @test only(children(plot, Makie.Scatter)).color[] == [palette[1], palette[3]]
+    @test tick_colors(axis.xticks[])[3] == palette[3]
+end
+
+@testset "what the figure promises of its axis, lines, dots and style" begin
+    figure, axis, plot = draw(; markersize=20)
+    @test !axis.xgridvisible[] && !axis.ygridvisible[]
+    @test !axis.leftspinevisible[] && !axis.topspinevisible[]
+    @test !axis.xticksvisible[] && !axis.yticksvisible[]
+    @test all(==(20), only(children(plot, Makie.Scatter)).markersize[])
+    @test all(line -> !line.inspectable[], children(plot, Makie.LineSegments))
+    @testset "the caller's axis and figure attributes win" begin
+        given = draw(; axis=(; xaxisposition=:bottom), figure=(; size=(300, 200)))
+        @test given.axis.xaxisposition[] === :bottom
+        @test given.figure.scene.viewport[].widths == [300, 200]
+    end
+    @testset "the error's mark: apart from every group colour, and dashed" begin
+        style = CalvanaPlots._STYLE
+        error = Makie.to_color(style.error_color)
+        @test all(color -> Makie.to_color(color) != error, style.group_colors.first)
+        solid, dashed = children(plot, Makie.LineSegments)
+        @test dashed.linestyle[] != solid.linestyle[]
+    end
 end

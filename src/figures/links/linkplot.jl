@@ -20,7 +20,8 @@ returns the axis and the plot; `linkplot!` draws into an existing axis, naming i
 columns, and returns the plot.
 
 - **Plain names**: `sources[k]` links to `targets[k]`, one entry per link, names of any kind
-  compared as `string` writes them; a link given twice is drawn once. The columns are
+  compared as `string` writes them, a typed symbol such as an *Activity*'s by its name; a
+  link given twice is drawn once. The columns are
   `source_names` and the rows `target_names`, in their order, so that a name with no link
   can be shown; left out, they are the names the links have, in the order they first
   appear. A link naming one the names given leave out adds it after them, with a warning.
@@ -32,9 +33,9 @@ columns, and returns the plot.
 
 Each column is a line in a group colour, taken in turn by its place; each row a line in one
 of two greys, taken in turn, so that a row is followed across. A row or a column with no
-link is a dashed line in the style's colour of an error, its name in that colour with
-`(no link)`, or from a chip `(no input)` for a row and `(no block)` for a column. Hovering
-a dot names its link.
+link stays in its place as a dashed line in the style's colour of an error, its name in that
+colour with `(no link)`, or the words `empty_row` and `empty_column` give. `markersize`
+sets the size of a link's dot. Hovering a dot names its link.
 
 `plot.columns[]` and `plot.rows[]` hold the names of the columns and the rows, in order, and
 `plot.links[]` each link as its column and its row, by number, sorted by row and then by
@@ -43,7 +44,7 @@ column.
 # Errors
 
 - `DimensionMismatch` for `targets` with not one per source.
-- `ArgumentError`, from a chip, for a `selection` that is empty, names no node or domain of
+- `ArgumentError` for `source_names` or `target_names` given as one string, and, from a chip, for a `selection` that is empty, names no node or domain of
   the chip, or names a *Tile* it does not hold.
 
 # Examples
@@ -98,7 +99,7 @@ function Makie.plot!(plot::LinkPlot)
     linked_rows = Set(last.(links))
     palette = _group_colors()
     column_color(column) = palette[mod1(column, length(palette))]
-    error = Makie.to_color(_STYLE.error_color)
+    error_rgba = Makie.to_color(_STYLE.error_color)
     row_colors = Makie.to_color.(collect(_STYLE.linkplot.row_colors))
     across(row) = Makie.Point2f.([0.5, ncolumns + 0.5], _row_position(row, nrows))
     down(column) = Makie.Point2f.(column, [0.5, nrows + 0.5])
@@ -106,11 +107,13 @@ function Makie.plot!(plot::LinkPlot)
     for (kept, linestyle) in ((true, :solid), (false, _STYLE.error_linestyle))
         lines_rows = [row for row in 1:nrows if (row in linked_rows) == kept]
         lines_columns = [col for col in 1:ncolumns if (col in linked_columns) == kept]
-        segments = vcat(across.(lines_rows)..., down.(lines_columns)...)
+        segments = reduce(
+            vcat, [across.(lines_rows); down.(lines_columns)]; init=Makie.Point2f[]
+        )
         isempty(segments) && continue
         colors = vcat(
-            [kept ? row_colors[mod1(row, 2)] : error for row in lines_rows],
-            [kept ? column_color(col) : error for col in lines_columns],
+            [kept ? row_colors[mod1(row, 2)] : error_rgba for row in lines_rows],
+            [kept ? column_color(col) : error_rgba for col in lines_columns],
         )
         Makie.linesegments!(
             plot,
@@ -147,29 +150,29 @@ _row_position(row::Integer, nrows::Integer) = nrows - row + 1
     _name_links!(axis, plot::LinkPlot)
 
 Name the columns and the rows of `plot` on `axis`'s ticks: a column in its line's colour, a
-row in black, and a column or a row with no link in the colour of an error, with what the
-plot writes beside an empty one.
+row in the axis's own colour, and a column or a row with no link in the colour of an error,
+with what the plot writes beside an empty one.
 """
 function _name_links!(axis, plot)
     columns, rows, links = plot.columns[], plot.rows[], plot.links[]
     linked_columns = Set(first.(links))
     linked_rows = Set(last.(links))
     palette = _group_colors()
-    error = Makie.to_color(_STYLE.error_color)
+    error_rgba = Makie.to_color(_STYLE.error_color)
     empty_column = Makie.to_value(plot.empty_column)
     empty_row = Makie.to_value(plot.empty_row)
     column_names = [
         if column in linked_columns
             Makie.rich(name; color=palette[mod1(column, length(palette))])
         else
-            Makie.rich("$name\n($empty_column)"; color=error)
+            Makie.rich("$name\n($empty_column)"; color=error_rgba)
         end for (column, name) in enumerate(columns)
     ]
     row_names = [
         if row in linked_rows
             Makie.rich(name)
         else
-            Makie.rich("$name  ($empty_row)"; color=error)
+            Makie.rich("$name  ($empty_row)"; color=error_rgba)
         end for (row, name) in enumerate(rows)
     ]
     axis.xticks = (collect(1:length(columns)), column_names)
@@ -187,7 +190,13 @@ Makie.args_preferred_axis(::Type{<:LinkPlot}, sources, targets) = Makie.Axis
 function linkplot!(
     axis::Makie.Axis, sources::AbstractVector, targets::AbstractVector; kwargs...
 )
-    plot = Makie.plot!(axis, LinkPlot((sources, targets), Dict{Symbol,Any}(kwargs)))
+    # Written as strings before Makie converts the arguments, which fails on a vector of
+    # mixed kinds, such as symbols and numbers.
+    names = (
+        String[_link_name(name) for name in sources],
+        String[_link_name(name) for name in targets],
+    )
+    plot = Makie.plot!(axis, LinkPlot(names, Dict{Symbol,Any}(kwargs)))
     _name_links!(axis, plot)
     return plot
 end
@@ -200,16 +209,7 @@ function linkplot!(
     kwargs...,
 )
     (; sources, targets, source_names, target_names) = _chip_links(chip, catalog, selection)
-    return linkplot!(
-        axis,
-        sources,
-        targets;
-        source_names,
-        target_names,
-        empty_column="no block",
-        empty_row="no input",
-        kwargs...,
-    )
+    return linkplot!(axis, sources, targets; source_names, target_names, kwargs...)
 end
 
 function linkplot(
@@ -257,7 +257,7 @@ function _linkplot_in!(layout, axis, args, attributes)
     ax = Makie.Axis(
         layout[1, 1];
         xaxisposition=:top,
-        xticklabelrotation=π / 4,
+        xticklabelrotation=_STYLE.linkplot.column_name_rotation,
         xgridvisible=false,
         ygridvisible=false,
         leftspinevisible=false,

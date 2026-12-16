@@ -22,11 +22,19 @@ include(joinpath(@__DIR__, "..", "..", "links_fixture.jl"))
         @test given.links == [(2, 2)]
     end
     @testset "a name the names given leave out is added after them, with a warning" begin
-        grid = @test_logs (:warn, r"\"NPU\"") CalvanaPlots._link_grid(
+        grid = @test_logs (:warn, r"targets \"NPU\"") CalvanaPlots._link_grid(
             ["IO", "IO"], ["/L2", "NPU"], nothing, ["/L2"]
         )
         @test grid.rows == ["/L2", "NPU"]
         @test grid.links == [(1, 1), (1, 2)]
+        @test_logs (:warn, r"sources \"DMA\"") CalvanaPlots._link_grid(
+            ["DMA"], ["/L2"], ["IO"], nothing
+        )
+    end
+    @testset "names given as one string are refused" begin
+        @test_throws "target_names is \"BC\", a single name" CalvanaPlots._link_grid(
+            ["A"], ["B"], nothing, "BC"
+        )
     end
     @testset "no link at all" begin
         empty = CalvanaPlots._link_grid(String[], String[], ["A"], nothing)
@@ -35,13 +43,17 @@ include(joinpath(@__DIR__, "..", "..", "links_fixture.jl"))
     @test_throws DimensionMismatch CalvanaPlots._link_grid(
         ["A"], String[], nothing, nothing
     )
+    @test_throws DimensionMismatch CalvanaPlots._link_grid(
+        ["A"], ["B", "C"], nothing, nothing
+    )
 end
 
 @testset "a chip's links, from each Activity to what runs it" begin
     (; chip, catalog) = links_chip()
     links = CalvanaPlots._chip_links(chip, catalog, nothing)
-    @test links.source_names == ["ACCEL", "COMPUTE", "IO", "MEMORY"]  # as the vocabulary codes them
-    @test links.target_names == ["/CORE_0", "/CORE_1", "/L2", "/GPU"]  # the tree's order
+    # The Activities as the vocabulary codes them, the Leaves in the tree's order.
+    @test links.source_names == ["ACCEL", "COMPUTE", "IO", "MEMORY"]
+    @test links.target_names == ["/CORE_0", "/CORE_1", "/L2", "/GPU"]
     @test collect(zip(links.sources, links.targets)) == [
         ("COMPUTE", "/CORE_0"),
         ("COMPUTE", "/CORE_1"),
@@ -53,6 +65,12 @@ end
         vdd_io = CalvanaEngine.Vocabulary.VoltageDomain(:VDD_IO)
         grouped = CalvanaPlots._chip_links(chip, catalog, ["/CORE_1", vdd_io])
         @test grouped.target_names == ["/CORE_1", "VDD_IO"]
+        # A group of several Leaves takes every Activity any of them runs: VDD holds
+        # CORE_0, running COMPUTE, and CORE_1, running COMPUTE and IO.
+        vdd = CalvanaEngine.Vocabulary.VoltageDomain(:VDD)
+        both = CalvanaPlots._chip_links(chip, catalog, [vdd])
+        @test collect(zip(both.sources, both.targets)) ==
+            [("COMPUTE", "VDD"), ("IO", "VDD")]
         @test collect(zip(grouped.sources, grouped.targets)) == [
             ("COMPUTE", "/CORE_1"),
             ("IO", "/CORE_1"),

@@ -6,6 +6,7 @@ what the engine's glossary says; each term below links to its entry there.
 
 | Term | In the engine's glossary |
 |---|---|
+| *Activity* | [power](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-power) |
 | *Boundary Tile* | [compile](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-compile) |
 | *Datum* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |
 | *Elevation* | [the stack](https://calvana-project.github.io/CalvanaEngine.jl/dev/description/overview/#glossary-stack) |

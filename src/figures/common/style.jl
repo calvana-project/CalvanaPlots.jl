@@ -49,8 +49,8 @@ The look of every figure:
   colours a section's bands take in turn, the colour of an *Interface*'s line, and the
   colour and width of a held *Layer*'s; `sweepplot`, the fill, size and edge width of
   the hollow dot marking where a line crosses its limit; `linkplot`, the two greys a
-  matrix's rows take in turn, the width of a line and of an error's, and the size and edge
-  of a link's dot; `chipviewer`, those of the viewer.
+  matrix's rows take in turn, the width of a line and of an error's, the size and edge of
+  a link's dot, and the slant of the columns' names; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -171,6 +171,7 @@ const _STYLE = (;
         markersize=10,
         dot_stroke_color=:white,
         dot_strokewidth=1.0,
+        column_name_rotation=π / 4,
     ),
     chipviewer=(; floor_color=(:gray60, 0.5), floor_width=0.5),
 )

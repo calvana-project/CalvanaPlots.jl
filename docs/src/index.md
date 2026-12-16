@@ -219,7 +219,7 @@ hotter run's temperature before going across.
 dot where a link joins them. From a compiled chip, before any run, the sources are the
 *Activities* its vocabulary declares and the targets its *Leaves*: a link in the wrong place
 is a dot in the wrong place, and a link forgotten is a row or a column with no dot, drawn as
-a dashed red line and named in red, `(no input)` or `(no block)`. Mistakes like these
+a dashed red line, left in its place and named in red with `(no link)`. Mistakes like these
 compile, since each declaration is valid on its own; the matrix is where they show:
 
 ```julia
