@@ -174,7 +174,7 @@ end
     @test plot.name_positions[] == [Makie.Point2f(5, 5)]
     plot = tilemap(chip, catalog, :DIE; groups=[1, 2]).plot
     @test plot.map_members[] == [[1], [2]]
-    @test plot.name_texts[] == ["Tile 1", "Tile 2"]
+    @test plot.name_texts[] == ["/CORE on DIE (Tile 1)", "/CORE on DIE (Tile 2)"]
     @testset "the exact form draws in the unit it is told" begin
         points = Makie.to_value(
             mesh(tilemap(MAP_STACK, :DIE; metres_per_unit=1e-3).plot).arg1

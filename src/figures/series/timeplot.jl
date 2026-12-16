@@ -20,7 +20,8 @@ legend naming the groups. `timeplot` returns the figure, the axis and the plot, 
 
 `run` is a `ChipRun`, or a record, and `selection` names what to draw, each item a group:
 
-- a *Tile*'s number, a group of one, named `Tile 5`;
+- a *Tile*'s number, a group of one, named by its *Leaf*, its *Layer* and its number,
+  `/GPU/SM0 on DIE (Tile 5)`, or `Tile 5` where the chip's catalog is not at hand;
 - a path, `"/GPU/SM0"`, or a domain, a group of every *Tile* it holds, in one colour, named
   by it;
 - a vector of these, one group each: `[3, 5, 8]`, `["/GPU/SM0", "/GPU/SM1"]`.

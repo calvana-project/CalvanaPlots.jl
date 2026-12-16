@@ -12,7 +12,8 @@ using CalvanaEngine.Simulation: tile_temperatures, times
     @test series.times == [0.0; times(run)]
     tiles = [2, 1, 2, 3, 4]
     @test series.values == [run.initial_temperature[tiles] tile_temperatures(run)[tiles, :]]
-    @test (series.groups, series.names) == ([1, 2, 2, 2, 2], ["Tile 2", "/CORE"])
+    @test (series.groups, series.names) ==
+        ([1, 2, 2, 2, 2], ["/CORE on DIE (Tile 2)", "/CORE"])
     @testset "a record from where its call began, with Tile numbers alone" begin
         record = only(records(run))
         series = CalvanaPlots._run_series(record, 3)

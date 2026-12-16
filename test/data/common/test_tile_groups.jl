@@ -9,9 +9,12 @@ const GROUPS_CATALOG = small_run().catalog
 
 @testset "each item of a selection is a group, named by it" begin
     @test CalvanaPlots._tile_groups(GROUPS_CATALOG, 5) ==
-        (tiles=[5], groups=[1], names=["Tile 5"])
-    @test CalvanaPlots._tile_groups(GROUPS_CATALOG, [3, 1]) ==
-        (tiles=[3, 1], groups=[1, 2], names=["Tile 3", "Tile 1"])
+        (tiles=[5], groups=[1], names=["AMBIENT (Tile 5)"])  # the ambient has no Leaf
+    @test CalvanaPlots._tile_groups(GROUPS_CATALOG, [3, 1]) == (
+        tiles=[3, 1],
+        groups=[1, 2],
+        names=["/CORE on DIE (Tile 3)", "/CORE on DIE (Tile 1)"],
+    )
     @test CalvanaPlots._tile_groups(GROUPS_CATALOG, "/CORE") ==
         (tiles=[1, 2, 3, 4], groups=[1, 1, 1, 1], names=["/CORE"])
     @testset "a domain is named by its name alone" begin

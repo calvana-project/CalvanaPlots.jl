@@ -22,7 +22,7 @@ const TIMEPLOT_RUN = small_run().run
 @testset "a run's Tiles over time, in one call" begin
     figure, axis, plot = timeplot(TIMEPLOT_RUN, [1, "/CORE", VoltageDomain(:VDD)])
     @test (axis.xlabel[], axis.ylabel[]) == ("Time (ms)", "Temperature (°C)")
-    @test legend_labels(figure) == ["Tile 1", "/CORE", "VDD"]
+    @test legend_labels(figure) == ["/CORE on DIE (Tile 1)", "/CORE", "VDD"]
     @testset "in °C, over the run's times in ms, from its start" begin
         points = filter(point -> !isnan(point[1]), Makie.to_value(plot.points))
         @test extrema(point[1] for point in points) == (0.0f0, 3.0f0)
@@ -238,7 +238,7 @@ end
     @test watts in right.scene.plots && !(watts in axis.scene.plots)
     @test (right.yaxisposition[], right.ylabel[]) == (:right, "Power (W)")
     @test axis.ylabel[] == "Temperature (°C)"
-    @test legend_labels(figure) == ["Tile 1", "P"]
+    @test legend_labels(figure) == ["/CORE on DIE (Tile 1)", "P"]
     @testset "the two axes share their time, and the right one draws in the next colours" begin
         Makie.xlims!(axis, 0, 1)
         @test right.finallimits[].origin[1] ≈ 0 && right.finallimits[].widths[1] ≈ 1

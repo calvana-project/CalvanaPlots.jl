@@ -11,7 +11,8 @@
 Return the *Tiles* `selection` names, the group of each, and each group's name, by group
 number:
 
-- a *Tile*'s number is a group of one, named `Tile 5`;
+- a *Tile*'s number is a group of one, named as `Catalog.describe` names it,
+  `/CORE on DIE (Tile 5)`, or `Tile 5` where `catalog` is `nothing`;
 - a path such as `"/GPU/SM0"`, or a domain, is a group of the *Tiles* `Catalog.tiles` gives
   it, named by it: `/GPU/SM0`, `VC_IO`;
 - a vector of these is one group for each, numbered in its order. A *Tile* named by two of
@@ -35,7 +36,7 @@ function _tile_groups(catalog, selection::AbstractVector)
         found = _group_tiles(catalog, item)
         append!(tiles, found)
         append!(groups, Iterators.repeated(group, length(found)))
-        push!(names, _group_name(item))
+        push!(names, _group_name(catalog, item))
     end
     return (; tiles, groups, names)
 end
@@ -61,14 +62,16 @@ function _group_tiles(catalog, item)
 end
 
 """
-    _group_name(item) -> String
+    _group_name(catalog, item) -> String
 
-Return the name the legend gives the group of one item of a selection: `Tile 5` for a
-*Tile*, the path as written, or the domain's name.
+Return the name the legend gives the group of one item of a selection: for a *Tile*, its
+*Leaf*, its *Layer* and its number, as `Catalog.describe` writes them, `/CORE on DIE
+(Tile 5)`, or `Tile 5` where `catalog` is `nothing` or holds no such *Tile*; the path as
+written; or the domain's name.
 """
-_group_name(tile::Integer) = "Tile $tile"
-_group_name(name::AbstractTypedSymbol) = string(name.name)
-_group_name(item) = string(item)
+_group_name(catalog, tile::Integer) = describe(catalog, tile)
+_group_name(catalog, name::AbstractTypedSymbol) = string(name.name)
+_group_name(catalog, item) = string(item)
 
 """
     _check_tile_numbers(tiles, ntiles::Integer)

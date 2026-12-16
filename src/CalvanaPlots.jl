@@ -19,14 +19,20 @@ module CalvanaPlots
 using CalvanaEngine: ChipRun, power_density, tile_power
 using CalvanaEngine.Catalog: Catalog, CompiledCatalog, describe, leafpath
 using CalvanaEngine.Compile: CompiledChip, codes, edges, interface, layer, layer_properties
-using CalvanaEngine.Compile: metres_per_unit, nlayers, ntiles, regions, vertical
+using CalvanaEngine.Compile:
+    activity_map, metres_per_unit, nlayers, ntiles, regions, vertical
 using CalvanaEngine.Geometry: AARect, AARegion, area, shapes
 using CalvanaEngine.Stack: Layer
 using CalvanaEngine.Simulation: Simulation, AbstractSimulationRecord, SimulationRecord
 using CalvanaEngine.Simulation:
     dynamic_power_per_step, static_power_per_step, tile_temperatures
 using CalvanaEngine.Vocabulary:
-    AbstractTypedSymbol, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
+    AbstractTypedSymbol,
+    ActivityName,
+    ClockDomain,
+    PowerModelType,
+    VoltageDomain,
+    declared_symbols
 using Makie: Makie
 using Statistics: mean, median, median!
 
@@ -52,6 +58,7 @@ include("data/sections/section_levels.jl")
 include("data/sections/section_columns.jl")
 include("data/sweeps/crossings.jl")
 include("data/pareto/pareto_front.jl")
+include("data/links/link_grid.jl")
 
 # --- figures: what a figure draws, and the recipe that draws it -------------------------
 include("figures/common/style.jl")
@@ -77,6 +84,7 @@ include("figures/lanes/laneplot.jl")
 include("figures/sections/sectionplot.jl")
 include("figures/sweeps/sweepplot.jl")
 include("figures/pareto/paretoplot.jl")
+include("figures/links/linkplot.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -107,6 +115,9 @@ export sweepplot, sweepplot!
 
 # --- the trade-off between a gain and a cost --------------------------------------------
 export paretoplot, paretoplot!
+
+# --- which sources link to which targets ------------------------------------------------
+export linkplot, linkplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer

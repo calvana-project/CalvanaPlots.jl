@@ -213,6 +213,21 @@ The front is joined by straight lines, or with `front=:steps` by a staircase, wh
 nothing between two runs: from one to the next it rises at the slower run's speed to the
 hotter run's temperature before going across.
 
+## Which inputs feed which blocks
+
+[`linkplot`](@ref) draws a matrix of links: a column per source, a row per target, and a
+dot where a link joins them. From a compiled chip, before any run, the sources are the
+*Activities* its vocabulary declares and the targets its *Leaves*: a link in the wrong place
+is a dot in the wrong place, and a link forgotten is a row or a column with no dot, drawn as
+a dashed red line, left in its place and named in red with `(no link)`. Mistakes like these
+compile, since each declaration is valid on its own; the matrix is where they show:
+
+```julia
+linkplot(chip, catalog)                          # every Activity against every Leaf
+linkplot(chip, catalog, ["/GPU", "/CPU", "/HBM"])  # a row per group
+linkplot(["COMPUTE", "MEMORY"], ["/CORE", "/L2"])  # plain names, one per link
+```
+
 ## One look for every figure
 
 Every figure takes its look from the package's style: each quantity's colour range and
