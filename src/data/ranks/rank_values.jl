@@ -5,44 +5,23 @@
 # limits matched to its row, its margin, and the order of the rows.
 
 """
-    _RANK_DOTS
+    _check_dots(dots, quantity::Quantity)
 
-The dots a ranking takes from a run: `:peak`, the worst of a group's line over the run;
-`:average`, its mean; `:last`, its last value.
-"""
-const _RANK_DOTS = (:peak, :average, :last)
+Validate that every dot of `dots` is a moment a run gives a group's line at, one of
+[`_MOMENTS`](@ref), and one that `quantity` can be read at.
 
+Throws `ArgumentError` for a dot that is not, naming those that are, and for
+`:total_peak` of a `quantity` that does not add up.
 """
-    _dot_value(series::AbstractVector, dot::Symbol, worse::Symbol) -> Float64
-
-Return the value `dot` takes from a group's `series` over time: for `:peak`, its worst, the
-lowest where `worse` is `:lower` and the highest otherwise; for `:average`, its mean; for
-`:last`, its last value. A value that is not finite takes no part, and a series with none
-gives `NaN`.
-"""
-function _dot_value(series::AbstractVector, dot::Symbol, worse::Symbol)
-    # Read through a filter rather than a filtered copy: a run's series is long, and a copy
-    # per group and per dot would buy nothing.
-    finite = Iterators.filter(isfinite, series)
-    isempty(finite) && return NaN
-    dot === :last && return Float64(series[findlast(isfinite, series)])
-    dot === :average && return Float64(mean(finite))
-    return Float64(worse === :lower ? minimum(finite) : maximum(finite))
-end
-
-"""
-    _check_dots(dots)
-
-Throw `ArgumentError` for a dot of `dots` a run gives no value for, naming those it does.
-"""
-function _check_dots(dots)
+function _check_dots(dots, quantity::Quantity)
     for dot in dots
-        dot in _RANK_DOTS || throw(
+        dot in _MOMENTS || throw(
             ArgumentError(
-                "a run's dots are $(join(repr.(_RANK_DOTS), ", ", " and ")), " *
+                "a run's dots are $(join(repr.(_MOMENTS), ", ", " and ")), " *
                 "not $(repr(dot))",
             ),
         )
+        _check_total(dot, quantity)
     end
     return nothing
 end
@@ -55,18 +34,21 @@ end
 Return the groups of `run` that `selection` names, or the *Nodes* that part the chip, with
 their names and paths, and each group's `dots` from its line over the run's *Steps*, the
 run's start left out, reduced as a `groupplot` reduces it: one row per group, one column per
-dot, in the engine's unit.
+dot, in the engine's unit. Each dot is a moment of [`_moment_values`](@ref): `:peak`, a
+line's largest value, and at `:total_peak` every group at the *Step* where their total is
+largest.
 """
 function _run_rank_values(run::ChipRun, selection, quantity::Quantity, reduction, dots)
-    _check_dots(dots)
+    _check_dots(dots, quantity)
     (; members, names, paths) = _run_groups(run, selection)
     reduction = something(reduction, _default_reduction(quantity))
     series = _run_group_series(run, members, quantity, reduction, false)
     steps = (series.from_start ? 2 : 1):size(series.values, 2)
-    values = [
-        _dot_value(view(series.values, group, steps), dot, quantity.worse) for
-        group in eachindex(members), dot in dots
-    ]
+    lines = view(series.values, :, steps)
+    values = Matrix{Float64}(undef, length(members), length(dots))
+    for (column, dot) in enumerate(dots)
+        values[:, column] = _moment_values(lines, dot)
+    end
     return (; names, paths, values)
 end
 

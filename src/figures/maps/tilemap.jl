@@ -6,8 +6,8 @@
 """
     tilemap(layers::AbstractVector{LayerGeometry}, layer::Symbol; <keyword arguments>)
     tilemap(chip::CompiledChip, catalog::CompiledCatalog, layer::Symbol; <keyword arguments>)
-    tilemap(run::ChipRun, chip::CompiledChip, layer::Symbol; moment, quantity=TEMPERATURE,
-            <keyword arguments>)
+    tilemap(run::ChipRun, chip::CompiledChip, layer::Symbol; moment=nothing, time=nothing,
+            quantity=TEMPERATURE, <keyword arguments>)
     tilemap(position::GridPosition, args...; <keyword arguments>)
     tilemap!(axis, args...; <keyword arguments>)
 
@@ -19,10 +19,13 @@ returns the plot. A *Layer* with no *Tile* draws an empty map.
 
 - From `layers`, what [`stack_geometry`](@ref) returns, lengths are drawn in the
   documents' unit; from a `chip`, in the unit that reads best, such as mm.
-- From a `run`, the values are its `quantity` at `moment`: `:peak`, each *Tile*'s own
-  largest value over the run's *Steps*; `:average`, each *Tile*'s mean over them; `:last`,
-  the last *Step*; or a *Step*'s number. The run's start is not one of its *Steps*. `chip`
-  is the one the run was built on. The quantity is [`TEMPERATURE`](@ref), [`POWER`](@ref)
+- From a `run`, the values are its `quantity` at `moment` or at `time`, exactly one of
+  them given. `moment` is `:peak`, each *Tile*'s own largest value over the run's *Steps*;
+  `:trough`, its smallest; `:average`, its mean over them; `:last`, the last *Step*;
+  `:total_peak`, the *Step* at which the chip's total power is largest, for a power; or a
+  *Step*'s number. `time`, in s, is the *Step* whose end is nearest to it, the earlier of
+  two equally near. The run's start is not one of its *Steps*. `chip` is the one the run
+  was built on. The quantity is [`TEMPERATURE`](@ref), [`POWER`](@ref)
   or [`POWER_DENSITY`](@ref); other values are given with `color` and their `quantity`.
 
 # Colouring
@@ -52,8 +55,10 @@ outline within the GPU's.
 
 - `ArgumentError` for a `layer` the chip does not have, a `quantity` that is not a
   [`Quantity`](@ref), a *Tile* number in `groups` the chip does not hold, and, from a
-  run, a `chip` the run was not built on, a `quantity` a map does not read from a run, a
-  `moment` not among those above, and a run of no *Step*.
+  run, a `chip` the run was not built on, a `quantity` a map does not read from a run,
+  both or neither of `moment` and `time`, a `moment` not among those above, `:total_peak`
+  of a quantity that does not add up, such as a temperature or a power density, a `time`
+  before the run's first *Step* ends or after its last, and a run of no *Step*.
 - `DimensionMismatch` for values with not one per *Tile* nor one per state, and for
   categories or group numbers with not one per *Tile*.
 
@@ -479,7 +484,7 @@ end
 Return what a map is drawn with, from what a caller gives: the *Layers*, the *Layer*'s name,
 and the attributes. From a `chip`, the attributes gain its unit of length and, where
 `groups` is a selection, each group's *Tiles* and name; from a `run`, its values at
-`moment`.
+`moment` or `time`.
 """
 function _map_arguments(layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...)
     return (layers, layer, (; kwargs...))
@@ -504,10 +509,12 @@ function _map_arguments(
     run::ChipRun,
     chip::CompiledChip,
     layer::Symbol;
-    moment,
+    moment=nothing,
+    time=nothing,
     quantity::Quantity=TEMPERATURE,
     kwargs...,
 )
+    moment = _resolve_moment(moment, time, Simulation.times(run))
     color = _map_values(run, chip, quantity, moment)
     return _map_arguments(chip, run.catalog, layer; color, quantity, kwargs...)
 end

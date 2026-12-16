@@ -3,30 +3,16 @@
 
 include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
 
-@testset "a dot from a group's line over time" begin
-    line = [40.0, 90.0, NaN, 60.0]
-    @test CalvanaPlots._dot_value(line, :peak, :higher) == 90.0
-    @test CalvanaPlots._dot_value(line, :peak, :lower) == 40.0
-    @test CalvanaPlots._dot_value(line, :average, :higher) ≈ 190 / 3
-    @test CalvanaPlots._dot_value(line, :last, :higher) == 60.0
-    @test CalvanaPlots._dot_value(line, :peak, :none) == 90.0
-    @test isnan(CalvanaPlots._dot_value([NaN], :peak, :higher))
-    @testset "the last value that is finite" begin
-        @test CalvanaPlots._dot_value([1.0, Inf], :last, :higher) == 1.0
-        @test isnan(CalvanaPlots._dot_value(Float64[], :last, :higher))
-    end
-    @testset "a long line is read without a copy" begin
-        allocations(line, dot) = @allocated CalvanaPlots._dot_value(line, dot, :higher)
-        long = [rand(1000); NaN]
-        for dot in (:peak, :average, :last)
-            allocations(long, dot)
-            @test allocations(long, dot) == 0
-        end
-    end
-end
-
 @testset "a dot a run does not give is refused" begin
-    @test_throws "not :median" CalvanaPlots._check_dots([:peak, :median])
+    @test_throws "not :median" CalvanaPlots._check_dots(
+        [:peak, :median], CalvanaPlots.TEMPERATURE
+    )
+    @test_throws "does not add up" CalvanaPlots._check_dots(
+        [:total_peak], CalvanaPlots.TEMPERATURE
+    )
+    @test CalvanaPlots._check_dots(
+        [:peak, :trough, :average, :last, :total_peak], CalvanaPlots.POWER
+    ) === nothing
 end
 
 @testset "limits matched by name or path, exact before pattern, longer before shorter" begin
@@ -174,6 +160,14 @@ end
         ).values
         @test ranked.values[:, 1] == vec(maximum(power_lines; dims=2))
         @test ranked.values[:, 2] ≈ vec(sum(power_lines; dims=2)) ./ size(power_lines, 2)
+        @testset "the trough, and every group at the Step of their largest total" begin
+            more = CalvanaPlots._run_rank_values(
+                run, nothing, power, nothing, [:trough, :total_peak]
+            )
+            @test more.values[:, 1] == vec(minimum(power_lines; dims=2))
+            busiest = argmax(vec(sum(power_lines; dims=1)))
+            @test more.values[:, 2] == power_lines[:, busiest]
+        end
     end
 end
 

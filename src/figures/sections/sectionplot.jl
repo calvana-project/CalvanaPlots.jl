@@ -8,8 +8,8 @@
     sectionplot(layers::AbstractVector{LayerGeometry}; <keyword arguments>)
     sectionplot(chip::CompiledChip, catalog::CompiledCatalog; values, columns,
                 <keyword arguments>)
-    sectionplot(run::ChipRun, chip::CompiledChip; columns, moment, quantity=TEMPERATURE,
-                <keyword arguments>)
+    sectionplot(run::ChipRun, chip::CompiledChip; columns, moment=nothing, time=nothing,
+                quantity=TEMPERATURE, <keyword arguments>)
     sectionplot(position::GridPosition, args...; <keyword arguments>)
     sectionplot!(axis, args...; <keyword arguments>)
 
@@ -55,9 +55,10 @@ as a steady state comes, up each of `columns`:
 
 A column's value on a *Layer* is the mean of the *Tiles* the column crosses, each weighted
 by the area it shares with the column. From a `run`, `values` is its `quantity` at
-`moment`, as [`tilemap`](@ref) reads it: `:peak`, each *Tile*'s own largest value over the
-run's *Steps*, so that a profile at `:peak` mixes times; `:average`; `:last`; or a *Step*'s
-number.
+`moment` or at `time`, as [`tilemap`](@ref) reads them: `:peak`, each *Tile*'s own largest
+value over the run's *Steps*, so that a profile at `:peak` mixes times, as one at
+`:trough` does; `:average`; `:last`; `:total_peak`, for a power; a *Step*'s number; or a
+`time` in s.
 
 # Errors
 - `ArgumentError` for `heights` not `:equal` or `:thickness`, a `quantity` that is not a
@@ -65,7 +66,7 @@ number.
   empty `columns`, a column that names no *Tile* or that the chip does not hold, an
   *Interface* joining a *Layer* the stack does not have, `interfaces` given with a `chip`,
   which gives its own, and, from a run, what [`tilemap`](@ref) refuses of a `chip`, a
-  `quantity` and a `moment`.
+  `quantity`, a `moment` and a `time`.
 - `DimensionMismatch` for a profile with not one value per *Layer*, and for `values` with
   not one per *Tile* nor one per state.
 
@@ -370,7 +371,7 @@ end
 Return what a section is drawn with, from what a caller gives: the *Layers* and the
 attributes. From a `chip`, the attributes gain its unit of length, its *Interfaces* and,
 from `values` and `columns`, the profiles; from a `run`, the values are its `quantity` at
-`moment`.
+`moment` or `time`.
 """
 function _section_arguments(layers::AbstractVector{LayerGeometry}; kwargs...)
     return (layers, (; kwargs...))
@@ -404,10 +405,12 @@ function _section_arguments(
     run::ChipRun,
     chip::CompiledChip;
     columns,
-    moment,
+    moment=nothing,
+    time=nothing,
     quantity::Quantity=TEMPERATURE,
     kwargs...,
 )
+    moment = _resolve_moment(moment, time, Simulation.times(run))
     values = _map_values(run, chip, quantity, moment)
     return _section_arguments(chip, run.catalog; values, columns, quantity, kwargs...)
 end

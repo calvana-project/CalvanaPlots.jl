@@ -206,6 +206,15 @@ end
     @testset "a moment not among those named is refused" begin
         @test_throws "moment is :hottest" tilemap(run, chip, :DIE; moment=:hottest)
     end
+    @testset "at a time, the Step ending nearest to it" begin
+        # Steps of 0.5 ms: 1.2 ms is nearest the end of the second.
+        at_time = tilemap(run, chip, :DIE; time=0.0012).plot
+        at_step = tilemap(run, chip, :DIE; moment=2).plot
+        @test Makie.to_value(at_time.tile_values) == Makie.to_value(at_step.tile_values)
+        @test_throws "not both" tilemap(run, chip, :DIE; moment=2, time=0.0012)
+        @test_throws "give a moment or a time" tilemap(run, chip, :DIE)
+        @test_throws "outside the run" tilemap(run, chip, :DIE; time=1.0)
+    end
     @testset "a quantity a map does not read from a run is refused" begin
         @test_throws "a map reads" tilemap(
             run, chip, :DIE; moment=:peak, quantity=CalvanaPlots.MARGIN
