@@ -4,8 +4,8 @@ Internal names that turn the engine's data into the numbers a figure needs, free
 each *Layer*'s geometry, the quantities, one value per *Tile*, how *Tiles* are grouped, the
 units values are shown in, the downsampling of a long series, a run's series, and where a
 section draws each *Layer* and a column's values, where a sweep's line crosses a limit, the
-front of a trade-off, and which sources link to which targets. They are not part of the API
-and may change in any release.
+front of a trade-off, which sources link to which targets, and where a Sankey diagram draws
+its bars and ribbons. They are not part of the API and may change in any release.
 
 ```@autodocs
 Modules = [CalvanaPlots]
@@ -33,5 +33,6 @@ Pages = [
     "data/sweeps/crossings.jl",
     "data/pareto/pareto_front.jl",
     "data/links/link_grid.jl",
+    "data/sankey/sankey_layout.jl",
 ]
 ```

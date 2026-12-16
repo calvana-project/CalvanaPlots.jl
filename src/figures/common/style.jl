@@ -50,7 +50,9 @@ The look of every figure:
   colour and width of a held *Layer*'s; `sweepplot`, the fill, size and edge width of
   the hollow dot marking where a line crosses its limit; `linkplot`, the two greys a
   matrix's rows take in turn, the width of a line and of an error's, the size and edge of
-  a link's dot, and the slant of the columns' names; `chipviewer`, those of the viewer.
+  a link's dot, and the slant of the columns' names; `sankeyplot`, the width of a bar, the gap between two
+  bars of a column, as a share of the longest column, the colours of a bar and a ribbon past
+  the first column, a ribbon's opacity, and the halo of a name; `chipviewer`, those of the viewer.
 """
 const _STYLE = (;
     quantities=(;
@@ -163,6 +165,17 @@ const _STYLE = (;
         held_width=3.0,
     ),
     sweepplot=(; crossing_fill=:white, crossing_markersize=10, crossing_strokewidth=1.5),
+    # Bars a sliver of the space between two columns; a column's bars apart by a tenth of the
+    # longest column, so that a short bar still reads as its own.
+    sankeyplot=(;
+        bar_width=0.06,
+        gap=0.1,
+        bar_color=:gray30,
+        ribbon_color=:gray45,
+        ribbon_alpha=0.4,
+        name_halo_color=(:white, 0.9),
+        name_halo_width=3.0,
+    ),
     # Two greys apart enough that a row is followed across the columns' lines.
     linkplot=(;
         row_colors=(:gray35, :gray70),
