@@ -1,0 +1,95 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# The frame every figure is drawn in, shared by the figures of every subject: the figure
+# form and the position form, what a figure may write on an axis it is given, and the one
+# time unit of an axis whichever figures draw time into it.
+
+"""
+    _figure_form(draw_in!, figure, args...; kwargs...) -> Makie.FigureAxisPlot
+
+Make a figure with the attributes `figure` and draw in its first cell with
+`draw_in!(position, args...; kwargs...)`, which returns the axis it made and the plot.
+"""
+function _figure_form(draw_in!, figure, args...; kwargs...)
+    fig = Makie.Figure(; figure...)
+    return Makie.FigureAxisPlot(fig, draw_in!(fig[1, 1], args...; kwargs...)...)
+end
+
+"""
+    _position_form(draw_in!, position, args...; kwargs...) -> Makie.AxisPlot
+
+Draw at `position`, a cell of a figure, with `draw_in!(position, args...; kwargs...)`,
+which returns the axis it made and the plot.
+"""
+function _position_form(draw_in!, position, args...; kwargs...)
+    return Makie.AxisPlot(draw_in!(position, args...; kwargs...)...)
+end
+
+"""
+    _name_ticks!(axis, name::Symbol, ticks; ours::Bool)
+
+Set the ticks `name` of `axis`, `:xticks` or `:yticks`, to `ticks`, positions and the names
+written there, where they are still Makie's automatic ticks, or `ours`, set by an earlier
+plot of the same figure in the axis; ticks the caller set are left as they are.
+"""
+function _name_ticks!(axis, name::Symbol, ticks; ours::Bool)
+    (ours || getproperty(axis, name)[] isa Makie.Automatic) &&
+        setproperty!(axis, name, ticks)
+    return nothing
+end
+
+"""
+    _label_if_empty!(axis, name::Symbol, label)
+
+Set the title `name` of `axis`, `:xlabel` or `:ylabel`, to `label`, where the axis has no
+title there and `label` is not empty.
+"""
+function _label_if_empty!(axis, name::Symbol, label)
+    isempty(getproperty(axis, name)[]) && !isempty(label) && setproperty!(axis, name, label)
+    return nothing
+end
+
+"""
+    _drawn_time_unit(plot) -> Union{String,Nothing}
+
+Return the name of the unit `plot` draws time in, and `nothing` where it draws no time. A
+figure drawing time adds a method; any other plot answers for the plots it holds.
+"""
+function _drawn_time_unit(plot::Makie.Plot)
+    for child in plot.plots
+        unit = _drawn_time_unit(child)
+        unit === nothing || return unit
+    end
+    return nothing
+end
+
+"""
+    _axis_time_unit(axis) -> Union{String,Nothing}
+
+Return the name of the unit time is drawn in, in `axis` and the axes sharing its cell, by
+the first plot drawing time there, and `nothing` where none does.
+"""
+function _axis_time_unit(axis)
+    for ax in _axes_in_cell(axis), plot in ax.scene.plots
+        unit = _drawn_time_unit(plot)
+        unit === nothing || return unit
+    end
+    return nothing
+end
+
+"""
+    _joined_time_unit(axis, time_unit, times) -> @NamedTuple{unit::String, factor::Float64}
+
+Return the unit a figure drawing `times`, in s, into `axis` draws them in: the unit time is
+drawn in there already, whichever figure drew it, warning where `time_unit` names another;
+otherwise the one named `time_unit`, or the one that reads best for `times`.
+"""
+function _joined_time_unit(axis, time_unit, times)
+    unit = _axis_time_unit(axis)
+    unit === nothing && return _shown_time_unit(time_unit, times)
+    time_unit === nothing ||
+        _shown_time_unit(time_unit, times).unit == unit ||
+        @warn "the axis's time is in $unit; drawing in $unit, not $(repr(time_unit))"
+    return _named_time_unit(unit)
+end

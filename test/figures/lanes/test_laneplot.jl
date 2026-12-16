@@ -226,7 +226,8 @@ end
         @test only(once.totals[]).count == 1
         @test length(once.starts[]) == 1
         # Widened to the whole pixel column it falls in, a column of the 1 s shown.
-        width = (once.stops[][1] - once.starts[][1]) * once.time_factor[]
+        factor = CalvanaPlots._named_time_unit(once.time_unit[]).factor
+        width = (once.stops[][1] - once.starts[][1]) * factor
         @test width ≈ 1 / CalvanaPlots._STYLE.columns
     end
     @testset "the conventions reach the count, and a misspelt one is refused" begin
@@ -337,7 +338,7 @@ end
     figure = Makie.Figure()
     axis = Makie.Axis(figure[1, 1])
     laneplot!(axis, ["a"], [0.0], [3.0], ["x"])
-    second = @test_logs (:warn, r"not used") laneplot!(
+    second = @test_logs (:warn, r"drawing in s, not \"ms\"") laneplot!(
         axis, ["b"], [0.0], [3.0], ["y"]; time_unit="ms"
     )
     @test second.time_unit[] == "s"
@@ -392,4 +393,38 @@ end
         run; limits=Dict("CORE" => (peak=limit,)), quantity="K"
     )
     @test laneplot(small_run().run, :leader).axis.xlabel[] == "Time (ms)"
+end
+
+@testset "the legend is capped as every figure's is, and shown below past the cap" begin
+    many = CalvanaPlots._STYLE.legend_max_entries + 1
+    lanes, starts, stops = fill("core0", many), collect(0.0:(many - 1)), collect(1.0:many)
+    categories = ["task $k" for k in 1:many]
+    @test CalvanaPlots._legend_of(laneplot(lanes, starts, stops, categories).axis) ===
+        nothing
+    asked = laneplot(lanes, starts, stops, categories; legend=true).axis
+    @test CalvanaPlots._legend_of(asked).orientation[] == :horizontal
+    few = laneplot(["core0"], [0.0], [1.0], ["fft"]; legend=false).axis
+    @test CalvanaPlots._legend_of(few) === nothing
+    @test_throws "legend is :yes; expected true, false or nothing" laneplot(
+        ["core0"], [0.0], [1.0], ["fft"]; legend=:yes
+    )
+end
+
+@testset "the value behind the lanes has a colour bar, titled by its quantity" begin
+    edges, values = [0.0, 1.0, 2.0], [330.0 350.0]
+    figure, axis, plot = laneplot(
+        ["core0"],
+        [0.0],
+        [2.0],
+        ["fft"];
+        background=(edges, values),
+        quantity=CalvanaPlots.TEMPERATURE,
+    )
+    bar = CalvanaPlots._key_piece(axis, Makie.Colorbar)
+    @test bar.label[] == "Temperature (°C)"
+    @test bar.limits[] == plot.colorrange[]
+    @testset "and none where nothing is behind" begin
+        plain = laneplot(["core0"], [0.0], [2.0], ["fft"]).axis
+        @test CalvanaPlots._key_piece(plain, Makie.Colorbar) === nothing
+    end
 end

@@ -36,11 +36,12 @@ end
     @testset "under figures/, only a subject's files and the shared drawing use Makie" begin
         # A file in a subject's folder draws a figure, by a recipe or by combining others;
         # the shared folder holds plain values, but for the files drawing what several
-        # subjects share: the style's plug and the legend. A file directly in figures/, or
-        # deeper in a subject, is neither.
+        # subjects share: the style's plug, the key and the frame. A file directly in
+        # figures/, or deeper in a subject, is neither.
         shared = [
             joinpath("figures", "common", "makie_style.jl"),
-            joinpath("figures", "common", "makie_legends.jl"),
+            joinpath("figures", "common", "makie_keys.jl"),
+            joinpath("figures", "common", "makie_frame.jl"),
         ]
         in_subject(path) =
             (parts=splitpath(path); length(parts) == 3 && parts[2] != "common")

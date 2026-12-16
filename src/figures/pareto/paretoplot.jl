@@ -255,36 +255,28 @@ Let `paretoplot(gains, costs)` draw into a 2D `Axis`.
 Makie.args_preferred_axis(::Type{<:ParetoPlot}, gains, costs) = Makie.Axis
 
 function paretoplot(
-    gains::AbstractVector{<:Real},
-    costs::AbstractVector{<:Real};
-    figure=(;),
-    axis=(;),
-    kwargs...,
+    gains::AbstractVector{<:Real}, costs::AbstractVector{<:Real}; figure=(;), kwargs...
 )
-    fig = Makie.Figure(; figure...)
-    ax, plot = _paretoplot_in!(Makie.GridLayout(fig[1, 1]), axis, gains, costs, kwargs)
-    return Makie.FigureAxisPlot(fig, ax, plot)
+    return _figure_form(_paretoplot_in!, figure, gains, costs; kwargs...)
 end
 
 function paretoplot(
     position::Makie.GridPosition,
     gains::AbstractVector{<:Real},
     costs::AbstractVector{<:Real};
-    axis=(;),
     kwargs...,
 )
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(_paretoplot_in!(layout, axis, gains, costs, kwargs)...)
+    return _position_form(_paretoplot_in!, position, gains, costs; kwargs...)
 end
 
 """
-    _paretoplot_in!(layout, axis, gains, costs, attributes) -> Tuple
+    _paretoplot_in!(position, gains, costs; axis=(;), attributes...) -> Tuple
 
-Draw a trade-off in `layout`: an axis with the attributes `axis`, labelled by `gain_label`
+Draw a trade-off at `position`: an axis with the attributes `axis`, labelled by `gain_label`
 and `cost_label`, or by the quantities where none is given, and wide enough for the names
 of the front. Return the axis and the plot.
 """
-function _paretoplot_in!(layout, axis, gains, costs, attributes)
+function _paretoplot_in!(position, gains, costs; axis=(;), attributes...)
     labels = (:gain_label, :cost_label)
     gain_quantity = get(attributes, :gain_quantity, nothing)
     cost_quantity = get(attributes, :cost_quantity, nothing)
@@ -294,11 +286,11 @@ function _paretoplot_in!(layout, axis, gains, costs, attributes)
     # is replaced by the quantity's.
     function named(label, quantity)
         (label isa AbstractString && isempty(label) && quantity !== nothing) || return label
-        return "$(quantity.label) ($(quantity.unit))"
+        return _axis_label(quantity)
     end
     xlabel = named(get(attributes, :gain_label, ""), gain_quantity)
     ylabel = named(get(attributes, :cost_label, ""), cost_quantity)
-    ax = Makie.Axis(layout[1, 1]; xlabel, ylabel, axis...)
+    ax = Makie.Axis(position; xlabel, ylabel, axis...)
     rest = (; (key => value for (key, value) in pairs(attributes) if !(key in labels))...)
     plot = paretoplot!(ax, gains, costs; rest...)
     _make_room_for_names!(ax, plot)

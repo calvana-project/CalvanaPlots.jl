@@ -296,3 +296,11 @@ end
     @test plot.order[] == [1, 2, 3]
     @test CalvanaPlots._legend_of(axis) !== nothing
 end
+
+@testset "the legend follows legend=, as every figure's does" begin
+    hidden = rankplot(["a", "b"], [1.0 2.0; 3.0 4.0]; legend=false).axis
+    @test CalvanaPlots._legend_of(hidden) === nothing
+    @test_throws "legend is :yes; expected true, false or nothing" rankplot(
+        ["a"], [1.0]; legend=:yes
+    )
+end

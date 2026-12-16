@@ -332,27 +332,20 @@ Let `sectionplot(layers)` draw into a 2D `Axis`.
 """
 Makie.args_preferred_axis(::Type{<:SectionPlot}, layers) = Makie.Axis
 
-function sectionplot(layers::AbstractVector{LayerGeometry}; figure=(;), axis=(;), kwargs...)
-    return _sectionplot_figure(figure, axis, _section_arguments(layers; kwargs...)...)
+function sectionplot(layers::AbstractVector{LayerGeometry}; figure=(;), kwargs...)
+    return _figure_form(_sectionplot_in!, figure, layers; kwargs...)
 end
 
-function sectionplot(
-    chip::CompiledChip, catalog::CompiledCatalog; figure=(;), axis=(;), kwargs...
-)
-    return _sectionplot_figure(
-        figure, axis, _section_arguments(chip, catalog; kwargs...)...
-    )
+function sectionplot(chip::CompiledChip, catalog::CompiledCatalog; figure=(;), kwargs...)
+    return _figure_form(_sectionplot_in!, figure, chip, catalog; kwargs...)
 end
 
-function sectionplot(run::ChipRun, chip::CompiledChip; figure=(;), axis=(;), kwargs...)
-    return _sectionplot_figure(figure, axis, _section_arguments(run, chip; kwargs...)...)
+function sectionplot(run::ChipRun, chip::CompiledChip; figure=(;), kwargs...)
+    return _figure_form(_sectionplot_in!, figure, run, chip; kwargs...)
 end
 
-function sectionplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(
-        _sectionplot_in!(layout, axis, _section_arguments(args...; kwargs...)...)...
-    )
+function sectionplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_sectionplot_in!, position, args...; kwargs...)
 end
 
 function sectionplot!(axis, chip::CompiledChip, catalog::CompiledCatalog; kwargs...)
@@ -416,34 +409,22 @@ function _section_arguments(
 end
 
 """
-    _sectionplot_figure(figure, axis, layers, attributes) -> Makie.FigureAxisPlot
+    _sectionplot_in!(position, args...; axis=(;), kwargs...) -> Tuple
 
-Make a figure with the attributes `figure`, and draw a section in its first cell with an
-axis of the attributes `axis`.
+Draw a section at `position` of what `args` and `kwargs` give, as
+[`_section_arguments`](@ref) reads them: an axis with the attributes `axis`, labelled by the
+quantity across and with no scale up, spanning the section drawn, and the legend of the
+profiles as its key where it is shown. Return the axis and the plot.
 """
-function _sectionplot_figure(figure, axis, layers, attributes)
-    fig = Makie.Figure(; figure...)
-    ax, plot = _sectionplot_in!(Makie.GridLayout(fig[1, 1]), axis, layers, attributes)
-    return Makie.FigureAxisPlot(fig, ax, plot)
-end
-
-"""
-    _sectionplot_in!(layout, axis, layers, attributes) -> Tuple
-
-Draw a section in `layout`: an axis with the attributes `axis` in its first cell, labelled
-by the quantity across and with no scale up, spanning the section drawn, and the legend of
-the profiles in the cell to its right where they are few enough. Return the axis and the
-plot.
-"""
-function _sectionplot_in!(layout, axis, layers, attributes)
+function _sectionplot_in!(position, args...; axis=(;), kwargs...)
+    (layers, attributes) = _section_arguments(args...; kwargs...)
     quantity = get(attributes, :quantity, nothing)
     # Checked here as well as in the recipe: the axis label reads the quantity first.
     _check_quantity(quantity)
     profiles = get(attributes, :profiles, Pair{String,Vector{Float64}}[])
-    xlabel = quantity === nothing ? "" : "$(quantity.label) ($(quantity.unit))"
     ax = Makie.Axis(
-        layout[1, 1];
-        xlabel,
+        position;
+        xlabel=_axis_label(quantity),
         xgridvisible=false,
         ygridvisible=false,
         yticksvisible=false,
@@ -454,8 +435,8 @@ function _sectionplot_in!(layout, axis, layers, attributes)
     )
     plot = sectionplot!(ax, layers; attributes...)
     Makie.limits!(ax, plot.section_limits[]...)
-    shown = something(plot.legend[], length(profiles) <= _STYLE.legend_max_entries)
-    if shown && !isempty(profiles)
+    _check_legend(plot.legend[])
+    if !isempty(profiles) && _shows_legend(plot.legend[], length(profiles))
         palette = _group_colors()
         elements = [
             [
@@ -463,7 +444,7 @@ function _sectionplot_in!(layout, axis, layers, attributes)
                 Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
             ] for color in (palette[mod1(n, length(palette))] for n in eachindex(profiles))
         ]
-        Makie.Legend(layout[1, 2], elements, first.(profiles))
+        _set_key!(ax; legend=(; elements, labels=first.(profiles)))
     end
     return ax, plot
 end
