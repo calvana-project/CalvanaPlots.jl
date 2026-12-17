@@ -53,10 +53,10 @@ end
     _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
         -> @NamedTuple{groups::Vector{Int}, values::Matrix{Float64}}
 
-Return the groups that lead at some time, in the order of their rows, and the lead as one row
-for each, its values where that group leads and `NaN` elsewhere, so that drawn as lines in
-each group's colour they make one line coloured by its leader. Where the leader changes, the
-new leader's first value is also the old leader's last, so the line has no gap.
+Return the groups that lead at some time, in the order of their rows, and the lead as one
+row for each, its values where that group leads and `NaN` elsewhere, so that drawn as lines
+in each group's colour they make one line coloured by its leader. Where the leader changes,
+the new leader's first value is also the old leader's last, so the line has no gap.
 """
 function _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
     groups = sort!(unique(filter(!=(0), leader)))
@@ -75,12 +75,15 @@ end
 """
     _lead_quantity(quantity) -> Union{Quantity,Nothing}
 
-Return the quantity a lead of `quantity` is drawn as: a difference, so in its scale with no
-offset, labelled `Lead`; in its unit, but for a quantity with an offset, whose difference
-takes the unit of [`TEMPERATURE_DIFFERENCE`](@ref); `nothing` for plain numbers.
+Return the quantity a lead of `quantity`'s values is drawn as, labelled `Lead`: a
+difference of its values, worse higher, in the unit [`_difference_unit`](@ref) gives, and
+named `:lead`, a name the engine gives no values in, so that nothing converts its values;
+`nothing` for plain numbers.
 """
 _lead_quantity(::Nothing) = nothing
 function _lead_quantity(quantity::Quantity)
-    unit = iszero(quantity.offset) ? quantity.unit : TEMPERATURE_DIFFERENCE.unit
-    return Quantity(:lead, "Lead", unit, quantity.scale, 0.0; worse=:higher)
+    # Named `:lead`, not after `quantity`: the values a lead is drawn from are already in
+    # their figure's units, and a name the engine gives would have them converted again.
+    unit = _difference_unit(quantity)
+    return Quantity(:lead; label="Lead", unit, worse=:higher)
 end

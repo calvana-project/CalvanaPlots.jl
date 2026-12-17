@@ -13,10 +13,20 @@ const BLOCKS = [92.0 80.0; 75.0 95.0; 71.0 70.0]  # three groups, two times
     @test Makie.to_value(plot.colors) == [colors[1], colors[2]]  # each block's own colour
     @test axis.ylabel[] == "Lead"
     @testset "a temperature's lead, in K" begin
-        figure, axis, plot = leadplot(
-            [1.0, 2.0], BLOCKS .+ 273.15; quantity=CalvanaPlots.TEMPERATURE
-        )
+        figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; quantity=CalvanaPlots.TEMPERATURE)
         @test axis.ylabel[] == "Lead (K)"
+        @test plot.values[][1, 1] ≈ 17.0
+        kelvin = leadplot(
+            [1.0, 2.0], BLOCKS .+ 273.15; quantity=CalvanaPlots.TEMPERATURE, units=:engine
+        )
+        @test kelvin.axis.ylabel[] == "Lead (K)"
+        @test kelvin.plot.values[][1, 1] ≈ 17.0
+    end
+    @testset "a lead in degrees of another size is in that unit, not in K" begin
+        fahrenheit = CalvanaPlots.Quantity(:temperature; unit="°F")
+        figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; quantity=fahrenheit)
+        # It was labelled K while drawn in degrees Fahrenheit.
+        @test axis.ylabel[] == "Lead (°F)"
         @test plot.values[][1, 1] ≈ 17.0
     end
     @testset "a margin leads by its least" begin
@@ -68,6 +78,21 @@ end
     @test_throws DimensionMismatch leadplot([1.0, 2.0], BLOCKS; groups=[1, 2])
     @test_throws ArgumentError leadplot([1.0, 2.0], BLOCKS; names=["a"])
     @test_throws ArgumentError leadplot([1.0, 2.0], BLOCKS; quantity=3)
+end
+
+@testset "a length in metres is refused naming the quantity, not the chip's unit size" begin
+    # The message named metres_per_unit, which no caller of leadplot gives.
+    message =
+        "quantity is a length in \"m\", named :length; a figure converts a length " *
+        "into \"m\" from the unit of the chip it is measured on, which is not known " *
+        "for a quantity's values; expected a length in the chip's own unit, \"\""
+    metres = CalvanaPlots.Quantity(:length; unit="m")
+    @test_throws message leadplot([1.0, 2.0], BLOCKS; quantity=metres)
+    @testset "a length in the chip's own unit is drawn" begin
+        own = CalvanaPlots.Quantity(:length; unit="")
+        values = leadplot([1.0, 2.0], BLOCKS; quantity=own).plot.values[]
+        @test isequal(values, [17.0 15.0; NaN 15.0])
+    end
 end
 
 @testset "two groups lead by half their difference, with no warning" begin

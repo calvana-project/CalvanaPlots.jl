@@ -151,9 +151,8 @@ end
     end
     @testset "a weight that is negative or not finite" begin
         for weight in (-1.0, NaN, Inf, -Inf)
-            @test_throws "is $weight; a flow is a finite number" CalvanaPlots._sankey_layout(
-                ["A"], ["B"], [weight]
-            )
+            message = "is $weight; a flow is a finite number"
+            @test_throws message CalvanaPlots._sankey_layout(["A"], ["B"], [weight])
         end
     end
     @test_throws "order is :sorted" CalvanaPlots._sankey_layout(
@@ -161,10 +160,4 @@ end
     )
     @test_throws DimensionMismatch CalvanaPlots._sankey_layout(["A"], ["B", "C"], [1.0])
     @test_throws DimensionMismatch CalvanaPlots._sankey_layout(["A"], ["B"], [1.0, 2.0])
-end
-
-@testset "two numbers written apart where they differ" begin
-    @test CalvanaPlots._distinct_numbers(100.0, 100.4) == ("100", "100.4")
-    @test CalvanaPlots._distinct_numbers(2.5, 2.0) == ("2.5", "2")
-    @test CalvanaPlots._distinct_numbers(3.0, 3.0) == ("3", "3")
 end

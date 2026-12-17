@@ -1,29 +1,29 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-@testset "series are one line, broken after each, in the units shown" begin
+@testset "series are one line, broken after each, their times in the unit shown" begin
     times = [0.001, 0.002]
     values = [300.0 310.0; 320.0 330.0]
-    lines = CalvanaPlots._series_lines(
-        times, values, [1, 2], CalvanaPlots.TEMPERATURE, 1e-3, 10
-    )
+    lines = CalvanaPlots._series_lines(times, values, [1, 2], 1e-3, 10)
     @test lines.x[[1, 2, 4, 5]] == [1.0, 2.0, 1.0, 2.0] && all(isnan, lines.x[[3, 6]])
-    @test lines.y[[1, 2, 4, 5]] ≈ [26.85, 36.85, 46.85, 56.85]
+    # The values as given, in the figure's units: they were converted from the engine's.
+    @test lines.y[[1, 2, 4, 5]] == [300.0, 310.0, 320.0, 330.0]
     @test lines.group == [1, 1, 1, 2, 2, 2]
     @testset "the caller's values are left as they were" begin
         @test values == [300.0 310.0; 320.0 330.0]
     end
-    @testset "with no quantity, the values as given" begin
-        @test CalvanaPlots._series_lines(times, values, [1, 1], nothing, 1.0, 10).y[1] ==
-            300
-    end
+end
+
+@testset "an infinite value is drawn as a gap" begin
+    lines = CalvanaPlots._series_lines([0.0, 1.0, 2.0], [1.0 Inf 3.0], [1], 1.0, 1000)
+    @test isequal(lines.y, [1.0, NaN, 3.0, NaN])
 end
 
 @testset "a long series is downsampled, its peak kept" begin
     times = collect(1.0:10_000.0)
     values = zeros(1, 10_000)
     values[7_777] = 1.0
-    lines = CalvanaPlots._series_lines(times, values, [1], nothing, 1.0, 100)
+    lines = CalvanaPlots._series_lines(times, values, [1], 1.0, 100)
     @test length(lines.x) <= 4 * 100 + 1
     @test 7_777.0 in lines.x && maximum(filter(!isnan, lines.y)) == 1.0
 end

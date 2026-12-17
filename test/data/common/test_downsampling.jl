@@ -28,6 +28,20 @@ end
     @test 250 in kept && !(260 in kept)
 end
 
+@testset "a value that is not finite is a gap too, kept as a NaN is" begin
+    y = ones(1000)
+    y[[250, 260]] .= Inf
+    kept = CalvanaPlots._m4_indices(1:1000, y, 10)
+    @test 250 in kept && !(260 in kept)
+    lines = CalvanaPlots._series_lines(1:4, [1.0 Inf 3.0 -Inf], [1], 1.0, 10)
+    @test isequal(lines.y, [1.0, NaN, 3.0, NaN, NaN])  # was drawn to infinity
+    @testset "a slice keeps its finite extremes beside the gap" begin
+        # An infinite value taken as the slice's largest lost the finite peak, index 2.
+        y = [1.0, 5.0, Inf, 2.0, 1.0, 1.0, 1.0, 1.0]
+        @test CalvanaPlots._m4_indices(1:8, y, 1) == [1, 2, 3, 8]
+    end
+end
+
 @testset "a series spanning no time is kept whole" begin
     @test CalvanaPlots._m4_indices(fill(1.0, 100), collect(1.0:100.0), 2) == 1:100
 end
@@ -127,18 +141,46 @@ end
             binned.start == [0.0, 2.0] &&
             binned.stop == [2.0, 3.0]
     end
-    # Over two columns: 0.6 of the first, against 0.4 of gap; 0.4 of the second, against 0.6.
+    # Over two columns: 0.6 of the first, against 0.4 of gap; 0.4 of the second, against
+    # 0.6.
     @test CalvanaPlots._bin_intervals(lane_of([0.4], [1.4], [:a]), (0.0, 3.0), 3) ==
         lane_of([0], [1], [:a])
 end
 
 @testset "a priority's lower rank wins where its higher one is absent" begin
     mixed = lane_of([0, 1], [1, 10], [:low, :none])
-    @test CalvanaPlots._bin_intervals(mixed, (0.0, 10.0), 1; priority=(:high, :low)).category ==
-        [:low]
+    binned = CalvanaPlots._bin_intervals(mixed, (0.0, 10.0), 1; priority=(:high, :low))
+    @test binned.category == [:low]
 end
 
 @testset "a span of no time is returned as it is" begin
     @test CalvanaPlots._bin_intervals(lane_of([1], [1], [:a]), (1.0, 1.0), 5) ==
         lane_of([1], [1], [:a])
+end
+
+@testset "a change a little past the tolerance of a column's edge is not on it" begin
+    # A column of 0.1: the tolerance of a column, 1.5e-9, and not of a unit, 1.5e-8.
+    binned = CalvanaPlots._bin_intervals(
+        lane_of([0.0, 0.26, 0.3 + 1e-8], [0.26, 0.3 + 1e-8, 1.0], [:a, :b, :c]),
+        (0.0, 1.0),
+        10,
+    )
+    @test binned.category == [:a, :c]
+    @test binned.start ≈ [0.0, 0.3]
+end
+
+@testset "durations the same within the tolerance of a column tie, and the first wins" begin
+    # a holds 0.5 - 4e-9 of the column, b 0.5 + 4e-9: the same within √eps of it, a tie
+    # that a, the first, wins; within 1e-9 of it, b would win.
+    binned = CalvanaPlots._bin_intervals(
+        lane_of([0.0, 0.5 - 4e-9], [0.5 - 4e-9, 1.0], [:a, :b]), (0.0, 1.0), 1
+    )
+    @test binned.category == [:a]
+end
+
+@testset "time uncovered within the tolerance of a column is no gap in its place" begin
+    # The gap is the column's second half, after a; a sliver of 4e-9 before a is nothing,
+    # or the gap would have come first and won the tie.
+    @test CalvanaPlots._bin_intervals(lane_of([4e-9], [0.5], [:a]), (0.0, 1.0), 1) ==
+        lane_of([0], [1], [:a])
 end

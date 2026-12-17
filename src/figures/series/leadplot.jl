@@ -7,8 +7,8 @@
 """
     leadplot(times, values; groups=nothing, names=nothing, quantity=nothing,
              reduction=nothing, <keyword arguments>)
-    leadplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
-             <keyword arguments>)
+    leadplot(run::ChipRun[, selection]; quantity=TEMPERATURE, units=:plot,
+             reduction=nothing, <keyword arguments>)
     leadplot(position::GridPosition, args...; <keyword arguments>)
     leadplot!(axis, args...; <keyword arguments>)
 
@@ -24,10 +24,12 @@ existing axis and returns the plot.
   `reduction` if given, or the quantity's default, the hottest *Tile* of a temperature.
 - Which group is worst follows the quantity's `worse`: the highest for `:higher`, the lowest
   for `:lower`, and for `:none` and plain numbers the one farthest from the median either
-  way. A lead is never negative. A group with no finite value at a time takes no part then.
+  way. A lead is never negative. A group with a value that is not finite at a time takes
+  no part then.
 - With two groups the median is their midpoint, so the lead is half their difference.
-- The lead is drawn as a difference of the quantity, in its unit, a temperature's in K, on
-  an axis labelled `Lead`.
+- The lead is drawn as a difference of the quantity, in the figure's `units`, as
+  [`timeplot`](@ref) takes them, a temperature's in K either way, on an axis labelled
+  `Lead`.
 
 The groups are given as [`groupplot`](@ref) takes them: from plain numbers, `values` one
 series a row and `groups` one group number per series; from a `run`, the *Tiles* each item
@@ -79,6 +81,7 @@ function leadplot!(
     kwargs...,
 )
     attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
     # Checked as a timeplot checks its values, before anything is made.
     _check_timeplot(times, values, (; groups, names, quantity, attributes...))
     members = _series_members(groups, size(values, 1))
@@ -95,13 +98,16 @@ function leadplot!(
     run::ChipRun,
     selection=nothing;
     quantity::Quantity=TEMPERATURE,
+    units=nothing,
     reduction=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     (; members, names) = _run_groups(run, selection)
     reduction = something(reduction, _default_reduction(quantity))
-    series = _run_group_series(run, members, quantity, reduction, false)
+    series = _run_group_series(run, members, _in_units(quantity, units), reduction, false)
     attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = units
     return _plot_lead!(axis, series.times, series.values, names, quantity, attributes)
 end
 
@@ -116,15 +122,14 @@ function _plot_lead!(axis, times, values, names, quantity, attributes)
     size(values, 1) >= 2 || @warn(
         "a lead needs at least two groups; $(size(values, 1)) given, so nothing is drawn"
     )
-    worse = quantity === nothing ? :none : quantity.worse
-    (; lead, leader) = _lead_series(values, worse)
+    (; lead, leader) = _lead_series(values, _worse(quantity))
     leading = _leader_rows(lead, leader)
     palette = get(_group_colors, attributes, :colors)
-    attributes[:colors] = [
-        palette[mod1(group, length(palette))] for group in leading.groups
-    ]
+    attributes[:colors] = [_group_color(palette, group) for group in leading.groups]
     attributes[:names] = names[leading.groups]
-    attributes[:quantity] = _lead_quantity(quantity)
+    attributes[:quantity] = _lead_quantity(
+        _in_units(quantity, get(attributes, :units, :plot))
+    )
     attributes[:low] = attributes[:high] = nothing
     plot = _plot_series!(
         axis, GroupPlot, times, leading.values, attributes; shift_colors=false

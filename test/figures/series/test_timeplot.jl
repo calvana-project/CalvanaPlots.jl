@@ -173,7 +173,7 @@ end
     end
 end
 
-@testset "a second timeplot in an axis keeps its unit, takes new colours, joins its legend" begin
+@testset "a second timeplot keeps the axis's unit, takes new colours, joins its key" begin
     figure, axis, first_plot = timeplot([0.0, 7200.0], [1.0, 2.0]; names=["slow"])
     second = timeplot!(axis, [0.0, 0.001], [3.0, 4.0]; names=["fast"])
     @test axis.xlabel[] == "Time (h)"
@@ -181,7 +181,7 @@ end
     @test legend_labels(figure) == ["slow", "fast"]
     @test Makie.to_value(first_plot.point_colors)[1] !=
         Makie.to_value(second.point_colors)[1]
-    @testset "a unit given on the second call that matches the axis's gives no warning" begin
+    @testset "a unit on the second call that matches the axis's gives no warning" begin
         @test_logs timeplot!(axis, [0.0, 3600.0], [1.0, 2.0]; time_unit="h", legend=false)
     end
     @testset "a unit given on the second call is checked like any other" begin
@@ -229,7 +229,7 @@ end
 end
 
 @testset "another quantity gets a value axis on the right, a third is refused" begin
-    power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0)
+    power = CalvanaPlots.Quantity(:power; label="Power", unit="W")
     figure, axis, heat = timeplot(TIMEPLOT_RUN, 1)
     watts = timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power, names=["P"])
     right = only(
@@ -239,7 +239,7 @@ end
     @test (right.yaxisposition[], right.ylabel[]) == (:right, "Power (W)")
     @test axis.ylabel[] == "Temperature (°C)"
     @test legend_labels(figure) == ["/CORE on DIE (Tile 1)", "P"]
-    @testset "the two axes share their time, and the right one draws in the next colours" begin
+    @testset "the two axes share their time; the right one draws in the next colours" begin
         Makie.xlims!(axis, 0, 1)
         @test right.finallimits[].origin[1] ≈ 0 && right.finallimits[].widths[1] ≈ 1
         next = timeplot!(axis, [0.0, 0.003], [5.0, 6.0]; names=["later"])
@@ -257,7 +257,7 @@ end
         @test plain in axis.scene.plots
     end
     @testset "a third quantity needs an axis of its own" begin
-        frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0)
+        frequency = CalvanaPlots.Quantity(:frequency; unit="Hz")
         message = "an axis shows two quantities at most, Temperature on the left and Power"
         @test_throws message timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=frequency)
     end
@@ -272,6 +272,32 @@ end
         timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power)
         @test count(block -> block isa Makie.Axis, figure.content) == 2
     end
+end
+
+@testset "a figure works in one system of units, in and out" begin
+    celsius = timeplot([0.0, 0.003], [45.0, 55.0]; quantity=CalvanaPlots.TEMPERATURE)
+    # Numbers were taken in K and converted: 45 was drawn as -228.15 °C.
+    @test Makie.to_value(celsius.plot.points)[1][2] ≈ 45
+    figure, axis, kelvin = timeplot(TIMEPLOT_RUN, 1; units=:engine)
+    @test axis.ylabel[] == "Temperature (K)"
+    @test Makie.to_value(kelvin.points)[1][2] ≈ 318.15
+    @testset "joining the axis, units left out are the axis's" begin
+        # It took the plot's units, °C, and a second value axis.
+        joined = timeplot!(axis, TIMEPLOT_RUN, 1)
+        @test joined.units[] === :engine
+        @test Makie.to_value(joined.points)[1][2] ≈ 318.15
+        numbers = timeplot!(
+            axis, [0.0, 0.003], [300.0, 310.0]; quantity=CalvanaPlots.TEMPERATURE
+        )
+        @test numbers.units[] === :engine
+        @test count(block -> block isa Makie.Axis, figure.content) == 1
+    end
+    @testset "the same quantity in other units, named, takes the second value axis" begin
+        timeplot!(axis, TIMEPLOT_RUN, 1; units=:plot)
+        right = only(b for b in figure.content if b isa Makie.Axis && b !== axis)
+        @test right.ylabel[] == "Temperature (°C)"
+    end
+    @test_throws "units is :kelvin" timeplot([0.0, 1.0], [1.0, 2.0]; units=:kelvin)
 end
 
 @testset "a time unit given is the axis's" begin

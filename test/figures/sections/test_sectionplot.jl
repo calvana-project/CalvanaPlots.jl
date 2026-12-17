@@ -32,22 +32,33 @@ const PLOT_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
 
 @testset "sectionplot from a chip: the bands and Interfaces named, no profile" begin
     (; plot) = sectionplot(SECTION_CHIP.chip, SECTION_CHIP.catalog)
-    @test plot.band_names[] == ["BOARD, 2 mm", "DIE, 0.15 mm", "SINK, 6.9 mm"]
+    # Each thickness takes the prefix that reads best for it.
+    @test plot.band_names[] == ["BOARD, 2 mm", "DIE, 150 µm", "SINK, 6.9 mm"]
     @test plot.held_names[] == ["AMBIENT, held"]
-    @test "interface, 0.02 mm" in texts(plot)
+    @test "interface, 20 µm" in texts(plot)
     @test "interface, 1 mm" in texts(plot)
     @test isempty(profile_lines(plot))
 end
 
 @testset "sectionplot: a profile is a dot at each band's middle, joined by height" begin
-    profiles = ["centre" => [300.0, 360.0, 315.0, 318.15]]
+    profiles = ["centre" => [27.0, 87.0, 42.0, 45.0]]  # in °C, the plot's unit
     (; plot) = sectionplot(PLOT_STACK; profiles, quantity=CalvanaPlots.TEMPERATURE)
     levels = _section_levels(PLOT_STACK, :equal)
     middles = [(band.bottom + band.top) / 2 for band in levels.bands[1:3]]
     points = only(profile_lines(plot))
     @test [point[2] for point in points] ≈ middles
-    @test [point[1] for point in points] ≈ [300.0, 360.0, 315.0] .- 273.15
+    # Drawn as given: the profiles were taken in K and converted.
+    @test [point[1] for point in points] ≈ [27.0, 87.0, 42.0]
     @test plot.held_names[] == ["AMBIENT, 45 °C held"]
+    @testset "in the engine's units, K throughout" begin
+        kelvin = ["centre" => [300.0, 360.0, 315.0, 318.15]]
+        figure, axis, plot = sectionplot(
+            PLOT_STACK; profiles=kelvin, quantity=CalvanaPlots.TEMPERATURE, units=:engine
+        )
+        @test plot.held_names[] == ["AMBIENT, 318 K held"]
+        @test axis.xlabel[] == "Temperature (K)"
+        @test "60 K" in texts(plot)
+    end
 end
 
 @testset "sectionplot: a Layer with no value breaks the line" begin
@@ -55,6 +66,12 @@ end
     (; plot) = sectionplot(PLOT_STACK; profiles)
     @test isnan(only(profile_lines(plot))[2][1])
     @test !any(contains("NaN"), texts(plot))  # no rise to or from the missing dot
+    @testset "and so does a value that is not finite" begin
+        # It was a dot at infinity, with a rise of Inf.
+        infinite = sectionplot(PLOT_STACK; profiles=["centre" => [300.0, Inf, 315.0, 1.0]])
+        @test isnan(only(profile_lines(infinite.plot))[2][1])
+        @test !any(contains("Inf"), texts(infinite.plot))
+    end
 end
 
 @testset "sectionplot: the rises of the first profile, off the faces between bands" begin
@@ -160,7 +177,7 @@ end
 end
 
 @testset "sectionplot: a held Layer takes its value from the first profile with one" begin
-    profiles = ["a" => [300.0, 360.0, 315.0, NaN], "b" => [301.0, 350.0, 314.0, 318.15]]
+    profiles = ["a" => [27.0, 87.0, 42.0, NaN], "b" => [28.0, 77.0, 41.0, 45.0]]
     (; plot) = sectionplot(PLOT_STACK; profiles, quantity=CalvanaPlots.TEMPERATURE)
     @test plot.held_names[] == ["AMBIENT, 45 °C held"]
 end
@@ -196,6 +213,8 @@ end
     (; plot) = sectionplot(run, chip; columns=["/CORE", :hottest], moment=:last)
     @test length(profile_lines(plot)) == 2
     @test only(plot.held_names[]) == "AMBIENT, 45 °C held"
+    kelvin = sectionplot(run, chip; columns=:average, moment=:last, units=:engine).plot
+    @test only(kelvin.held_names[]) == "AMBIENT, 318 K held"
     @test_throws "moment is :first" sectionplot(run, chip; columns=:average, moment=:first)
     @testset "at a time, the Step ending nearest to it" begin
         at_time = sectionplot(run, chip; columns=:average, time=0.0012).plot

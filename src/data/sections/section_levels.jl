@@ -47,9 +47,12 @@ function _section_levels(stack::AbstractVector{LayerGeometry}, heights)
     # Interfaces on the faces they meet do not overlap.
     pad = 0.12 * (high - low)
     true_top = maximum(k -> stack[k].bottom + stack[k].thickness, solid)
-    atol = sqrt(eps(Float64)) * max(1.0, abs(true_top))
-    # Only a held Layer at an end of the stack is placed well, one at each end. Two cases are
-    # drawn wrong, and are left until a chip has one:
+    # A held Layer whose bottom is the stack's top, within the tolerance of the top's height
+    # or of one unit, the larger, is at the top: the heights are sums of thicknesses.
+    scale = max(1.0, abs(true_top))
+    at_top(bottom) = bottom > true_top || _equivalent(bottom, true_top; scale)
+    # Only a held Layer at an end of the stack is placed well, one at each end. Two cases
+    # are drawn wrong, and are left until a chip has one:
     # - a held Layer between two Layers that are not held is drawn below the whole stack,
     #   since its bottom is under the stack's top; and the Layer resting on it, which rests
     #   on no band, keeps its true bottom, so the bands leave a gap where it was;
@@ -61,7 +64,7 @@ function _section_levels(stack::AbstractVector{LayerGeometry}, heights)
     held = fill(NaN, length(stack))
     for (k, geometry) in pairs(stack)
         geometry.fixed || continue
-        held[k] = geometry.bottom >= true_top - atol ? high + pad : low - pad
+        held[k] = at_top(geometry.bottom) ? high + pad : low - pad
     end
     edge = 0.03 * (high - low)
     below = any(<(low), filter(!isnan, held)) ? pad : 0.0
@@ -118,16 +121,4 @@ function _section_xrange(profiles)
     isfinite(low) || return (0.0, 1.0)
     span = high > low ? high - low : max(1.0, abs(high))
     return (low - 0.1 * span, high + 0.6 * span)
-end
-
-"""
-    _difference_unit(quantity) -> String
-
-Return the unit a difference of `quantity`'s shown values is written in: `K` for a
-temperature shown in degrees of a kelvin's size, as °C or K are; the unit it is shown in
-otherwise; none for plain numbers.
-"""
-_difference_unit(::Nothing) = ""
-function _difference_unit(quantity::Quantity)
-    return quantity.name === :temperature && quantity.scale == 1 ? "K" : quantity.unit
 end

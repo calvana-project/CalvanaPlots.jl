@@ -54,8 +54,19 @@ end
     hover(dot, k) = dot.inspector_label[](dot, k, dot[1][][k])
     marked = only(dot for dot in dots if length(dot[1][]) == 4)
     off = only(dot for dot in dots if length(dot[1][]) == 2)
-    @test hover(marked, 1) == "A1\ngain 1\ncost 78 °C"
-    @test hover(off, 1) == "A2\ngain 1.1\ncost 83 °C"
+    @test hover(marked, 1) == "A1\ngain 1\ncost 78.00 °C"
+    @test hover(off, 1) == "A2\ngain 1.1\ncost 83.00 °C"
+    @testset "a gain at its quantity's long digits" begin
+        (; plot) = paretoplot(
+            [85.04, 90.0],
+            [1.0, 2.0];
+            names=["A", "B"],
+            gain_quantity=CalvanaPlots.TEMPERATURE,
+        )
+        dots = children(plot, Makie.Scatter)
+        labels = [hover(dot, k) for dot in dots for k in eachindex(dot[1][])]
+        @test "A\ngain 85.04 °C\ncost 1" in labels
+    end
 end
 
 @testset "paretoplot: a run past the limit is faded and off the front" begin
@@ -114,6 +125,15 @@ end
     @test axis.ylabel[] == "Temperature (°C)"
     gain = paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=CalvanaPlots.TEMPERATURE)
     @test gain.axis.xlabel[] == "Temperature (°C)"
+    @testset "in the engine's units, by the quantity in the engine's unit" begin
+        engine = paretoplot(
+            [300.0, 310.0],
+            [1.0, 2.0];
+            gain_quantity=CalvanaPlots.TEMPERATURE,
+            units=:engine,
+        )
+        @test engine.axis.xlabel[] == "Temperature (K)"
+    end
 end
 
 @testset "paretoplot passes a label that is not a string on to the axis" begin
@@ -139,15 +159,14 @@ end
     @test_throws DimensionMismatch paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names=["A1"])
     @test_throws "a single name" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names="A1")
     @test_throws "front is :curve" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; front=:curve)
-    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
-    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
+    # A quantity that is not one is refused by its keyword; it was named "quantity".
+    cost = "ArgumentError: cost_quantity is :K; expected a Quantity"
+    gain = "ArgumentError: gain_quantity is :K; expected a Quantity"
+    @test_throws cost paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
+    @test_throws gain paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
     axis = Makie.Axis(Makie.Figure()[1, 1])
-    @test_throws ArgumentError paretoplot!(
-        axis, PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K
-    )
-    @test_throws ArgumentError paretoplot!(
-        axis, PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K
-    )
+    @test_throws cost paretoplot!(axis, PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
+    @test_throws gain paretoplot!(axis, PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
     @test_throws "one name per run" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names=["A1"])
 end
 

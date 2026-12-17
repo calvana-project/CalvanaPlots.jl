@@ -18,9 +18,11 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
 `position`, such as `figure[1, 2]`, it draws there and returns the axis and the plot;
 `paretoplot!` draws into an existing axis, with no label, and returns the plot.
 
-- `gains` and `costs` hold one value per run, in the unit their quantity is shown in (°C for
-  a temperature), or plain numbers where it is `nothing`. A run with a value that is not
-  finite is not drawn.
+- `gains` and `costs` hold one value per run, in the figure's `units` of their quantity, as
+  [`Quantity`](@ref) says: `:plot`, the default, a temperature in °C, or `:engine`, in K,
+  left out by `paretoplot!` in an axis that holds plots already, theirs; or plain numbers
+  where it is `nothing`. `limit` is in the same unit as the costs. A run
+  with a value that is not finite is not drawn.
 - **Which way is better** on each axis follows its quantity: a temperature is better lower,
   as [`Quantity`](@ref)'s `worse` says. An axis of plain numbers, or of a quantity with no
   way worse, takes the gain as better higher and the cost as better lower. A run beats
@@ -44,8 +46,9 @@ are in the style's grey. `paretoplot` returns the figure, the axis and the plot;
 # Errors
 
 - `DimensionMismatch` for `costs` or `names` with not one per gain.
-- `ArgumentError` for a quantity that is not a [`Quantity`](@ref), a `front` other than
-  `:line` or `:steps`, a `limit` that is not a number, and `names` given as one string.
+- `ArgumentError` for a quantity that is not a [`Quantity`](@ref), `units` neither `:plot`
+  nor `:engine`, a `front` other than `:line` or `:steps`, a `limit` that is not a number,
+  and `names` given as one string.
 
 # Examples
 ```jldoctest
@@ -74,6 +77,8 @@ Makie.@recipe ParetoPlot (gains, costs) begin
     gain_quantity = nothing
     "The `Quantity` of the costs, or `nothing` for plain numbers."
     cost_quantity = nothing
+    "The units the gains and costs are in and shown in: `:plot` or `:engine`."
+    units = :plot
     "A limit on the cost, or `nothing`."
     limit = nothing
     "How the front is joined: `:line`, straight, or `:steps`, a staircase."
@@ -100,10 +105,11 @@ function Makie.plot!(plot::ParetoPlot)
             "expected one of each per run",
         ),
     )
-    gain_quantity = Makie.to_value(plot.gain_quantity)
-    cost_quantity = Makie.to_value(plot.cost_quantity)
-    _check_quantity(gain_quantity)
-    _check_quantity(cost_quantity)
+    _check_quantity(Makie.to_value(plot.gain_quantity), :gain_quantity)
+    _check_quantity(Makie.to_value(plot.cost_quantity), :cost_quantity)
+    units = Makie.to_value(plot.units)
+    gain_quantity = _in_units(Makie.to_value(plot.gain_quantity), units)
+    cost_quantity = _in_units(Makie.to_value(plot.cost_quantity), units)
     joining = Makie.to_value(plot.front)
     joining in (:line, :steps) ||
         throw(ArgumentError("front is $(repr(joining)); expected :line or :steps"))
@@ -124,12 +130,11 @@ function Makie.plot!(plot::ParetoPlot)
 
     point(run) = Makie.Point2f(gains[run], costs[run])
     drawn(run) = isfinite(gains[run]) && isfinite(costs[run])
-    unit(quantity) = quantity === nothing ? "" : " $(quantity.unit)"
     label(run) = join(
         (
             names[run],
-            "gain $(_short_number(gains[run]))$(unit(gain_quantity))",
-            "cost $(_short_number(costs[run]))$(unit(cost_quantity))",
+            "gain $(_value_text(gains[run], gain_quantity, :long))",
+            "cost $(_value_text(costs[run], cost_quantity, :long))",
         ),
         '\n',
     )
@@ -149,7 +154,8 @@ function Makie.plot!(plot::ParetoPlot)
         )
     end
 
-    color = something(Makie.to_value(plot.color), first(_group_colors()))
+    given = Makie.to_value(plot.color)
+    color = given === nothing ? _group_color(_group_colors(), 1) : given
     if !isempty(front)
         line = if joining === :line
             point.(front)
@@ -192,7 +198,7 @@ function Makie.plot!(plot::ParetoPlot)
         isfinite(right) && Makie.text!(
             plot,
             [Makie.Point2f(right, limit)];
-            text=["limit $(_short_number(limit))$(unit(cost_quantity))"],
+            text=["limit $(_value_text(limit, cost_quantity))"],
             align=(:right, :bottom),
             offset=(0, 2),
             fontsize=plot.name_fontsize,
@@ -254,6 +260,17 @@ Let `paretoplot(gains, costs)` draw into a 2D `Axis`.
 """
 Makie.args_preferred_axis(::Type{<:ParetoPlot}, gains, costs) = Makie.Axis
 
+function paretoplot!(
+    axis::Makie.Axis,
+    gains::AbstractVector{<:Real},
+    costs::AbstractVector{<:Real};
+    kwargs...,
+)
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    return Makie.plot!(axis, ParetoPlot((gains, costs), attributes))
+end
+
 function paretoplot(
     gains::AbstractVector{<:Real}, costs::AbstractVector{<:Real}; figure=(;), kwargs...
 )
@@ -278,10 +295,11 @@ of the front. Return the axis and the plot.
 """
 function _paretoplot_in!(position, gains, costs; axis=(;), attributes...)
     labels = (:gain_label, :cost_label)
-    gain_quantity = get(attributes, :gain_quantity, nothing)
-    cost_quantity = get(attributes, :cost_quantity, nothing)
-    _check_quantity(gain_quantity)
-    _check_quantity(cost_quantity)
+    _check_quantity(get(attributes, :gain_quantity, nothing), :gain_quantity)
+    _check_quantity(get(attributes, :cost_quantity, nothing), :cost_quantity)
+    units = something(get(attributes, :units, nothing), :plot)
+    gain_quantity = _in_units(get(attributes, :gain_quantity, nothing), units)
+    cost_quantity = _in_units(get(attributes, :cost_quantity, nothing), units)
     # A label given is passed on whatever it is, rich text included; only an empty string
     # is replaced by the quantity's.
     function named(label, quantity)

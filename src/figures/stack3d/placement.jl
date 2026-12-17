@@ -24,12 +24,12 @@ function _drawn_levels(stack::AbstractVector{LayerGeometry}, blend::Real, explod
     bottom = [geometry.bottom for geometry in stack]
     # Two faces meet where their true heights agree to within rounding: the heights are sums
     # of thicknesses, so they carry the rounding of a few additions.
-    atol = sqrt(eps(Float64)) * maximum(geometry -> geometry.thickness, stack)
+    scale = maximum(geometry -> geometry.thickness, stack)
     # Lowest true bottom first, so that the Layer a Layer rests on is placed before it.
     for k in sortperm(bottom)
         for support in eachindex(stack)
             top = stack[support].bottom + stack[support].thickness
-            if support != k && isapprox(top, stack[k].bottom; atol)
+            if support != k && _equivalent(top, stack[k].bottom; scale)
                 bottom[k] = bottom[support] + thickness[support] + explode
                 break
             end

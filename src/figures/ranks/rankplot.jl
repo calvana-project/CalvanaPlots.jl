@@ -7,8 +7,9 @@
 """
     rankplot(names, values; dots=nothing, quantity=nothing, limits=nothing, sort=nothing,
              reference=nothing, <keyword arguments>)
-    rankplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
-             dots=[:average, :peak], limits=nothing, sort=nothing, <keyword arguments>)
+    rankplot(run::ChipRun[, selection]; quantity=TEMPERATURE, units=:plot,
+             reduction=nothing, dots=[:average, :peak], limits=nothing, sort=nothing,
+             <keyword arguments>)
     rankplot(position::GridPosition, args...; <keyword arguments>)
     rankplot!(axis, args...; <keyword arguments>)
 
@@ -33,6 +34,11 @@ rows' names are written on the axis's ticks where the axis has no ticks of its o
   a matrix, a row each, one column per dot. The dots are what the columns are, named by
   `dots` with any names, `:value1`, `:value2`, … where none are given:
   `rankplot(names, [p50 p95 peak]; dots=[:p50, :p95, :peak])`.
+- The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
+  temperature in °C, or `:engine`, in K; left out by `rankplot!` in an axis that holds
+  plots already, theirs. The values given, `reference` and `limits` are in that unit of
+  `quantity`, and the axis is labelled with it; a run's values are converted into it
+  before they are reduced.
 
 `:peak`, `:average` and `:last` take the style's markers, the average hollow, and `:low` and
 `:high` the style's colours for a setting low and high, which [`tornadoplot`](@ref) draws. A
@@ -41,15 +47,15 @@ has; past the style's last such marker, they repeat. Every dot with no colour of
 style's, and the line joining a row's dots, are drawn in `color`, the first group colour
 where none is given. A value that is not finite is not drawn.
 
-`reference`, a value in the unit shown, such as the answer every row is measured against, is
-drawn as one dotted line across all the rows, in `color`, and named in the legend by
-`reference_label`, `"reference"` where none is given; a reference that is not finite is
-neither drawn nor named.
+`reference`, a value in the figure's units, such as the answer every row is measured
+against, is drawn as one dotted line across all the rows, in `color`, and named in the
+legend by `reference_label`, `"reference"` where none is given; a reference that is not
+finite is neither drawn nor named.
 
 # Limits and order
 
-`limits` maps a row's name or path to its limits by dot, in the unit the values are shown
-in, each limit naming the dot it is for: `Dict("/GPU" => (peak=95, average=85), "/HBM*" =>
+`limits` maps a row's name or path to its limits by dot, in the figure's units, each limit
+naming the dot it is for: `Dict("/GPU" => (peak=95, average=85), "/HBM*" =>
 (peak=85,))`, a `*` standing for any characters. Where several keys name a row, an exact
 name wins over a pattern, a longer key over a shorter one, and between two of the same
 length, the first by its text. A key naming no row, and a limit on a dot the ranking does
@@ -113,6 +119,8 @@ Makie.@recipe RankPlot (names, values) begin
     dots = Symbol[]
     "The `Quantity` the values are shown as, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "Each row's limit on each dot, a matrix as `values`, `NaN` for none."
     limits = nothing
     "The height each row is drawn at, one per row."
@@ -222,7 +230,8 @@ Return the colour `plot` is drawn in: its `color`, or the first group colour whe
 none.
 """
 function _ranking_color(plot)
-    return Makie.to_color(something(Makie.to_value(plot.color), first(_group_colors())))
+    color = Makie.to_value(plot.color)
+    return color === nothing ? _group_color(_group_colors(), 1) : Makie.to_color(color)
 end
 
 """
@@ -380,19 +389,25 @@ function rankplot!(
     run::ChipRun,
     selection=nothing;
     quantity=TEMPERATURE,
+    units=nothing,
     reduction=nothing,
     dots=[:average, :peak],
     limits=nothing,
     sort=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's ranking needs a quantity, such as TEMPERATURE"))
-    (; names, paths, values) = _run_rank_values(run, selection, quantity, reduction, dots)
-    shown = reshape(_to_shown_unit!(vec(copy(values)), quantity), size(values))
+    # Asserted for JET, which cannot narrow an untyped keyword through the checks above:
+    # a Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing
+    # threw.
+    shown = _in_units(quantity::Quantity, units)
+    (; names, paths, values) = _run_rank_values(run, selection, shown, reduction, dots)
+    attributes = pairs((; kwargs..., units))
     return _plot_ranks!(
-        axis, names, paths, shown, collect(dots), quantity, limits, sort, kwargs
+        axis, names, paths, values, collect(dots), quantity, limits, sort, attributes
     )
 end
 
@@ -400,17 +415,21 @@ end
     _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
         -> RankPlot
 
-Draw the rows of `values`, in the unit shown, into `axis`: ranked, with their limits and the
-axis's names and label, where `axis` holds no ranking; on the rows of the same names, as a
-run compared against, where it holds one.
+Draw the rows of `values`, in the units `attributes` names, or those of the plots in `axis`
+where it names none, into `axis`: ranked, with their limits and the axis's names and label,
+where `axis` holds no ranking; on the rows of the same names, as a run compared against,
+where it holds one.
 """
 function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
+    attributes = Dict{Symbol,Any}(attributes)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
     _check_legend(get(attributes, :legend, nothing))
+    shown = _in_units(quantity, attributes[:units])
     earlier = [plot for plot in axis.scene.plots if plot isa RankPlot]
     isempty(earlier) || return _plot_compared_ranks!(
         axis, earlier, names, values, dots, quantity, limits, sort, attributes
     )
-    worse = quantity === nothing ? :none : quantity.worse
+    worse = _worse(quantity)
     found = _row_limits(limits, names, paths, dots)
     margins = _row_margins(values, found, dots, worse)
     order = _rank_order(
@@ -428,7 +447,7 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     given[:order] = order
     plot = Makie.plot!(axis, RankPlot((names, values), given))
     _name_ticks!(axis, :yticks, (positions, names))
-    _label_if_empty!(axis, :xlabel, _axis_label(quantity))
+    _label_if_empty!(axis, :xlabel, _axis_label(shown))
     _keyed(axis) && _refresh_key!(axis)
     return plot
 end
@@ -520,7 +539,8 @@ function _add_to_key!(parts, plot::RankPlot, axis)
 end
 
 """
-    _ranking_entries(plot::RankPlot) -> @NamedTuple{elements::Vector{Any}, labels::Vector{String}}
+    _ranking_entries(plot::RankPlot)
+        -> @NamedTuple{elements::Vector{Any}, labels::Vector{String}}
 
 Return the legend entries of a ranking drawn first in its axis: each dot by its marker, each
 limit it draws by its dotted mark and its dot's marker, and its reference, where it draws

@@ -9,7 +9,7 @@
     sectionplot(chip::CompiledChip, catalog::CompiledCatalog; values, columns,
                 <keyword arguments>)
     sectionplot(run::ChipRun, chip::CompiledChip; columns, moment=nothing, time=nothing,
-                quantity=TEMPERATURE, <keyword arguments>)
+                quantity=TEMPERATURE, units=:plot, <keyword arguments>)
     sectionplot(position::GridPosition, args...; <keyword arguments>)
     sectionplot!(axis, args...; <keyword arguments>)
 
@@ -32,7 +32,8 @@ made, and drawing none beside an axis of the caller's.
 - **A *Layer* held at a fixed temperature is a line**, beyond the end of the stack it meets,
   named, with its value where a column gives one, as `AMBIENT, 45 °C held`.
 - **A profile is a dot on each *Layer*'s band**, at its middle, the dots joined in order of
-  height; a *Layer* with no value has no dot, and the line breaks there. Beside the first
+  height; a *Layer* with no value, or one that is not finite, has no dot, and the line
+  breaks there. Beside the first
   profile's segments, `rises=true` writes the difference between their ends, a quarter of
   the way from the upper end, off the face between them: in K for a temperature in °C or K,
   in the unit shown otherwise.
@@ -41,8 +42,14 @@ made, and drawing none beside an axis of the caller's.
 held *Layers*' lines, lowest first, and `plot.section_limits[]` the span drawn, across and
 up, which `sectionplot` gives its axis.
 
-From `layers`, `profiles` gives each profile's name paired with one value per *Layer*, in
-the engine's unit of `quantity`, and `interfaces` each *Interface*'s `lower` and `upper`
+The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
+temperature in °C, or `:engine`, in K; left out by `sectionplot!` in an axis that holds
+plots already, theirs. Every value given of `quantity` is in that unit, and
+the axis, the held *Layers*' values and the differences are written in it; a run's values
+are converted into it.
+
+From `layers`, `profiles` gives each profile's name paired with one value per *Layer*, and
+`interfaces` each *Interface*'s `lower` and `upper`
 *Layer*, by position, and `thickness`. From a `chip`, these are worked out: the
 *Interfaces* from the chip, and the profiles from `values`, one per *Tile* or one per state,
 as a steady state comes, up each of `columns`:
@@ -63,11 +70,11 @@ number; or a `time` in s.
 
 # Errors
 - `ArgumentError` for `heights` not `:equal` or `:thickness`, a `quantity` that is not a
-  [`Quantity`](@ref), `values` given without `columns` or `columns` without `values`, an
-  empty `columns`, a column that names no *Tile* or that the chip does not hold, an
-  *Interface* joining a *Layer* the stack does not have, `interfaces` given with a `chip`,
-  which gives its own, and, from a run, what [`tilemap`](@ref) refuses of a `chip`, a
-  `quantity`, a `moment` and a `time`.
+  [`Quantity`](@ref), `units` neither `:plot` nor `:engine`, `values` given without
+  `columns` or `columns` without `values`, an empty `columns`, a column that names no *Tile*
+  or that the chip does not hold, an *Interface* joining a *Layer* the stack does not have,
+  `interfaces` given with a `chip`, which gives its own, and, from a run, what
+  [`tilemap`](@ref) refuses of a `chip`, a `quantity`, a `moment` and a `time`.
 - `DimensionMismatch` for a profile with not one value per *Layer*, and for `values` with
   not one per *Tile* nor one per state.
 
@@ -87,7 +94,7 @@ julia> stack = stack_geometry(
        );
 
 julia> figure, axis, plot = sectionplot(stack;
-           profiles=["centre" => [358.15, 328.15, 318.15]],
+           profiles=["centre" => [85.0, 55.0, 45.0]],  # in °C
            interfaces=[(lower=1, upper=2, thickness=0.02)],
            quantity=CalvanaPlots.TEMPERATURE);
 
@@ -102,12 +109,14 @@ julia> plot.held_names[]  # the air's value, in °C
 ```
 """
 Makie.@recipe SectionPlot (layers,) begin
-    "Each profile's name paired with one value per *Layer*, in the engine's unit."
+    "Each profile's name paired with one value per *Layer*, in the figure's units."
     profiles = Pair{String,Vector{Float64}}[]
     "Each *Interface*'s `lower` and `upper` *Layer*, by position, and `thickness`."
     interfaces = @NamedTuple{lower::Int, upper::Int, thickness::Float64}[]
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "`:equal` to draw the bands equally high, `:thickness` to draw each as thick as it is."
     heights = :equal
     "Whether the differences along the first profile are written beside it."
@@ -136,8 +145,8 @@ their names, and each profile.
 """
 function Makie.plot!(plot::SectionPlot)
     stack = plot[1][]
-    quantity = Makie.to_value(plot.quantity)
-    _check_quantity(quantity)
+    _check_quantity(Makie.to_value(plot.quantity))
+    quantity = _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
     levels = _section_levels(stack, Makie.to_value(plot.heights))
     profiles = map(Makie.to_value(plot.profiles)) do (name, values)
         length(values) == length(stack) || throw(
@@ -146,7 +155,8 @@ function Makie.plot!(plot::SectionPlot)
                 "$(length(stack)) Layers; expected one per Layer, NaN for none",
             ),
         )
-        return name => _to_shown_unit!(Vector{Float64}(values), quantity)
+        # A value that is not finite is no value: no dot, and a break in the line.
+        return name => Float64[isfinite(value) ? value : NaN for value in values]
     end
     interfaces = Makie.to_value(plot.interfaces)
     for (; lower, upper) in interfaces
@@ -252,13 +262,13 @@ each in a group colour in turn; and, where `rises` is set, the differences along
 function _plot_profiles!(plot, stack, levels, profiles, quantity)
     palette = _group_colors()
     order = sortperm([(band.bottom + band.top) / 2 for band in levels.bands])
-    unit = _difference_unit(quantity)
+    difference = _difference_quantity(quantity)
     for (n, (_, values)) in enumerate(profiles)
         points = [
             Makie.Point2f(values[k], (levels.bands[k].bottom + levels.bands[k].top) / 2) for
             k in order if !stack[k].fixed
         ]
-        color = palette[mod1(n, length(palette))]
+        color = _group_color(palette, n)
         Makie.scatterlines!(
             plot,
             points;
@@ -272,8 +282,7 @@ function _plot_profiles!(plot, stack, levels, profiles, quantity)
         for (a, b) in zip(points[1:(end - 1)], points[2:end])
             (isfinite(a[1]) && isfinite(b[1])) || continue
             push!(places, a + 0.75f0 * (b - a))
-            rise = _short_number(abs(b[1] - a[1]))
-            push!(texts, isempty(unit) ? rise : "$rise $unit")
+            push!(texts, _value_text(abs(b[1] - a[1]), difference, :short))
         end
         Makie.text!(
             plot,
@@ -299,27 +308,23 @@ value from the first of `profiles` that gives it one, in the unit of `quantity`,
 function _held_name(geometry::LayerGeometry, k::Integer, profiles, quantity)
     index = findfirst(((_, values),) -> isfinite(values[k]), profiles)
     index === nothing && return "$(geometry.name), held"
-    value = _short_number(last(profiles[index])[k])
-    unit = quantity === nothing ? "" : " $(quantity.unit)"
-    return "$(geometry.name), $value$unit held"
+    value = _value_text(last(profiles[index])[k], quantity, :short)
+    return "$(geometry.name), $value held"
 end
 
 """
     _thickness_text(stack, interfaces, metres_per_unit)
         -> @NamedTuple{layers::Vector{String}, interfaces::Vector{String}}
 
-Return each *Layer*'s and each *Interface*'s thickness as written: in the SI unit of metres
-that reads best for the thickest *Layer* not held at a fixed temperature, where
-`metres_per_unit` is known, and as a number in the documents' unit otherwise.
+Return each *Layer*'s and each *Interface*'s thickness as written, a length, as
+[`_value_text`](@ref) writes one: in metres, with the SI prefix that reads best for each
+thickness, where `metres_per_unit` is known, and as a number in the documents' unit
+otherwise.
 """
 function _thickness_text(stack, interfaces, metres_per_unit)
-    metres_per_unit === nothing && return (;
-        layers=[_short_number(geometry.thickness) for geometry in stack],
-        interfaces=[_short_number(film.thickness) for film in interfaces],
-    )
-    thickest = maximum(g -> g.fixed ? 0.0 : g.thickness, stack; init=0.0)
-    (; unit, factor) = _si_unit(thickest * metres_per_unit, "m")
-    written(t) = "$(_short_number(t * metres_per_unit / factor)) $unit"
+    quantity = _length_quantity(metres_per_unit)
+    (; factor) = _from_engine(quantity.name, quantity.unit; metres_per_unit)
+    written(t) = _value_text(factor * t, quantity)
     return (;
         layers=[written(geometry.thickness) for geometry in stack],
         interfaces=[written(film.thickness) for film in interfaces],
@@ -351,7 +356,9 @@ end
 
 function sectionplot!(axis::Makie.Axis, layers::AbstractVector{LayerGeometry}; kwargs...)
     _check_legend(get(kwargs, :legend, nothing))
-    plot = Makie.plot!(axis, SectionPlot((layers,), Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    plot = Makie.plot!(axis, SectionPlot((layers,), attributes))
     _keyed(axis) && _refresh_key!(axis)
     return plot
 end
@@ -361,8 +368,9 @@ function sectionplot!(axis, chip::CompiledChip, catalog::CompiledCatalog; kwargs
     return sectionplot!(axis, layers; attributes...)
 end
 
-function sectionplot!(axis, run::ChipRun, chip::CompiledChip; kwargs...)
-    (layers, attributes) = _section_arguments(run, chip; kwargs...)
+function sectionplot!(axis, run::ChipRun, chip::CompiledChip; units=nothing, kwargs...)
+    units = _joined_units(axis, units)
+    (layers, attributes) = _section_arguments(run, chip; units, kwargs...)
     return sectionplot!(axis, layers; attributes...)
 end
 
@@ -409,11 +417,18 @@ function _section_arguments(
     moment=nothing,
     time=nothing,
     quantity::Quantity=TEMPERATURE,
+    units=nothing,
     kwargs...,
 )
+    # Left out, the units of a new axis, which a section drawn from a run makes.
+    units = something(units, :plot)
     moment = _resolve_moment(moment, time, Simulation.times(run))
-    values = _map_values(run, chip, quantity, moment)
-    return _section_arguments(chip, run.catalog; values, columns, quantity, kwargs...)
+    values = _to_shown_unit!(
+        _map_values(run, chip, quantity, moment), _in_units(quantity, units)
+    )
+    return _section_arguments(
+        chip, run.catalog; values, columns, quantity, units, kwargs...
+    )
 end
 
 """
@@ -426,9 +441,10 @@ profiles as its key where it is shown. Return the axis and the plot.
 """
 function _sectionplot_in!(position, args...; axis=(;), kwargs...)
     (layers, attributes) = _section_arguments(args...; kwargs...)
-    quantity = get(attributes, :quantity, nothing)
     # Checked here as well as in the recipe: the axis label reads the quantity first.
-    _check_quantity(quantity)
+    _check_quantity(get(attributes, :quantity, nothing))
+    units = something(get(attributes, :units, nothing), :plot)
+    quantity = _in_units(get(attributes, :quantity, nothing), units)
     profiles = get(attributes, :profiles, Pair{String,Vector{Float64}}[])
     ax = Makie.Axis(
         position;
@@ -460,7 +476,7 @@ function _add_to_key!(parts, plot::SectionPlot, axis)
         return nothing
     palette = _group_colors()
     for (n, (name, _)) in enumerate(profiles)
-        color = palette[mod1(n, length(palette))]
+        color = _group_color(palette, n)
         push!(
             parts.elements,
             [

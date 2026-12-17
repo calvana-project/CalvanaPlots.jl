@@ -11,13 +11,20 @@
 
 The look of every figure:
 
-- `quantities`, how each standard quantity looks, by the quantity's name: its fixed colour
-  `range`, in the engine's unit, or `nothing` to take the range from the values; its
-  `colormap`; its `centre`, a value the range is kept symmetric about, or `nothing`; and,
-  where it has them, its `excursion` levels over a limit: the `gate` inside the limit that
-  re-arms a count of excursions and the `band` a rise is measured from, distances in the
-  engine's unit, or fractions of the limit where `relative` is set.
+- `quantities`, how each standard quantity looks, by the quantity's name, and a length's:
+  its fixed colour `range`, in the engine's unit, or `nothing` to take the range from the
+  values; its `colormap`; its `centre`, a value the range is kept symmetric about, or
+  `nothing`; the `digits` its values are written with as text, as `value_digits` gives
+  them; where it has it, `prefixed`, whether a value written takes the SI prefix that reads
+  best for it, `86 mW`; and, where it has them, its `excursion` levels over a limit: the
+  `gate` inside the limit that re-arms a count of excursions and the `band` a rise is
+  measured from, distances in the engine's unit, or fractions of the limit where
+  `relative` is set.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
+- `value_digits`, the digits a value is written with as text, at each precision: `short`,
+  beside a mark; `nominal`; `long`, on hovering a mark. Each is `(; sigdigits=n)`, `n`
+  significant digits, or `(; digits=n)`, `n` decimals. These are the digits of plain
+  numbers and of a quantity whose look gives none.
 - `no_value`, the colour of a *Tile* with no value; `tile_color`, the colour of every *Tile*
   where none is given.
 - `group_colors`, the colours groups take in turn: `first`, then the colours of the
@@ -59,6 +66,9 @@ The look of every figure:
   of the viewer.
 """
 const _STYLE = (;
+    # The quantities' digits: a temperature in decimals, 85 °C, 85.0 °C and 85.04 °C; a
+    # difference and a margin, and every quantity that takes a prefix, in significant
+    # digits after the prefix, 12 K, 0.14 K, 86 mW, 2.5 W.
     quantities=(;
         # 0 to 120 °C, written in kelvin, the engine's unit, so that a temperature shown in
         # any unit spans the same temperatures.
@@ -66,6 +76,7 @@ const _STYLE = (;
             range=(0.0, 120.0) .+ 273.15,
             colormap=:turbo,
             centre=nothing,
+            digits=(; short=(; digits=0), nominal=(; digits=1), long=(; digits=2)),
             # Over a limit: a 3 K gate re-arms the count, above a solver's ripple; the rise
             # is measured from 10 K inside the limit.
             excursion=(; gate=3.0, band=10.0, relative=false),
@@ -76,16 +87,56 @@ const _STYLE = (;
             range=nothing,
             colormap=:viridis,
             centre=nothing,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+            prefixed=true,
             excursion=(; gate=0.02, band=0.10, relative=true),
         ),
-        power_density=(; range=nothing, colormap=:plasma, centre=nothing),
-        heat_flux=(; range=nothing, colormap=:cividis, centre=nothing),
-        temperature_difference=(; range=nothing, colormap=:balance, centre=0.0),
+        power_density=(;
+            range=nothing,
+            colormap=:plasma,
+            centre=nothing,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+            prefixed=true,
+        ),
+        heat_flux=(;
+            range=nothing,
+            colormap=:cividis,
+            centre=nothing,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+            prefixed=true,
+        ),
+        temperature_difference=(;
+            range=nothing,
+            colormap=:balance,
+            centre=0.0,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+        ),
         # Red at the low end, where a margin is negative: over the limit.
-        margin=(; range=nothing, colormap=:RdBu, centre=0.0),
-        energy=(; range=nothing, colormap=:viridis, centre=nothing),
+        margin=(;
+            range=nothing,
+            colormap=:RdBu,
+            centre=0.0,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+        ),
+        energy=(;
+            range=nothing,
+            colormap=:viridis,
+            centre=nothing,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+            prefixed=true,
+        ),
+        length=(;
+            range=nothing,
+            colormap=:viridis,
+            centre=nothing,
+            digits=(; short=(; sigdigits=2), nominal=(; sigdigits=3), long=(; sigdigits=4)),
+            prefixed=true,
+        ),
     ),
     other_quantity=(; range=nothing, colormap=:viridis, centre=nothing),
+    # Plain numbers, and a quantity the style does not name: three significant digits beside
+    # a mark, four on hovering it.
+    value_digits=(; short=(; sigdigits=3), nominal=(; sigdigits=3), long=(; sigdigits=4)),
     no_value=:gray75,
     tile_color=:gray75,
     # Wong's colours, which readers who do not see every colour still tell apart, then
@@ -197,9 +248,9 @@ const _STYLE = (;
 """
     _look(quantity) -> NamedTuple
 
-Return how `quantity` looks, its `range`, `colormap` and `centre`, from the style: a
-[`Quantity`](@ref) the style names by its name, any other quantity and `nothing` as the
-style's other quantity.
+Return how `quantity` looks, its `range`, `colormap` and `centre`, and its `digits` and
+`prefixed` where it has them, from the style: a [`Quantity`](@ref) the style names by its
+name, any other quantity and `nothing` as the style's other quantity.
 """
 _look(quantity::Quantity) = get(_STYLE.quantities, quantity.name, _STYLE.other_quantity)
 _look(::Nothing) = _STYLE.other_quantity

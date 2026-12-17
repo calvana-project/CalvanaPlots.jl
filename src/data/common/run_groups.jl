@@ -6,7 +6,8 @@
 # read a Step at a time, so that nothing of the run's Tiles × Steps size is built.
 
 """
-    _reduced_series(column, nsteps::Integer, members, reduction, band::Bool)
+    _reduced_series(column, nsteps::Integer, members, reduction, band::Bool;
+                    quantity=nothing)
         -> @NamedTuple{values::Matrix{Float64}, low, high}
 
 Return, for each group of `members`, a vector of the *Tiles* or series it holds, its values
@@ -16,26 +17,40 @@ each *Step*, in matrices of the same shape, `nothing` otherwise. `column(step)` 
 every value at a *Step*, indexed by the numbers `members` holds. A group holding nothing is
 `NaN` throughout, a gap in its line.
 
+A group with a value that is not finite at a *Step* is `NaN` there, a gap in its line, and
+so are its lowest and highest, whatever `reduction` is.
+
+Where `quantity` is a [`Quantity`](@ref), the values `column` returns are in the engine's
+unit and converted into the unit `quantity` is shown in before they are reduced, so that
+`reduction` sees them in the unit drawn.
+
 `reduction` is given a copy of a group's values, made into one buffer for each group, so
 that a reduction that changes its argument, such as `sort!`, leaves the values it was given
 as they were.
 """
-function _reduced_series(column, nsteps::Integer, members, reduction, band::Bool)
+function _reduced_series(
+    column, nsteps::Integer, members, reduction, band::Bool; quantity=nothing
+)
     values = Matrix{Float64}(undef, length(members), nsteps)
     low = band ? similar(values) : nothing
     high = band ? similar(values) : nothing
-    buffers = [Vector{Float64}(undef, length(numbers)) for numbers in members]
+    buffers = [sizehint!(Float64[], length(numbers)) for numbers in members]
+    # The conversion is the same at every Step, so it is looked up once.
+    conversion = quantity === nothing ? nothing : _from_engine(quantity.name, quantity.unit)
     for step in 1:nsteps
         at_step = column(step)
         for (group, numbers) in enumerate(members)
-            if isempty(numbers)
+            buffer = _finite_values!(buffers[group], view(at_step, numbers))
+            # A gap, whatever the reduction: a reduction of the other values alone would
+            # be drawn as if whole.
+            if isempty(buffer) || length(buffer) < length(numbers)
                 values[group, step] = NaN
                 if low !== nothing && high !== nothing
                     low[group, step] = high[group, step] = NaN
                 end
                 continue
             end
-            buffer = copyto!(buffers[group], view(at_step, numbers))
+            _to_shown_unit!(buffer, conversion)
             if low !== nothing && high !== nothing
                 low[group, step], high[group, step] = extrema(buffer)
             end
@@ -43,6 +58,20 @@ function _reduced_series(column, nsteps::Integer, members, reduction, band::Bool
         end
     end
     return (; values, low, high)
+end
+
+"""
+    _finite_values!(buffer::Vector{Float64}, values) -> buffer
+
+Fill `buffer` with the finite values of `values`, in their order, in place of what it held,
+and return it.
+"""
+function _finite_values!(buffer::Vector{Float64}, values)
+    empty!(buffer)
+    for value in values
+        isfinite(value) && push!(buffer, value)
+    end
+    return buffer
 end
 
 """
@@ -88,9 +117,11 @@ end
         -> @NamedTuple{times::Vector{Float64}, from_start::Bool, values, low, high}
 
 Return the times, in s, and each group's `quantity` reduced as
-[`_reduced_series`](@ref) reduces it, in the engine's unit: a temperature from the run's
-start, time 0 and its initial temperature, then at the end of each *Step*, `from_start` set;
-a power at the end of each *Step*, each *Step*'s inputs through the engine's `tile_power`.
+[`_reduced_series`](@ref) reduces it, in the unit `quantity` is shown in, converted from the
+engine's before the reduction: a temperature from the run's start, time 0 and its initial
+temperature, then at the end of each *Step*, `from_start` set; a power at the end of each
+*Step*, each *Step*'s inputs through the engine's `tile_power`. Given a quantity as
+[`_in_units`](@ref) returns it, the unit is that of the figure's system.
 
 Throws `ArgumentError` for a `quantity` that is neither a temperature nor a power.
 """
@@ -100,7 +131,7 @@ function _run_group_series(run::ChipRun, members, quantity::Quantity, reduction,
         column =
             step -> step == 1 ? run.initial_temperature : view(temperatures, :, step - 1)
         series = _reduced_series(
-            column, size(temperatures, 2) + 1, members, reduction, band
+            column, size(temperatures, 2) + 1, members, reduction, band; quantity
         )
         return (; times=[0.0; collect(Simulation.times(run))], from_start=true, series...)
     elseif quantity.name === :power
@@ -109,7 +140,9 @@ function _run_group_series(run::ChipRun, members, quantity::Quantity, reduction,
         watts =
             step ->
                 tile_power(chip_power, view(dynamic, :, step), view(static, :, step)).total
-        series = _reduced_series(watts, size(dynamic, 2), members, reduction, band)
+        series = _reduced_series(
+            watts, size(dynamic, 2), members, reduction, band; quantity
+        )
         return (; times=collect(Simulation.times(run)), from_start=false, series...)
     end
     return throw(

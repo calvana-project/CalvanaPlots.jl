@@ -21,7 +21,7 @@ const MAP_STACK = stack_geometry(
     MAP_LAYERS;
     leaves=["/SoC/GPU/SM0", "/SoC/GPU/SM1", "/SoC/CPU", nothing],
 )
-const TEMPERATURES = [318.15, 338.15, 358.15]  # one per state: 45, 65 and 85 °C
+const TEMPERATURES = [45.0, 65.0, 85.0]  # one per state, in °C, the plot's unit
 
 colorbar(figure) = only(filter(block -> block isa Makie.Colorbar, figure.content))
 legend(figure) = only(filter(block -> block isa Makie.Legend, figure.content))
@@ -50,6 +50,29 @@ segments(plot) = filter(child -> child isa Makie.LineSegments, plot.plots)
         @test relative.tile_colorrange[] == (45.0, 85.0)
         air = tilemap(MAP_STACK, :AMBIENT; color=[1.0, 2.0, 3.0, 10.0], relative=true).plot
         @test air.tile_colorrange[] == (10.0, 11.0)
+    end
+    @testset "the values are in the plot's units, taken as given" begin
+        # The values were taken in K and converted; a map now works in one system.
+        @test Makie.to_value(plot.tile_values)[1:3] == TEMPERATURES
+    end
+    @testset "in the engine's units, the values, the range and the bar are in K" begin
+        figure, _, kelvin = tilemap(
+            MAP_STACK,
+            :DIE;
+            color=TEMPERATURES .+ 273.15,
+            quantity=CalvanaPlots.TEMPERATURE,
+            units=:engine,
+        )
+        @test Makie.to_value(kelvin.tile_values)[1:3] == [318.15, 338.15, 358.15]
+        @test kelvin.tile_colorrange[] == (273.15, 393.15)
+        @test colorbar(figure).label[] == "Temperature (K)"
+        @test startswith(
+            last(split(mesh(kelvin).inspector_label[](mesh(kelvin), 1, nothing), '\n')),
+            "Temperature 318.15 K",
+        )
+        @test_throws "units is :si; expected :plot or :engine" tilemap(
+            MAP_STACK, :DIE; color=TEMPERATURES, units=:si
+        )
     end
     @testset "one value per state leaves the air with none" begin
         plot = tilemap(MAP_STACK, :AMBIENT; color=[1.0, 2.0, 3.0]).plot
@@ -90,7 +113,8 @@ end
         @test vertex[5] == Makie.to_color(CalvanaPlots._STYLE.no_value)
         entries = legend(figure).entrygroups[][1][2]
         @test [entry.label[] for entry in entries] == ["VDD_CPU", "VDD_GPU"]
-        @test [Makie.to_color(Makie.to_value(e.elements[1].polycolor)) for e in entries] == colors[1:2]
+        drawn = [Makie.to_color(Makie.to_value(e.elements[1].polycolor)) for e in entries]
+        @test drawn == colors[1:2]
     end
     @testset "an order given wins" begin
         plot =
@@ -99,7 +123,8 @@ end
     end
     @testset "true and false are categories" begin
         figure, axis, plot = tilemap(MAP_STACK, :DIE; color=[true, true, false, false])
-        @test [entry.label[] for entry in legend(figure).entrygroups[][1][2]] == ["false", "true"]
+        entries = legend(figure).entrygroups[][1][2]
+        @test [entry.label[] for entry in entries] == ["false", "true"]
     end
     @testset "a legend shown, unless set false" begin
         four = Symbol.("c", 1:4)
@@ -144,8 +169,8 @@ end
         @test plot.name_texts[] == ["chip"]
     end
     @testset "a Tile in two groups is inside both outlines" begin
-        plot =
-            tilemap(MAP_STACK, :DIE; groups=[[1, 2, 3], [1]], group_names=["all", "SM0"]).plot
+        groups, group_names = [[1, 2, 3], [1]], ["all", "SM0"]
+        plot = tilemap(MAP_STACK, :DIE; groups, group_names).plot
         @test plot.name_texts[] == ["all", "SM0"]
         @test length(plot.group_lines[]) == 24  # the row's eight pieces, and SM0's four
     end
@@ -208,6 +233,12 @@ end
     )
     power = tilemap(run, chip, :DIE; moment=:average, quantity=CalvanaPlots.POWER).plot
     @test power.tile_colormap[] === :viridis
+    @testset "in the engine's units, the run's values as the engine gives them" begin
+        figure, _, kelvin = tilemap(run, chip, :DIE; moment=:last, units=:engine)
+        @test Makie.to_value(kelvin.tile_values)[1:4] ≈
+            Makie.to_value(plot.tile_values)[1:4] .+ 273.15
+        @test colorbar(figure).label[] == "Temperature (K)"
+    end
     @testset "power density, in W/mm²" begin
         figure, axis, density = tilemap(
             run, chip, :DIE; moment=:last, quantity=CalvanaPlots.POWER_DENSITY
@@ -244,4 +275,11 @@ end
             run, other, :DIE; moment=:peak
         )
     end
+end
+
+@testset "a value that is not finite is no value: grey, and hovered as none" begin
+    plot = tilemap(MAP_STACK, :DIE; color=[45.0, Inf, 85.0]).plot
+    # It took the colour at the end of the range, and was hovered as Inf.
+    @test isnan(Makie.to_value(plot.tile_values)[2])
+    @test endswith(mesh(plot).inspector_label[](mesh(plot), 5, nothing), "value none")
 end

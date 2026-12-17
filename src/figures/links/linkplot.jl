@@ -47,8 +47,9 @@ column.
 # Errors
 
 - `DimensionMismatch` for `targets` with not one per source.
-- `ArgumentError` for `source_names` or `target_names` given as one string, and, from a chip, for a `selection` that is empty, names no node or domain of
-  the chip, or names a *Tile* it does not hold.
+- `ArgumentError` for `source_names` or `target_names` given as one string, and, from a
+  chip, for a `selection` that is empty, names no node or domain of the chip, or names a
+  *Tile* it does not hold.
 
 # Examples
 ```jldoctest
@@ -103,7 +104,7 @@ function Makie.plot!(plot::LinkPlot)
     linked_columns = Set(first.(links))
     linked_rows = Set(last.(links))
     palette = _group_colors()
-    column_color(column) = palette[mod1(column, length(palette))]
+    column_color(column) = _group_color(palette, column)
     error_rgba = Makie.to_color(_STYLE.error_color)
     row_colors = Makie.to_color.(collect(_STYLE.linkplot.row_colors))
     across(row) = Makie.Point2f.([0.5, ncolumns + 0.5], _row_position(row, nrows))
@@ -172,7 +173,7 @@ function _name_links!(axis, plot)
     function column_name(column, name)
         column in linked_columns ||
             return Makie.rich("$name\n($empty_column)"; color=error_rgba)
-        color = palette[mod1(column, length(palette))]
+        color = _group_color(palette, column)
         column in unlisted_columns || return Makie.rich(name; color)
         return Makie.rich(Makie.rich(name; color), Makie.rich("\n(not listed)"; color=hint))
     end

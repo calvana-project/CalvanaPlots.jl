@@ -39,15 +39,15 @@ end
     _check_attributes(stack::AbstractVector{LayerGeometry}, given::NamedTuple)
 
 Throw the error each value in `given` would raise when drawn, so that a wrong value fails in
-the call that gave it: `given` holds `color`, `quantity`, `inset`, `hidden`, `groups`,
-`radial_centre` and `couplings`, as a 3D view of `stack` takes them.
+the call that gave it: `given` holds `color`, `quantity`, `units`, `inset`, `hidden`,
+`groups`, `radial_centre` and `couplings`, as a 3D view of `stack` takes them.
 """
 function _check_attributes(stack::AbstractVector{LayerGeometry}, given::NamedTuple)
-    (; color, quantity, inset, hidden, groups, radial_centre, couplings) = given
+    (; color, quantity, units, inset, hidden, groups, radial_centre, couplings) = given
     counts = _tile_counts(stack)
-    _check_color(color)
-    color isa AbstractVector && _tile_values(color, counts)
+    _check_tile_color(color, counts)
     _check_quantity(quantity)
+    _check_units(units)
     _check_inset(inset)
     _check_hidden(hidden)
     # With no groups, each Tile is a group of its own, so the centre is a Tile.

@@ -10,7 +10,7 @@ const PEAKS = [78.0, 83.0, 91.0, 85.0, 80.0, 99.0]
     @test _better(CalvanaPlots.TEMPERATURE, :higher) === :lower
     @test _better(CalvanaPlots.MARGIN, :lower) === :higher
     @test _better(nothing, :higher) === :higher
-    plain = CalvanaPlots.Quantity(:speed, "Speed", "", 1.0, 0.0)  # no way worse
+    plain = CalvanaPlots.Quantity(:speed)  # no way worse
     @test _better(plain, :higher) === :higher
 end
 

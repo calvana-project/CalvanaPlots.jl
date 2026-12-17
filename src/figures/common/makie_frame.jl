@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The frame every figure is drawn in, shared by the figures of every subject: the figure
-# form and the position form, what a figure may write on an axis it is given, and the one
-# time unit of an axis whichever figures draw time into it.
+# form and the position form, what a figure may write on an axis it is given, the one time
+# unit of an axis whichever figures draw time into it, and the system of units a plot
+# joining an axis takes from it.
 
 """
     _figure_form(draw_in!, figure, args...; kwargs...) -> Makie.FigureAxisPlot
@@ -61,6 +62,38 @@ function _label_if_empty!(axis, name::Symbol, label)
     isempty(getproperty(axis, name)[]) && !isempty(label) && setproperty!(axis, name, label)
     return nothing
 end
+
+"""
+    _shown_quantity(plot) -> Union{Quantity,Nothing}
+
+Return the quantity `plot`'s values are, in the units it works in, as [`_in_units`](@ref)
+gives it from its `quantity` and `units`.
+"""
+function _shown_quantity(plot)
+    return _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
+end
+
+"""
+    _axis_units(axis) -> Union{Symbol,Nothing}
+
+Return the system of units the plots drawn in `axis` work in: the `units` of the first plot
+drawn there that has them, and `nothing` where none has.
+"""
+function _axis_units(axis)
+    for plot in axis.scene.plots
+        haskey(plot, :units) && return Makie.to_value(plot.units)
+    end
+    return nothing
+end
+
+"""
+    _joined_units(axis, units) -> Symbol
+
+Return the system of units a plot drawn into `axis` works in: `units` where it is given;
+left out, `nothing`, that of the plots drawn there already, as [`_axis_units`](@ref) gives
+it, and `:plot` in an axis that holds none.
+"""
+_joined_units(axis, units) = something(units, _axis_units(axis), :plot)
 
 """
     _drawn_time_unit(plot) -> Union{String,Nothing}

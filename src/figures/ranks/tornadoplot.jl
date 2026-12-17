@@ -19,9 +19,10 @@ axis and the plot, with a legend to the right, shown as `rankplot`'s is; given a
 `tornadoplot!` draws into an existing axis and returns the plot, adding to the key of an
 axis a figure made, and drawing none beside an axis of the caller's.
 
-The answers and `baseline` are in the unit `quantity` is shown in (°C for a temperature), or
-plain numbers where it is `nothing`. A row with an answer that is not finite has one dot or
-none, and goes last.
+The answers and `baseline` are in the figure's `units` of `quantity`, as [`rankplot`](@ref)
+takes them: `:plot`, the default, a temperature in °C, or `:engine`, in K; or plain numbers
+where `quantity` is `nothing`. A row with an answer that is not finite has one dot or none,
+and goes last.
 
 The figure is a [`rankplot`](@ref) of the settings, its dots `:low` and `:high`, ranked by
 their gap, with `baseline` as its reference, named `"baseline"`; it takes `rankplot`'s other

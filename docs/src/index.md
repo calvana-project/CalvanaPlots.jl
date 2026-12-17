@@ -13,13 +13,15 @@ GLMakie for a window, WGLMakie for the browser, CairoMakie for files.
 [`stackplot3d`](@ref) draws each [*Layer*](@ref "Glossary") of a compiled chip as the boxes of
 its [*Tiles*](@ref "Glossary"), in a
 scene to rotate and zoom. What it draws is computed apart from Makie, by
-[`stack_geometry`](@ref):
+[`stack_geometry`](@ref). Coloured by a value per *Tile*, it shows a colour bar beside the
+scene, and coloured by a category per *Tile*, a legend, as every figure places its key:
 
 ```julia
 using CalvanaEngine, CalvanaPlots, GLMakie
 
 (; chip, catalog) = compile_chip(load_config("chip.yaml"), load_floorplan("floorplan.yaml"))
 stackplot3d(chip, catalog)
+stackplot3d(chip, catalog; color=T, quantity=CalvanaPlots.TEMPERATURE)  # with a colour bar
 ```
 
 ## The viewer
@@ -29,11 +31,13 @@ sliders to explode, thicken, shrink and spread the *Tiles*, a toggle per *Layer*
 path or by domain, and hover and click selection. Display it in a GLMakie window:
 
 ```julia
-(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))
+(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))  # T in °C
 display(figure)
 ```
 
-`examples/chipviewer.jl` opens it on an accelerator of realistic dimensions.
+Temperatures in K, as the engine gives them, take `units=:engine`, as every figure's
+numbers do. `examples/chipviewer.jl` opens the viewer so, on an accelerator of realistic
+dimensions.
 
 ## Values over time
 
@@ -50,9 +54,8 @@ timeplot(run, ["/GPU/SM0", "/GPU/SM1"])  # every Tile of each, one colour a Node
 ```
 
 From plain numbers, `timeplot(times, values)` takes the times in s and a vector, or a matrix
-with one series a row; `groups` and `names` group and name them, and `quantity` labels them
-and converts them into the unit it is shown in. A long run is downsampled before it is
-drawn, keeping every peak.
+with one series a row; `groups` and `names` group and name them, and `quantity` labels them.
+A long run is downsampled before it is drawn, keeping every peak.
 
 ## A group's line over time
 
@@ -248,6 +251,34 @@ sankeyplot(
 A bar whose in-flow and out-flow differ is drawn as two half-bars, each as long as its side,
 and named with both. The bars of a column keep the order their names first appear in;
 `order=:fewer_crossings` moves them so that fewer ribbons cross.
+
+## One system of units
+
+A figure works in one system of units, in and out. With `units=:plot`, the default, a
+temperature is in °C, a power in W, a power density in W/mm², an energy in J and a time in
+s; with `units=:engine`, in the engine's own units, K, W, W/m², J and s. Every number given
+to a figure, its values, limits, ranges and distances, is in that system, and so is every
+number it shows and keeps on its plot; a figure reading a run converts the engine's values
+into it:
+
+```julia
+tilemap(stack, :DIE; color=[45.0, 85.0], quantity=TEMPERATURE)          # in °C
+tilemap(stack, :DIE; color=[318.15, 358.15], quantity=TEMPERATURE, units=:engine)
+rankplot(run; limits=Dict("/GPU" => (peak=95,)))                         # 95 °C
+```
+
+A figure drawn into an axis that holds plots already, by its `!` form, takes their units
+where `units` is left out, and converts a run's values into them; naming other units for a
+series draws it on a second value axis.
+
+A value written on a figure, beside a mark or on hovering it, takes the SI prefix that reads
+best for it where its quantity takes one, then the digits its quantity is written with: a
+temperature in decimals, `85 °C`, a difference in significant digits, `0.14 K`, a power
+after its prefix, `86 mW`.
+
+Maps, 3D views and lanes compared by colour take one colour range with
+[`linkcolors!`](@ref), as Makie's `linkaxes!` gives axes one span. Linking is transitive:
+maps `a` and `b` linked, then `b` and `c`, take one range, the three of them.
 
 ## One look for every figure
 

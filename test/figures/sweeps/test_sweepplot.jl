@@ -109,6 +109,57 @@ end
     )
     @test axis.xlabel[] == "Sink heat transfer (W/K)"
     @test axis.ylabel[] == "Temperature (°C)"
+    @testset "in the engine's units, the answers' axis in the engine's unit" begin
+        (; axis) = sweepplot(
+            [1.0, 2.0], [300.0, 310.0]; quantity=CalvanaPlots.TEMPERATURE, units=:engine
+        )
+        @test axis.ylabel[] == "Temperature (K)"
+    end
+end
+
+@testset "sweepplot: a crossing's setting has its level quantity's unit and digits" begin
+    limits = Dict("*" => (peak=95,))
+    fan = CalvanaPlots.Quantity(:fan_speed; unit="rpm")
+    # It was written as a plain number, 1.69, whatever the setting was.
+    (; axis, plot) = sweepplot(
+        SWEEP_SETTINGS .* 1000, SWEEP_PEAKS[:, 1]; limits, level_quantity=fan
+    )
+    @test "1690 rpm" in texts(plot)
+    @test axis.xlabel[] == "Fan speed (rpm)"
+    @testset "a prefixed quantity takes its prefix, then its digits" begin
+        (; plot) = sweepplot(
+            SWEEP_SETTINGS ./ 10,
+            SWEEP_PEAKS[:, 1];
+            limits,
+            level_quantity=CalvanaPlots.POWER,
+        )
+        @test "170 mW" in texts(plot)
+    end
+    @testset "in the engine's units, the level's unit is the engine's" begin
+        (; axis) = sweepplot(
+            [300.0, 320.0],
+            [80.0, 100.0];
+            level_quantity=CalvanaPlots.TEMPERATURE,
+            units=:engine,
+        )
+        @test axis.xlabel[] == "Temperature (K)"
+    end
+    @testset "a label given wins over the level quantity's" begin
+        (; axis) = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; label="Fan", level_quantity=fan)
+        @test axis.xlabel[] == "Fan"
+    end
+    @testset "a level quantity that is not a Quantity is refused, by its keyword" begin
+        # It was named "quantity", whichever of the two keywords was given.
+        message = "ArgumentError: level_quantity is :rpm; expected a Quantity"
+        @test_throws message sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; level_quantity=:rpm)
+        axis = Makie.Axis(Makie.Figure()[1, 1])
+        @test_throws message sweepplot!(
+            axis, SWEEP_SETTINGS, SWEEP_PEAKS; level_quantity=:rpm
+        )
+        @test_throws "ArgumentError: quantity is :K" sweepplot(
+            SWEEP_SETTINGS, SWEEP_PEAKS; quantity=:K
+        )
+    end
 end
 
 @testset "sweepplot: a legend where the groups are named and few, or as `legend` says" begin

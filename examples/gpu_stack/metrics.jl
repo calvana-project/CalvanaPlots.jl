@@ -1,8 +1,9 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Illustrative metrics for the accelerator in this folder: made up, not simulated, and the same
-# at every run. They give the viewer something to colour until a run of the engine does.
+# Illustrative metrics for the accelerator in this folder: made up, not simulated, and
+# the same at every run. They give the viewer something to colour until a run of the
+# engine does.
 
 using CalvanaEngine.Catalog: leafpath
 using CalvanaEngine.Compile: nstates, ntiles, region
@@ -12,11 +13,12 @@ using CalvanaEngine.Geometry: shapes
     gpu_stack_metrics(chip, catalog) -> @NamedTuple{temperature, power}
 
 Return an illustrative temperature, in K as the engine gives it, and power, in W, for each
-*Tile* of the accelerator in `chip.yaml` and `floorplan.yaml`. The die runs two hot spots
-over its compute blocks, which fade through the spreader and the sink, and the air holds
-25 °C. Power is spread over each block by area, the compute blocks drawing most; a *Tile*
-whose *Leaf* draws none, or that has no *Leaf*, such as one of the heatsink's, has no power
-value, `NaN`, and is drawn grey.
+*Tile* of the accelerator in `chip.yaml` and `floorplan.yaml`: in the engine's units, so a
+figure takes them with `units=:engine`. The die runs two hot spots over its compute blocks,
+which fade through the spreader and the sink, and the air holds 25 °C. Power is spread over
+each block by area, the compute blocks drawing most; a *Tile* whose *Leaf* draws none, or
+that has no *Leaf*, such as one of the heatsink's, has no power value, `NaN`, and is drawn
+grey.
 """
 function gpu_stack_metrics(chip, catalog)
     # Power density, in W/mm², of each block, by the block's name in the Leaf's path.

@@ -13,6 +13,14 @@
 # labels among them, and by the style's gap beyond.
 
 """
+    _KeyedAxis
+
+What a figure draws in and keys: a 2D `Makie.Axis`, or a 3D `Makie.LScene`. Every function
+of this file taking an `axis` takes either.
+"""
+const _KeyedAxis = Union{Makie.Axis,Makie.LScene}
+
+"""
     _cell(axis) -> @NamedTuple{layout::Makie.GridLayout, rows, cols}
 
 Return the layout `axis` is placed in and the rows and columns it spans there.
@@ -27,14 +35,14 @@ function _cell(axis)
 end
 
 """
-    _axes_in_cell(axis) -> Vector{Makie.Axis}
+    _axes_in_cell(axis) -> Vector
 
 Return the axes that share the cell of `axis`, `axis` among them, such as a second value
-axis on its right.
+axis on its right, each a [`_KeyedAxis`](@ref).
 """
 function _axes_in_cell(axis)
     (; layout, rows, cols) = _cell(axis)
-    return [block for block in Makie.contents(layout[rows, cols]) if block isa Makie.Axis]
+    return [block for block in Makie.contents(layout[rows, cols]) if block isa _KeyedAxis]
 end
 
 """
@@ -76,7 +84,7 @@ holding them, none where it has nothing to show, which a later plot in the axis 
 leaving any other block alone. An axis a figure did not make has no entry: a `!` form draws
 no key beside an axis of the caller's.
 """
-const _KEYS = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
+const _KEYS = WeakKeyDict{_KeyedAxis,Vector{WeakRef}}()
 # Held by weak references: held strongly, a piece would keep its figure, and so the axis it
 # is keyed by, alive, and no figure dropped would ever be freed.
 
@@ -86,7 +94,7 @@ const _KEYS = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
 For each axis with a key, the axes whose labels it is fitted to, the axes in its cell, each
 listened to once, so that a key replaced leaves no listener behind.
 """
-const _FITTED = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
+const _FITTED = WeakKeyDict{_KeyedAxis,Vector{WeakRef}}()
 # The listeners read the key through `_KEYS` when they fire, rather than holding its pieces:
 # a listener lives as long as the observable it listens to, which is an axis's own, and one
 # that held a piece would keep a deleted key alive and fitted.

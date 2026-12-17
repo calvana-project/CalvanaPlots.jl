@@ -52,7 +52,7 @@ end
     @test _column_values(COLUMN_STACK, COLUMN_VALUES, region)[3] ≈ 310.0
 end
 
-@testset "a Tile the column misses takes no part, even with an infinite value" begin
+@testset "a Tile the column misses takes no part, an infinite value neither" begin
     values = copy(COLUMN_VALUES)
     east = [
         tile for
@@ -61,6 +61,15 @@ end
     values[east] .= Inf
     region = _column_region(COLUMN_STACK, tiles(SECTION_CHIP.catalog, "/S0/CORE_0"))
     @test _column_values(COLUMN_STACK, values, region)[3] ≈ 310.0  # was NaN, from 0 * Inf
+end
+
+@testset "a Tile whose value is not finite takes no part in a Layer's mean" begin
+    values = copy(COLUMN_VALUES)
+    values[only(tiles(SECTION_CHIP.catalog, "/S0/CORE_0"))] = Inf
+    # The mean was infinite, from the one Tile.
+    @test _column_values(COLUMN_STACK, values, nothing)[2] ≈ 340.0
+    # It was CORE_0's, the infinite one; now a Tile of CORE_1, at 340 K, the hottest left.
+    @test _hottest_tile(COLUMN_STACK, values) in tiles(SECTION_CHIP.catalog, "/S0/CORE_1")
 end
 
 @testset "the average column weights each Tile by its area" begin

@@ -3,8 +3,7 @@
 
 include("sections_setup.jl")
 
-using CalvanaPlots:
-    _chip_interfaces, _difference_unit, _interface_heights, _section_levels, _section_xrange
+using CalvanaPlots: _chip_interfaces, _interface_heights, _section_levels, _section_xrange
 
 # BOARD, DIE, SINK, AMBIENT
 const LEVEL_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
@@ -124,10 +123,19 @@ end
     @test _section_xrange(Pair{String,Vector{Float64}}[]) == (0.0, 1.0)
 end
 
-@testset "a difference is written in K for °C or K, in the unit shown otherwise" begin
-    @test _difference_unit(CalvanaPlots.TEMPERATURE) == "K"
-    @test _difference_unit(CalvanaPlots.POWER) == "W"
-    @test _difference_unit(nothing) == ""
-    fahrenheit = CalvanaPlots.Quantity(:temperature, "Temperature", "°F", 1.8, -459.67)
-    @test _difference_unit(fahrenheit) == "°F"  # was K, for a difference 1.8 times as large
+@testset "section levels: a held Layer within the tolerance of the top is above it" begin
+    # Within √eps of the top's height or of one unit, the larger: here of one unit.
+    held_at(bottom) = _section_levels(
+        stack_geometry(
+            [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1))],
+            [1, 2],
+            [
+                (name=:DIE, bottom=0.0, thickness=0.5, fixed=false),
+                (name=:AIR, bottom=bottom, thickness=1.0, fixed=true),
+            ],
+        ),
+        :thickness,
+    ).held[2]
+    @test held_at(0.5 - 1e-8) > 0.5
+    @test held_at(0.5 - 2e-8) < 0.0
 end
