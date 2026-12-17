@@ -25,9 +25,10 @@ beside an axis of the caller's.
   a fan's speed in rpm, or plain numbers where it is `nothing`. `answers` holds each run's
   answer, a vector for one group or a matrix, a row per run and a column per group, in the
   figure's `units` of `quantity`, as [`Quantity`](@ref) says: `:plot`, the default, a
-  temperature in °C, or `:engine`, in K; or plain numbers where `quantity` is `nothing`. The limits are in the
-  same unit, and the axis and the limits written are labelled with it. A run whose setting
-  or answer is not finite is not drawn, and its group's line joins the runs on either side.
+  temperature in °C, or `:engine`, in K; or plain numbers where `quantity` is `nothing`.
+  The limits are in the same unit, and the axis and the limits written are labelled with
+  it. A run whose setting or answer is not finite is not drawn, and its group's line joins
+  the runs on either side.
 - `names` names the groups, one per column, a vector or a tuple; the legend shows them
   where they are given and no more than the package's style allows a legend, ten, unless
   `legend` set to `true` or `false` decides.
@@ -38,9 +39,9 @@ beside an axis of the caller's.
 - **Where a line crosses its limit**, passing from one side to the other, the crossing is a
   hollow dot on the limit, with a dotted line from it down to the bottom of the axis, its
   setting written there with the unit and the digits of `level_quantity`, `1690 rpm` for
-  a fan at 1692 rpm, or as a plain number. The setting is estimated on the line as drawn between the two runs
-  on either side, straight in the logarithm of the setting on a logarithmic axis; a line
-  that crosses back is marked at each crossing. A run exactly on the limit is a crossing
+  a fan at 1692 rpm, or as a plain number. The setting is estimated on the line as drawn
+  between the two runs on either side, straight in the logarithm of the setting on a
+  logarithmic axis; a line that crosses back is marked at each crossing. A run exactly on the limit is a crossing
   where the line goes on to the other side; one that touches the limit and turns back, or
   starts or ends on it, is not.
 
