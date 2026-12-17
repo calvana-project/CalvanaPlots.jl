@@ -27,6 +27,13 @@ using CalvanaEngine.Vocabulary: VoltageDomain
         @test range(nothing, nothing, false) == (60.0, 90.0)
         @test range(nothing, nothing, false; drawn=[1, 2, 3]) == (25.0, 90.0)
     end
+    @testset "over a span given, such as several plots' linked" begin
+        span = (; low=10.0, high=30.0)
+        @test CalvanaPlots._color_range(span, nothing, CalvanaPlots.POWER, false) ==
+            (10.0, 30.0)
+        @test CalvanaPlots._color_range(span, nothing, CalvanaPlots.TEMPERATURE, false) ==
+            (0.0, 120.0)
+    end
     @testset "relative skips a NaN, and survives no value or one value" begin
         @test CalvanaPlots._color_range([60.0, NaN], nothing, nothing, false) ==
             (60.0, 61.0)

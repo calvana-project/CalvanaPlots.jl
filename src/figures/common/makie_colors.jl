@@ -76,7 +76,7 @@ function _color_tiles!(plot, counts, drawn::Symbol)
         shown = _in_units(quantity, units)
         values === nothing && return (0.0, 1.0)
         given = given isa Makie.Automatic ? nothing : given
-        return _color_range(values, given, shown, relative; span=_span(own, linked))
+        return _color_range(_span(own, linked), given, shown, relative)
     end
     map!(plot.attributes, [:colormap, :quantity], :tile_colormap) do colormap, quantity
         return something(colormap, _look(quantity).colormap)

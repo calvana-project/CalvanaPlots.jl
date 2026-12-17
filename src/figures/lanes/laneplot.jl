@@ -200,9 +200,7 @@ function _color_lanes!(plot)
         _check_quantity(quantity)
         shown = _in_units(quantity, units)
         given = given isa Makie.Automatic ? nothing : given
-        return _color_range(
-            Float64[], given, shown, range === :values; span=_span(own, linked)
-        )
+        return _color_range(_span(own, linked), given, shown, range === :values)
     end
     return nothing
 end

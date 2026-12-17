@@ -64,17 +64,17 @@ function _check_tile_color(color, counts::NamedTuple)
 end
 
 """
-    _color_range(values, colorrange, quantity, relative; span=_value_span(values))
-        -> Tuple{Float64,Float64}
+    _color_range(span::NamedTuple, colorrange, quantity, relative) -> Tuple{Float64,Float64}
+    _color_range(values, colorrange, quantity, relative) -> Tuple{Float64,Float64}
 
-Return the range the colours of `values`, any collection of numbers, span, the first that
-applies of:
+Return the range colours span over `span`, the lowest and the highest value as
+[`_value_span`](@ref) gives them, such as that of several plots linked, or over `values`,
+any collection of numbers, its finite values' span; the first that applies of:
 
 - `colorrange`, where it is not `nothing`;
-- `span`, the lowest and highest of the finite `values` unless another is given, such as
-  that of several plots linked, where `relative` is set, or the style gives `quantity` no
-  fixed range; widened to be symmetric about the quantity's centre, where the style gives
-  it one, as it does a difference or a margin;
+- the span, where `relative` is set, or the style gives `quantity` no fixed range; widened
+  to be symmetric about the quantity's centre, where the style gives it one, as it does a
+  difference or a margin;
 - the fixed range the style gives `quantity`, a [`Quantity`](@ref), converted into the unit
   the quantity is shown in.
 
@@ -83,17 +83,19 @@ A range from values with no finite value is `(0, 1)`, and one of a single value 
 are `(c - 1, c + 1)`.
 """
 function _color_range(
-    values,
+    span::@NamedTuple{low::Float64, high::Float64},
     colorrange,
     quantity::Union{Quantity,Nothing},
-    relative::Bool;
-    span::NamedTuple=_value_span(values),
+    relative::Bool,
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
     look = _look(quantity)
     fixed = look.range
     relative || fixed === nothing || return _shown_range(fixed, quantity)
     return _spanned_range(span.low, span.high, look.centre)
+end
+function _color_range(values, colorrange, quantity, relative::Bool)
+    return _color_range(_value_span(values), colorrange, quantity, relative)
 end
 
 """
