@@ -17,30 +17,39 @@ include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
     end
 end
 
-@testset "a value that is not finite takes no part in a group's value or band" begin
+@testset "a value that is not finite leaves a gap in its group, whatever the reduction" begin
     values = [1.0 5.0 NaN; NaN 2.0 NaN; 9.0 Inf -Inf]  # three series, three Steps
     series = CalvanaPlots._reduced_series(
         step -> view(values, :, step), 3, [[1, 2, 3]], maximum, true
     )
-    # The worst and the band were NaN, or infinite, wherever one value was.
-    @test isequal(series.values, [9.0 5.0 NaN])
-    @test isequal(series.low, [1.0 2.0 NaN]) && isequal(series.high, [9.0 5.0 NaN])
-    @testset "a sum with a value left out is a gap, not a short sum" begin
-        summed = CalvanaPlots._reduced_series(
-            step -> view(values, :, step), 3, [[1, 2]], sum, false
+    # The worst was 9.0 at the first Step, of the finite values alone, drawn as if whole.
+    @test isequal(series.values, [NaN NaN NaN])
+    @test isequal(series.low, [NaN NaN NaN]) && isequal(series.high, [NaN NaN NaN])
+    @testset "a group whose values are all finite at a Step is drawn there" begin
+        kept = CalvanaPlots._reduced_series(
+            step -> view(values, :, step), 3, [[1, 2], [1]], maximum, true
         )
-        @test isequal(summed.values, [NaN 7.0 NaN])
+        @test isequal(kept.values, [NaN 5.0 NaN; 1.0 5.0 NaN])
+        @test isequal(kept.low, [NaN 2.0 NaN; 1.0 5.0 NaN])
     end
-    @testset "a reduction is given the finite values only, never none" begin
+    @testset "the built-in sum, and a caller's sum, alike" begin
+        for reduction in (sum, v -> sum(v))
+            summed = CalvanaPlots._reduced_series(
+                step -> view(values, :, step), 3, [[1, 2]], reduction, false
+            )
+            @test isequal(summed.values, [NaN 7.0 NaN])
+        end
+    end
+    @testset "a reduction is given only a group whose values are all finite" begin
         seen = Vector{Float64}[]
         CalvanaPlots._reduced_series(
             step -> view(values, :, step),
             3,
-            [[1, 2, 3]],
+            [[1, 2], [3]],
             v -> (push!(seen, copy(v)); 0.0),
             false,
         )
-        @test seen == [[1.0, 9.0], [5.0, 2.0]]
+        @test seen == [[9.0], [5.0, 2.0]]
     end
 end
 

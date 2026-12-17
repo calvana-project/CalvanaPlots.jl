@@ -17,10 +17,9 @@ each *Step*, in matrices of the same shape, `nothing` otherwise. `column(step)` 
 every value at a *Step*, indexed by the numbers `members` holds. A group holding nothing is
 `NaN` throughout, a gap in its line.
 
-A value that is not finite takes no part: `reduction`, the lowest and the highest see the
-group's finite values, and a group with none at a *Step* is `NaN` there. Where `reduction`
-is `sum`, which a value left out would make short with nothing to show it, a group with a
-value that is not finite at a *Step* is `NaN` there, a gap.
+A group with a value that is not finite at a *Step* is `NaN` there, a gap in its line, and
+so are its lowest and highest, whatever `reduction` is: a reduction of the other values
+alone would be drawn as if whole.
 
 Where `quantity` is a [`Quantity`](@ref), the values `column` returns are in the engine's
 unit and converted into the unit `quantity` is shown in before they are reduced, so that
@@ -41,9 +40,7 @@ function _reduced_series(
         at_step = column(step)
         for (group, numbers) in enumerate(members)
             buffer = _finite_values!(buffers[group], view(at_step, numbers))
-            # A sum short of a value would be drawn as if whole; the gap shows the value.
-            short_sum = reduction === sum && length(buffer) < length(numbers)
-            if isempty(buffer) || short_sum
+            if isempty(buffer) || length(buffer) < length(numbers)
                 values[group, step] = NaN
                 if low !== nothing && high !== nothing
                     low[group, step] = high[group, step] = NaN

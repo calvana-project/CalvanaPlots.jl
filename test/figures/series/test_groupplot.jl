@@ -66,6 +66,15 @@ end
     end
 end
 
+@testset "a group with a value not finite has a gap there, whatever the reduction" begin
+    values = [1.0 NaN 3.0; 2.0 2.0 Inf]  # one group of two series, three times
+    # A caller's sum, unknown to the figure, drew 2.0 at the second time, short of a value.
+    for (reduction, expected) in ((v -> sum(v), 3.0), (maximum, 2.0), (sum, 3.0))
+        plot = groupplot(TIMES, values; groups=[1, 1], reduction, band=true).plot
+        @test isequal(plot.values[], [expected NaN NaN])
+    end
+end
+
 @testset "groups are checked as a timeplot checks them" begin
     @test_throws DimensionMismatch groupplot(TIMES, SERIES; groups=[1])
     @test_throws ArgumentError groupplot(TIMES, SERIES; groups=[0, 1])

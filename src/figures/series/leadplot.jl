@@ -24,7 +24,8 @@ existing axis and returns the plot.
   `reduction` if given, or the quantity's default, the hottest *Tile* of a temperature.
 - Which group is worst follows the quantity's `worse`: the highest for `:higher`, the lowest
   for `:lower`, and for `:none` and plain numbers the one farthest from the median either
-  way. A lead is never negative. A group with no finite value at a time takes no part then.
+  way. A lead is never negative. A group with a value that is not finite at a time takes
+  no part then.
 - With two groups the median is their midpoint, so the lead is half their difference.
 - The lead is drawn as a difference of the quantity, in the figure's `units`, as
   [`timeplot`](@ref) takes them, a temperature's in K either way, on an axis labelled

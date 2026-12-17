@@ -38,9 +38,8 @@ a `groupplot` in one axis among them.
 
 `reduction` is any function from a group's values at one time to one value: `maximum`,
 `minimum`, `sum`, `Statistics.mean`, `v -> quantile(v, 0.9)`. It is given a copy of the
-group's finite values, in the figure's units, so it may change them: a value that is not
-finite takes no part, in the band either, and a group with none at a time has a gap there.
-`sum`, which a value left out would make short, has a gap wherever a value is not finite.
+group's values, in the figure's units, so it may change them. A group with a value that is
+not finite at a time has a gap there, in its line and its band, whatever the reduction.
 Left out, it follows the quantity, as [`Quantity`](@ref) says: the sum of an additive
 quantity, such as power; the worst of one with a way that is worse, the hottest *Tile* of a
 temperature, the least margin of a margin; and the mean of any other quantity and of plain
