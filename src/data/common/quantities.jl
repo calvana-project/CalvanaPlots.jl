@@ -328,15 +328,21 @@ _length_quantity(::Real) = _LENGTH
 
 """
     _to_shown_unit!(values::AbstractVector{Float64}, quantity) -> values
+    _to_shown_unit!(values::AbstractVector{Float64}, conversion::NamedTuple) -> values
 
 Convert `values`, given in the unit the engine gives `quantity` in, into the unit it is
 shown in, in place, as [`_from_engine`](@ref) converts them, and return them; `quantity`
 `nothing` leaves them as they are. Given a quantity as [`_in_units`](@ref) returns it, the
-unit is that of the figure's system.
+unit is that of the figure's system. Given `conversion`, the factor and the offset
+`_from_engine` returns, it converts by them, so that a caller converting many vectors
+looks them up once.
 """
 _to_shown_unit!(values::AbstractVector{Float64}, ::Nothing) = values
 function _to_shown_unit!(values::AbstractVector{Float64}, quantity::Quantity)
-    (; factor, offset) = _from_engine(quantity.name, quantity.unit)
+    return _to_shown_unit!(values, _from_engine(quantity.name, quantity.unit))
+end
+function _to_shown_unit!(values::AbstractVector{Float64}, conversion::NamedTuple)
+    (; factor, offset) = conversion
     return values .= factor .* values .+ offset
 end
 

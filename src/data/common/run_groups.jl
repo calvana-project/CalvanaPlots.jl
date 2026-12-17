@@ -18,8 +18,7 @@ every value at a *Step*, indexed by the numbers `members` holds. A group holding
 `NaN` throughout, a gap in its line.
 
 A group with a value that is not finite at a *Step* is `NaN` there, a gap in its line, and
-so are its lowest and highest, whatever `reduction` is: a reduction of the other values
-alone would be drawn as if whole.
+so are its lowest and highest, whatever `reduction` is.
 
 Where `quantity` is a [`Quantity`](@ref), the values `column` returns are in the engine's
 unit and converted into the unit `quantity` is shown in before they are reduced, so that
@@ -36,10 +35,14 @@ function _reduced_series(
     low = band ? similar(values) : nothing
     high = band ? similar(values) : nothing
     buffers = [sizehint!(Float64[], length(numbers)) for numbers in members]
+    # The conversion is the same at every Step, so it is looked up once.
+    conversion = quantity === nothing ? nothing : _from_engine(quantity.name, quantity.unit)
     for step in 1:nsteps
         at_step = column(step)
         for (group, numbers) in enumerate(members)
             buffer = _finite_values!(buffers[group], view(at_step, numbers))
+            # A gap, whatever the reduction: a reduction of the other values alone would
+            # be drawn as if whole.
             if isempty(buffer) || length(buffer) < length(numbers)
                 values[group, step] = NaN
                 if low !== nothing && high !== nothing
@@ -47,7 +50,7 @@ function _reduced_series(
                 end
                 continue
             end
-            _to_shown_unit!(buffer, quantity)
+            _to_shown_unit!(buffer, conversion)
             if low !== nothing && high !== nothing
                 low[group, step], high[group, step] = extrema(buffer)
             end

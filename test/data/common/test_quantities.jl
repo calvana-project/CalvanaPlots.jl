@@ -9,6 +9,10 @@
         @test CalvanaPlots._to_shown_unit!(values, nothing) === values == [1.0, 2.0]
         @test CalvanaPlots._to_shown_unit!(values, CalvanaPlots.TEMPERATURE) === values
     end
+    @testset "by a conversion looked up once" begin
+        conversion = CalvanaPlots._from_engine(:temperature, "°C")
+        @test CalvanaPlots._to_shown_unit!([273.15, 373.15], conversion) == [0.0, 100.0]
+    end
 end
 
 @testset "a conversion scales first, then adds the offset" begin
