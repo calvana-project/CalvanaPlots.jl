@@ -189,3 +189,13 @@ end
     linkcolors!(a, b)
     @test a.plot.tile_colorrange[] == b.plot.tile_colorrange[] == (1.0, 6.0)
 end
+
+@testset "plots all deleted are linked to no effect, not a BoundsError" begin
+    _, axis_a, a = tilemap(LINK_STACK, :DIE; color=[1.0, 2.0])
+    _, axis_b, b = tilemap(LINK_STACK, :DIE; color=[1.0, 2.0])
+    delete!(axis_a, a)
+    delete!(axis_b, b)
+    @test linkcolors!(a, b) === nothing
+    @test linkcolors!(a) === nothing
+    @test a.linked_span[] === b.linked_span[] === nothing
+end

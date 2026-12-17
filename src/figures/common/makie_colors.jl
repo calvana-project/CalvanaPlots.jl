@@ -228,6 +228,7 @@ attribute `linked_span`; and its `quantity` and `units`.
 - A plot coloured by categories or in one colour, and lanes with no value behind them, add
   no values.
 - A plot deleted from its figure adds none either, and the others no longer change it.
+  Plots all deleted are linked to no effect.
 
 Throws `ArgumentError` for a plot that does not keep those attributes, such as Makie's own
 `heatmap`, naming the plots that can be linked and what it lacks, and for plots whose
@@ -261,7 +262,9 @@ function linkcolors!(plot::_Linkable, plots::_Linkable...)
     foreach(_check_linkable, given)
     group = _merged_group(given)
     shown = [_shown_quantity(each) for each in _drawn_members(group)]
-    all(==(first(shown)), shown) || throw(
+    # `allequal` is true of no plots at all: plots all deleted from their figures are
+    # linked to no effect, not refused.
+    allequal(shown) || throw(
         ArgumentError(
             "linked plots show one quantity in one system of units; these show " *
             join(unique(_quantity_name.(shown)), ", ", " and "),
