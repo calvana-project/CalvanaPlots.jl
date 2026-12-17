@@ -4,8 +4,8 @@
 # How figures colour by value in Makie's terms, shared across subjects: a Tile's colour, for
 # the map and the 3D view, by value through a colormap and a range, by category in the
 # group colours, or in one colour, registered in a plot's compute graph, with what hovering
-# a Tile says of it; and one colour range over several plots, linked through attributes
-# each plot keeps, with no figure named.
+# a Tile says of it, and what the key shows of it; and one colour range over several plots,
+# linked through attributes each plot keeps, with no figure named.
 
 """
     _KIND_NAMES
@@ -110,6 +110,33 @@ function _tile_hover(plot, geometry::LayerGeometry, rect::Integer)
     category = color[geometry.tiles[rect]]
     name = category === nothing ? "none" : _category_name(category)
     return _tile_label(geometry, rect, nothing, nothing) * "\ncategory " * name
+end
+
+"""
+    _add_tile_colors!(parts, plot)
+
+Add to `parts`, as [`_add_to_key!`](@ref) takes them, what reads the colours of `plot`, a
+map or a 3D view: a colour bar labelled by its quantity, in its units, for values, where
+`parts` holds none yet; its categories, each by a patch of its colour, in the order they
+take colours, where its `legend` asks for them, as [`_shows_legend`](@ref) decides; and
+nothing for one colour.
+"""
+function _add_tile_colors!(parts, plot)
+    color = Makie.to_value(plot.color)
+    kind = _color_kind(color)
+    if kind === :values
+        label = _axis_label(_shown_quantity(plot))
+        parts.colorbar[] === nothing && (parts.colorbar[] = (; plot, label))
+    elseif kind === :categories
+        (; names) = _category_order(color, Makie.to_value(plot.categories))
+        _shows_legend(Makie.to_value(plot.legend), length(names)) || return nothing
+        palette = _group_colors()
+        for (k, name) in enumerate(names)
+            push!(parts.elements, Makie.PolyElement(; color=_group_color(palette, k)))
+            push!(parts.labels, name)
+        end
+    end
+    return nothing
 end
 
 """

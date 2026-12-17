@@ -4,14 +4,20 @@
 # The 3D view of a chip's stack, drawn by Makie from what `stack_geometry` computes.
 
 """
-    stackplot3d(layers::AbstractVector{LayerGeometry}; <keyword arguments>)
+    stackplot3d(layers::AbstractVector{LayerGeometry}; figure=(;), axis=(;),
+                <keyword arguments>)
     stackplot3d(chip::CompiledChip, catalog::CompiledCatalog; <keyword arguments>)
-    stackplot3d!(scene, layers; <keyword arguments>)
+    stackplot3d(position::GridPosition, args...; <keyword arguments>)
+    stackplot3d!(scene, args...; <keyword arguments>)
 
 Draw a chip's *Layers* in 3D, each *Tile* a box from its *Layer*'s bottom face to its top
 face, from what [`stack_geometry`](@ref) returns, or from the `chip` and `catalog` that
-`compile_chip` returns. `stackplot3d` returns the figure, an `LScene` to rotate and zoom,
-and the plot; `stackplot3d!` draws into an existing scene and returns the plot.
+`compile_chip` returns. `stackplot3d` returns the figure, made with the attributes
+`figure`, an `LScene` to rotate and zoom, made with the attributes `axis`, and the plot,
+with its key beside the scene: a colour bar of its values, or a legend of its categories.
+Given a `position`, such as `figure[1, 2]`, it draws there and returns the scene and the
+plot. `stackplot3d!` draws into an existing `LScene` and returns the plot, updating the
+key of a scene a figure made, and drawing none beside a scene of the caller's.
 
 Each *Layer* with *Tiles* is one mesh, whatever their number; a *Layer* with none draws
 nothing. A *Layer* held at a fixed temperature, such as the ambient air, is hidden unless
@@ -41,8 +47,8 @@ the view works in, as `Quantity` says: `:plot`, the default, or `:engine`. The v
 `units=:engine`, `358.15` is 358.15 K, coloured and hovered as such.
 
 One range holds for every *Layer*, so a value has the same colour wherever it is drawn.
-`Colorbar(figure[1, 2], plot)` shows it, and [`linkcolors!`](@ref) shares it with other
-plots.
+The key's colour bar shows it, labelled by `quantity` and its unit, and
+[`linkcolors!`](@ref) shares it with other plots.
 
 # Colouring by a category per *Tile*
 
@@ -50,7 +56,10 @@ plots.
 and `false`, `nothing` for a *Tile* in none, which is drawn in `nan_color`. Each category
 takes a group colour in turn, sorted by name unless `categories` gives their order, as
 [`tilemap`](@ref) colours them, so that one category has one colour in both. Hovering a
-*Tile* names its category.
+*Tile* names its category. The key's legend names the categories in that order where
+`legend` asks for it: `true` or `false`, or, left out, while they are no more than the
+package's style allows a legend beside its axis, $(_STYLE.legend_max_entries); a longer
+legend, shown, stands below the scene.
 
 A vector of values can be replaced by another, categories by categories, a colour by
 another colour, but `color` keeps the kind it had when the plot was made.
@@ -98,8 +107,9 @@ next drawn, where Makie reports the same message wrapped in an exception of its 
 - `ArgumentError` for an `inset` outside `0` to `1`, a `radial_centre` that is no group, and
   a coupling naming a *Tile* the stack does not hold.
 - `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `units` neither
-  `:plot` nor `:engine`, and a `color` changed from one kind to another: one colour, a
-  vector of values, a vector of categories.
+  `:plot` nor `:engine`, a `legend` neither `true`, `false` nor `nothing`, and a `color`
+  changed from one kind to another: one colour, a vector of values, a vector of
+  categories.
 
 # Examples
 ```jldoctest
@@ -116,17 +126,19 @@ julia> layers = [
 
 julia> stack = stack_geometry(regions, [1, 2], layers);
 
-julia> figure, scene, plot = stackplot3d(stack; color=[85.0]);  # one value per state
+julia> figure, scene, plot = stackplot3d(  # one value per state
+           stack; color=[85.0], quantity=CalvanaPlots.TEMPERATURE
+       );
 
 julia> [child.visible[] for child in plot.plots if child isa Mesh]  # the air is hidden
 2-element Vector{Bool}:
  1
  0
 
-julia> plot.quantity = CalvanaPlots.TEMPERATURE;
+julia> bar = only(block for block in figure.content if block isa Colorbar);  # the key's
 
-julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not the values'
-(0.0, 120.0)
+julia> Tuple(bar.limits[]), bar.label[]  # the standard range, not the values'
+((0.0, 120.0), "Temperature (°C)")
 ```
 """
 Makie.@recipe StackPlot3D (layers,) begin
@@ -146,6 +158,8 @@ Makie.@recipe StackPlot3D (layers,) begin
     linked_span = nothing
     "The order categories take colours in; left out, sorted by name."
     categories = nothing
+    "Whether the key's legend names the categories; left out, where they are few enough."
+    legend = nothing
     "The colour of a *Tile* whose value is `NaN`, has no value, or is in no category."
     nan_color = _STYLE.no_value
     "Whether *Layers* held at a fixed temperature, such as the ambient air, are drawn."
@@ -206,6 +220,63 @@ end
 Let `stackplot3d(layers)` make an `LScene`, a 3D scene to rotate and zoom, as its axis.
 """
 Makie.args_preferred_axis(::Type{<:StackPlot3D}, layers) = Makie.LScene
+
+function stackplot3d(layers::AbstractVector{LayerGeometry}; figure=(;), kwargs...)
+    return _figure_form(_stack_in!, figure, layers; kwargs...)
+end
+
+function stackplot3d(chip::CompiledChip, catalog::CompiledCatalog; figure=(;), kwargs...)
+    return _figure_form(_stack_in!, figure, chip, catalog; kwargs...)
+end
+
+function stackplot3d(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_stack_in!, position, args...; kwargs...)
+end
+
+function stackplot3d!(scene::Makie.LScene, layers::AbstractVector{LayerGeometry}; kwargs...)
+    return _plot_stack!(scene, (layers,), kwargs)
+end
+
+function stackplot3d!(
+    scene::Makie.LScene, chip::CompiledChip, catalog::CompiledCatalog; kwargs...
+)
+    return _plot_stack!(scene, (chip, catalog), kwargs)
+end
+
+"""
+    _plot_stack!(scene::Makie.LScene, args::Tuple, kwargs) -> StackPlot3D
+
+Draw a 3D view of what `args` give, the *Layers* or a chip and its catalog, into `scene`
+with the attributes `kwargs`, refusing a wrong `legend` before anything is drawn, and
+update the key of a scene a figure made.
+"""
+function _plot_stack!(scene, args, kwargs)
+    _check_legend(get(kwargs, :legend, nothing))
+    plot = Makie.plot!(scene, StackPlot3D(args, Dict{Symbol,Any}(kwargs)))
+    _keyed(scene) && _refresh_key!(scene)
+    return plot
+end
+
+"""
+    _stack_in!(position, args...; axis=(;), kwargs...) -> Tuple
+
+Draw a 3D view at `position` of what `args` give: an `LScene` with the attributes `axis`,
+the view, and its key. Return the scene and the plot.
+"""
+function _stack_in!(position, args...; axis=(;), kwargs...)
+    scene = Makie.LScene(position; axis...)
+    plot = stackplot3d!(scene, args...; kwargs...)
+    _refresh_key!(scene)
+    return scene, plot
+end
+
+"""
+    _add_to_key!(parts, plot::StackPlot3D, axis)
+
+Add to the key of `axis`, a 3D scene, what reads `plot`'s colours, as
+[`_add_tile_colors!`](@ref) adds them.
+"""
+_add_to_key!(parts, plot::StackPlot3D, axis) = _add_tile_colors!(parts, plot)
 
 """
     Makie.convert_arguments(::Type{<:StackPlot3D}, chip::CompiledChip,

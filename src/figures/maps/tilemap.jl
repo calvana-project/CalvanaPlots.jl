@@ -487,26 +487,10 @@ end
 """
     _add_to_key!(parts, plot::TileMap, axis)
 
-Add to the key of `axis` what reads `plot`'s colours: a colour bar labelled by its quantity
-for values, where the key has none yet; its categories, each by a patch of its colour,
-where its `legend` asks for them, as [`_shows_legend`](@ref) decides; nothing for one
-colour or an empty map.
+Add to the key of `axis` what reads `plot`'s colours, as [`_add_tile_colors!`](@ref) adds
+them; nothing for an empty map.
 """
 function _add_to_key!(parts, plot::TileMap, axis)
     isempty(plot.plots) && return nothing
-    color = Makie.to_value(plot.color)
-    kind = _color_kind(color)
-    if kind === :values
-        label = _axis_label(_shown_quantity(plot))
-        parts.colorbar[] === nothing && (parts.colorbar[] = (; plot, label))
-    elseif kind === :categories
-        (; names) = _category_order(color, Makie.to_value(plot.categories))
-        _shows_legend(Makie.to_value(plot.legend), length(names)) || return nothing
-        palette = _group_colors()
-        for (k, name) in enumerate(names)
-            push!(parts.elements, Makie.PolyElement(; color=_group_color(palette, k)))
-            push!(parts.labels, name)
-        end
-    end
-    return nothing
+    return _add_tile_colors!(parts, plot)
 end

@@ -5,6 +5,8 @@ using CalvanaEngine.Geometry: AARect, AARegion
 using LinearAlgebra: cross, dot
 using Makie: Makie, LScene
 
+include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
+
 const BOX_LAYERS = [
     (name=:DIE, bottom=0.5, thickness=0.7, fixed=false),
     (name=:AMBIENT, bottom=1.2, thickness=1.0, fixed=true),
@@ -120,10 +122,10 @@ end
 end
 
 @testset "a quantity set later as a Symbol is refused where it is resolved" begin
-    # A plot of its own, with no colour bar: one resolves the colours as soon as a value is
-    # set, which would raise the error at the assignment instead.
+    # A plot in a scene of the caller's, with no colour bar: the key's colour bar resolves
+    # the colours as soon as a value is set, which would raise the error there instead.
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
-    figure, scene, plot = stackplot3d(stack; color=[1.0, 2.0])
+    plot = stackplot3d!(LScene(Makie.Figure()[1, 1]), stack; color=[1.0, 2.0])
     plot.quantity = :temperature
     @test_throws "expected a Quantity" Makie.to_value(plot.tile_colorrange)
 end
@@ -284,7 +286,8 @@ end
         one_colour.color = :gray75
     end
     @testset "values cannot become categories" begin
-        by_value = stackplot3d(stack; color=[1.0, 2.0]).plot
+        # In a scene of the caller's, with no colour bar, as above.
+        by_value = stackplot3d!(LScene(Makie.Figure()[1, 1]), stack; color=[1.0, 2.0])
         by_value.color = [:a, :b, :c]
         @test_throws "cannot become a vector of categories" Makie.to_value(
             by_value.tile_values
@@ -403,5 +406,72 @@ end
     @testset "the same categories take the same colours on a map" begin
         drawn = tilemap(stack, :DIE; color=[:VDD_GPU, :VDD_CPU, nothing]).plot
         @test Makie.to_value(drawn.tile_colors)[1:2] == colors[[2, 1]]
+    end
+end
+
+blocks(figure, T) = filter(block -> block isa T, figure.content)
+
+@testset "stackplot3d's key: a colour bar for values, a legend for categories" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    @testset "values: a colour bar labelled by the quantity, reading the plot" begin
+        # The figure form placed no key: a colour bar was the caller's to add.
+        figure, scene, plot = stackplot3d(
+            stack; color=[50.0, 90.0], quantity=CalvanaPlots.TEMPERATURE
+        )
+        @test scene isa LScene
+        bar = only(blocks(figure, Makie.Colorbar))
+        @test bar.label[] == "Temperature (°C)"
+        @test Tuple(bar.limits[]) == (0.0, 120.0)
+        plot.relative = true
+        @test Tuple(bar.limits[]) == (50.0, 90.0)
+        @test isempty(blocks(figure, Makie.Legend))
+    end
+    @testset "categories: a legend in the order they take colours" begin
+        figure, scene, plot = stackplot3d(stack; color=[:b, :a, nothing])
+        legend = only(blocks(figure, Makie.Legend))
+        @test [entry.label[] for entry in last(only(legend.entrygroups[]))] == ["a", "b"]
+        @test isempty(blocks(figure, Makie.Colorbar))
+        @testset "legend=false shows none" begin
+            figure, _, _ = stackplot3d(stack; color=[:b, :a, nothing], legend=false)
+            @test isempty(blocks(figure, Makie.Legend))
+        end
+    end
+    @testset "one colour: no key" begin
+        figure, _, _ = stackplot3d(stack)
+        @test isempty(blocks(figure, Makie.Colorbar)) &&
+            isempty(blocks(figure, Makie.Legend))
+    end
+    @testset "in a cell of a figure, beside the scene there" begin
+        figure = Makie.Figure()
+        scene, plot = stackplot3d(figure[1, 2], stack; color=[1.0, 2.0])
+        @test scene isa LScene && plot isa CalvanaPlots.StackPlot3D
+        @test length(blocks(figure, Makie.Colorbar)) == 1
+    end
+    @testset "from a chip and its catalog, as from its Layers" begin
+        (; chip, catalog) = compile_chip(RUN_DESCRIPTION, RUN_FLOORPLAN)
+        figure, scene, plot = stackplot3d(chip, catalog; color=:gray50)
+        @test scene isa LScene && isempty(blocks(figure, Makie.Colorbar))
+    end
+end
+
+@testset "stackplot3d! updates the key of a scene a figure made, never a caller's" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
+    @testset "a scene of the caller's gets no key" begin
+        figure = Makie.Figure()
+        scene = LScene(figure[1, 1])
+        stackplot3d!(scene, stack; color=[1.0, 2.0])
+        @test isempty(blocks(figure, Makie.Colorbar))
+    end
+    @testset "a scene a figure made gets the key of what is drawn there" begin
+        figure, scene, _ = stackplot3d(stack)
+        @test isempty(blocks(figure, Makie.Colorbar))
+        stackplot3d!(scene, stack; color=[1.0, 2.0], quantity=CalvanaPlots.POWER)
+        @test only(blocks(figure, Makie.Colorbar)).label[] == "Power (W)"
+    end
+    @testset "a wrong legend is refused before anything is drawn" begin
+        figure, scene, _ = stackplot3d(stack)
+        drawn = length(scene.scene.plots)
+        @test_throws "legend is :yes" stackplot3d!(scene, stack; legend=:yes)
+        @test length(scene.scene.plots) == drawn
     end
 end

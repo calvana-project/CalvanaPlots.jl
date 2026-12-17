@@ -13,13 +13,15 @@ GLMakie for a window, WGLMakie for the browser, CairoMakie for files.
 [`stackplot3d`](@ref) draws each [*Layer*](@ref "Glossary") of a compiled chip as the boxes of
 its [*Tiles*](@ref "Glossary"), in a
 scene to rotate and zoom. What it draws is computed apart from Makie, by
-[`stack_geometry`](@ref):
+[`stack_geometry`](@ref). Coloured by a value per *Tile*, it shows a colour bar beside the
+scene, and coloured by a category per *Tile*, a legend, as every figure places its key:
 
 ```julia
 using CalvanaEngine, CalvanaPlots, GLMakie
 
 (; chip, catalog) = compile_chip(load_config("chip.yaml"), load_floorplan("floorplan.yaml"))
 stackplot3d(chip, catalog)
+stackplot3d(chip, catalog; color=T, quantity=CalvanaPlots.TEMPERATURE)  # with a colour bar
 ```
 
 ## The viewer
