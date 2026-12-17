@@ -19,9 +19,10 @@ bar to its target's. `sankeyplot` returns the figure, the axis and the plot; giv
 
 - `sources[k]` flows into `targets[k]` with `weights[k]`, one entry per link, in the
   figure's `units` of `quantity`, as [`Quantity`](@ref) says, `:plot`, the default, or
-  `:engine`, such as W for [`POWER`](@ref) in either; or plain numbers where it is
-  `nothing`. The names and the hover write the weights in that unit. Names of any kind are
-  compared as `string` writes them. A link whose weight is zero is not drawn.
+  `:engine`, such as W for [`POWER`](@ref) in either; left out by `sankeyplot!` in an axis
+  that holds plots already, theirs; or plain numbers where `quantity` is `nothing`. The
+  names and the hover write the weights in that unit. Names of any kind are compared as
+  `string` writes them. A link whose weight is zero is not drawn.
 - **The columns** follow the links: a name nothing flows into is in the first, and any other
   one column right of the furthest name flowing into it. A link that crosses a column
   without stopping goes through a gap kept for it there, never over a bar.
@@ -292,7 +293,9 @@ function sankeyplot!(
         String[_link_name(name) for name in targets],
         Float64.(weights),
     )
-    return Makie.plot!(axis, SankeyPlot(args, Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    return Makie.plot!(axis, SankeyPlot(args, attributes))
 end
 
 function sankeyplot(

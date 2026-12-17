@@ -35,9 +35,10 @@ rows' names are written on the axis's ticks where the axis has no ticks of its o
   `dots` with any names, `:value1`, `:value2`, … where none are given:
   `rankplot(names, [p50 p95 peak]; dots=[:p50, :p95, :peak])`.
 - The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
-  temperature in °C, or `:engine`, in K. The values given, `reference` and `limits` are
-  in that unit of `quantity`, and the axis is labelled with it; a run's values are
-  converted into it before they are reduced.
+  temperature in °C, or `:engine`, in K; left out by `rankplot!` in an axis that holds
+  plots already, theirs. The values given, `reference` and `limits` are in that unit of
+  `quantity`, and the axis is labelled with it; a run's values are converted into it
+  before they are reduced.
 
 `:peak`, `:average` and `:last` take the style's markers, the average hollow, and `:low` and
 `:high` the style's colours for a setting low and high, which [`tornadoplot`](@ref) draws. A
@@ -388,13 +389,14 @@ function rankplot!(
     run::ChipRun,
     selection=nothing;
     quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     reduction=nothing,
     dots=[:average, :peak],
     limits=nothing,
     sort=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's ranking needs a quantity, such as TEMPERATURE"))
@@ -412,13 +414,16 @@ end
     _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
         -> RankPlot
 
-Draw the rows of `values`, in the units `attributes` names, into `axis`: ranked, with their
-limits and the axis's names and label, where `axis` holds no ranking; on the rows of the
-same names, as a run compared against, where it holds one.
+Draw the rows of `values`, in the units `attributes` names, or those of the plots in `axis`
+where it names none, into `axis`: ranked, with their limits and the axis's names and label,
+where `axis` holds no ranking; on the rows of the same names, as a run compared against,
+where it holds one.
 """
 function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, attributes)
+    attributes = Dict{Symbol,Any}(attributes)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
     _check_legend(get(attributes, :legend, nothing))
-    shown = _in_units(quantity, get(attributes, :units, :plot))
+    shown = _in_units(quantity, attributes[:units])
     earlier = [plot for plot in axis.scene.plots if plot isa RankPlot]
     isempty(earlier) || return _plot_compared_ranks!(
         axis, earlier, names, values, dots, quantity, limits, sort, attributes

@@ -281,8 +281,19 @@ end
     figure, axis, kelvin = timeplot(TIMEPLOT_RUN, 1; units=:engine)
     @test axis.ylabel[] == "Temperature (K)"
     @test Makie.to_value(kelvin.points)[1][2] ≈ 318.15
-    @testset "the same quantity in other units takes the second value axis" begin
-        timeplot!(axis, TIMEPLOT_RUN, 1)
+    @testset "joining the axis, units left out are the axis's" begin
+        # It took the plot's units, °C, and a second value axis.
+        joined = timeplot!(axis, TIMEPLOT_RUN, 1)
+        @test joined.units[] === :engine
+        @test Makie.to_value(joined.points)[1][2] ≈ 318.15
+        numbers = timeplot!(
+            axis, [0.0, 0.003], [300.0, 310.0]; quantity=CalvanaPlots.TEMPERATURE
+        )
+        @test numbers.units[] === :engine
+        @test count(block -> block isa Makie.Axis, figure.content) == 1
+    end
+    @testset "the same quantity in other units, named, takes the second value axis" begin
+        timeplot!(axis, TIMEPLOT_RUN, 1; units=:plot)
         right = only(b for b in figure.content if b isa Makie.Axis && b !== axis)
         @test right.ylabel[] == "Temperature (°C)"
     end

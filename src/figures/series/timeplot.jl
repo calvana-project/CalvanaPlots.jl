@@ -42,8 +42,10 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
 # What is drawn
 
 - The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
-  temperature in °C, or `:engine`, in K. Its values are in that unit of `quantity`, and the
-  value axis is labelled with `quantity` and that unit, where one is given.
+  temperature in °C, or `:engine`, in K; left out by `timeplot!` in an axis that holds
+  plots already, theirs. Its values are in that unit of `quantity`, and the value axis is
+  labelled with `quantity` and that unit, where one is given. Units named and other than
+  the axis's draw on a second value axis, as a second quantity does.
 - The time axis is in `time_unit`, one of `"ns"`, `"µs"` (or `"us"`), `"ms"`, `"s"`,
   `"min"` and `"h"`; left out, the one that reads best for the times. It is labelled with
   it.
@@ -334,6 +336,7 @@ function timeplot!(
     kwargs...,
 )
     attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
     # Checked before anything is made, so that a call refused leaves the figure as it was.
     _check_timeplot(times, values, NamedTuple(attributes))
     return _plot_series!(axis, TimePlot, times, values, attributes)
@@ -379,9 +382,10 @@ function timeplot!(
     run::Union{ChipRun,AbstractSimulationRecord},
     selection;
     quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     (; times, values, groups, names) = _run_series(run, selection)
     _to_shown_unit!(vec(values), _in_units(quantity, units))
     return timeplot!(axis, times, values; groups, names, quantity, units, kwargs...)

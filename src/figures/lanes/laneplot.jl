@@ -62,7 +62,8 @@ lanes.
 # Units
 
 The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
-temperature in °C, or `:engine`, in K. Every number given of `quantity`, the lines, the
+temperature in °C, or `:engine`, in K; left out by `laneplot!` in an axis that holds plots
+already, theirs. Every number given of `quantity`, the lines, the
 `background`, the `limits`, `gate` and `band`, is in that unit, and the colour bar is
 labelled with it; a run's values are converted into it before they are reduced.
 
@@ -370,10 +371,11 @@ function laneplot!(
     what::Symbol,
     selection=nothing;
     quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     reduction=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     what === :leader || throw(
         ArgumentError(
             "a run's lanes are :leader, or, given limits, its excursions over them; " *
@@ -412,7 +414,7 @@ function laneplot!(
     selection=nothing;
     limits=nothing,
     quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     reduction=nothing,
     gate=nothing,
     band=nothing,
@@ -420,6 +422,7 @@ function laneplot!(
     background=true,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     limits === nothing && throw(
         ArgumentError(
             "a run's lanes need limits, Dict(\"/GPU\" => (peak=95,)), " *
@@ -452,13 +455,14 @@ end
 
 """
     _plot_limit_lanes!(axis, names, paths, edges, lines, limits; quantity=nothing,
-                       units=:plot, gate=nothing, band=nothing, conventions=(;),
+                       units=nothing, gate=nothing, band=nothing, conventions=(;),
                        background=true, attributes...) -> LanePlot
 
 Draw into `axis` a lane for each line, a row of `lines` named by `names` or `paths`, in
-`units`, that `limits` give a `:peak` limit, or a `:trough` limit for a `quantity` worse
-lower: a bar for each of its excursions past the limit, each line behind its lane unless
-`background` is `false`, and the totals kept on the plot.
+`units`, or those of the plots in `axis` where it is `nothing`, that `limits` give a
+`:peak` limit, or a `:trough` limit for a `quantity` worse lower: a bar for each of its
+excursions past the limit, each line behind its lane unless `background` is `false`, and
+the totals kept on the plot.
 """
 function _plot_limit_lanes!(
     axis,
@@ -468,13 +472,14 @@ function _plot_limit_lanes!(
     lines,
     limits;
     quantity=nothing,
-    units=:plot,
+    units=nothing,
     gate=nothing,
     band=nothing,
     conventions=(;),
     background=true,
     attributes...,
 )
+    units = _joined_units(axis, units)
     _check_quantity(quantity)
     _check_conventions(conventions)
     shown = _in_units(quantity, units)
@@ -589,7 +594,7 @@ end
 """
     _plot_lanes!(axis, names, intervals; category_colors=nothing, labels=nothing,
                  legend=nothing, priority=(), background=nothing,
-                 background_range=:fixed, quantity=nothing, units=:plot, totals=nothing,
+                 background_range=:fixed, quantity=nothing, units=nothing, totals=nothing,
                  merge=true, time_unit=nothing, span=nothing, attributes...) -> LanePlot
 
 Draw `intervals`, as [`_state_intervals`](@ref) gives them, into `axis`, as lanes named
@@ -597,7 +602,8 @@ Draw `intervals`, as [`_state_intervals`](@ref) gives them, into `axis`, as lane
 intervals' own, in the axis's unit, reduced to the screen's columns where `merge` is set
 (`priority` first), each category in its colour, named in the legend by `labels[category]`
 or the category itself, as `legend` asks, with `background` behind,
-`(edges, values)` in `units`, and `totals` kept on the plot.
+`(edges, values)` in `units`, or those of the plots in `axis` where it is `nothing`, and
+`totals` kept on the plot.
 """
 function _plot_lanes!(
     axis,
@@ -610,13 +616,14 @@ function _plot_lanes!(
     background=nothing,
     background_range=:fixed,
     quantity=nothing,
-    units=:plot,
+    units=nothing,
     totals=nothing,
     merge=true,
     time_unit=nothing,
     span=nothing,
     attributes...,
 )
+    units = _joined_units(axis, units)
     _check_quantity(quantity)
     _check_units(units)
     _check_legend(legend)

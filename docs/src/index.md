@@ -265,6 +265,15 @@ tilemap(stack, :DIE; color=[318.15, 358.15], quantity=TEMPERATURE, units=:engine
 rankplot(run; limits=Dict("/GPU" => (peak=95,)))                         # 95 °C
 ```
 
+A figure drawn into an axis that holds plots already, by its `!` form, takes their units
+where `units` is left out, and converts a run's values into them; naming other units for a
+series draws it on a second value axis.
+
+A value written on a figure, beside a mark or on hovering it, takes the SI prefix that reads
+best for it where its quantity takes one, then the digits its quantity is written with: a
+temperature in decimals, `85 °C`, a difference in significant digits, `0.14 K`, a power
+after its prefix, `86 mW`.
+
 Maps or other plots compared by colour take one colour range with [`linkcolors!`](@ref), as
 Makie's `linkaxes!` gives axes one span.
 

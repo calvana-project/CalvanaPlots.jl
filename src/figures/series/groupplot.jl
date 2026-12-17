@@ -170,6 +170,7 @@ function groupplot!(
     kwargs...,
 )
     attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
     # Checked as a timeplot checks its values, before anything is made.
     _check_timeplot(times, values, (; groups, names, quantity, attributes...))
     members = _series_members(groups, size(values, 1))
@@ -185,11 +186,12 @@ function groupplot!(
     run::ChipRun,
     selection=nothing;
     quantity::Quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     reduction=nothing,
     band=nothing,
     kwargs...,
 )
+    units = _joined_units(axis, units)
     shown = _in_units(quantity, units)
     (; members, names) = _run_groups(run, selection)
     (; reduction, band) = _group_reduction(quantity, reduction, band)

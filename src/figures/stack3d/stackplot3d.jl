@@ -42,7 +42,8 @@ applies:
   quantity compare: [`TEMPERATURE`](@ref) spans 0 to 120 °C.
 
 `quantity`, a [`Quantity`](@ref), says what the values are, and `units` the system of units
-the view works in, as `Quantity` says: `:plot`, the default, or `:engine`. The values and
+the view works in, as `Quantity` says: `:plot`, the default, or `:engine`; left out by
+`stackplot3d!` in a scene that holds plots already, theirs. The values and
 `colorrange` are in its unit of the quantity: with `TEMPERATURE`, `85.0` is 85 °C, or, with
 `units=:engine`, `358.15` is 358.15 K, coloured and hovered as such.
 
@@ -247,12 +248,15 @@ end
     _plot_stack!(scene::Makie.LScene, args::Tuple, kwargs) -> StackPlot3D
 
 Draw a 3D view of what `args` give, the *Layers* or a chip and its catalog, into `scene`
-with the attributes `kwargs`, refusing a wrong `legend` before anything is drawn, and
-update the key of a scene a figure made.
+with the attributes `kwargs`, in the units of the plots in `scene` where they name none,
+refusing a wrong `legend` before anything is drawn, and update the key of a scene a figure
+made.
 """
 function _plot_stack!(scene, args, kwargs)
     _check_legend(get(kwargs, :legend, nothing))
-    plot = Makie.plot!(scene, StackPlot3D(args, Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(scene, get(attributes, :units, nothing))
+    plot = Makie.plot!(scene, StackPlot3D(args, attributes))
     _keyed(scene) && _refresh_key!(scene)
     return plot
 end

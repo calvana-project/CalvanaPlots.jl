@@ -3,6 +3,8 @@
 
 using Makie: Makie
 
+include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
+
 @testset "a ! form leaves ticks the caller set" begin
     ticks = ([1.0, 2.0], ["one", "two"])
     @testset "rankplot!" begin
@@ -159,5 +161,54 @@ end
         axis = Makie.Axis(Makie.Figure()[1, 1])
         @test_throws message draw!(axis)
         @test isempty(axis.scene.plots)
+    end
+end
+
+@testset "a plot joining an axis takes the axis's units, where it names none" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1))],
+        [1],
+        [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+    )
+    T = CalvanaPlots.TEMPERATURE
+    # Each figure's ! form, drawing into the axis it is given with the units named, if any.
+    draws = (
+        timeplot=(axis; kw...) -> timeplot!(axis, [1.0, 2.0], [300.0, 310.0]; kw...),
+        groupplot=(axis; kw...) -> groupplot!(axis, [1.0, 2.0], [300.0 310.0]; kw...),
+        leadplot=(axis; kw...) ->
+            leadplot!(axis, [1.0, 2.0], [300.0 310.0; 301.0 309.0]; kw...),
+        rankplot=(axis; kw...) -> rankplot!(axis, ["a"], [300.0]; kw...),
+        tornadoplot=(axis; kw...) -> tornadoplot!(axis, ["a"], [300.0], [310.0]; kw...),
+        laneplot=(axis; kw...) -> laneplot!(axis, ["c"], [0.0], [1.0], ["fft"]; kw...),
+        tilemap=(axis; kw...) -> tilemap!(axis, stack, :DIE; color=[300.0], kw...),
+        sectionplot=(axis; kw...) ->
+            sectionplot!(axis, stack; profiles=["a" => [300.0]], kw...),
+        sweepplot=(axis; kw...) -> sweepplot!(axis, [1.0, 2.0], [300.0, 310.0]; kw...),
+        paretoplot=(axis; quantity, kw...) ->
+            paretoplot!(axis, [1.0, 2.0], [300.0, 310.0]; cost_quantity=quantity, kw...),
+        # A Sankey diagram's quantity adds up: a power, not the temperature of the others.
+        sankeyplot=(axis; quantity, kw...) ->
+            sankeyplot!(axis, ["a"], ["b"], [1.0]; quantity=CalvanaPlots.POWER, kw...),
+        stackplot3d=(axis; kw...) -> stackplot3d!(axis, stack; color=[300.0], kw...),
+    )
+    new_axis(name) =
+        (name === :stackplot3d ? Makie.LScene : Makie.Axis)(Makie.Figure()[1, 1])
+    @testset "$name" for (name, draw!) in pairs(draws)
+        axis = new_axis(name)
+        draw!(axis; quantity=T, units=:engine)
+        # It took :plot, the default, whatever the plots already there worked in.
+        @test draw!(axis; quantity=T).units[] === :engine
+        @test draw!(axis; quantity=T, units=nothing).units[] === :engine
+        @testset "units named win; an axis holding no plot gives :plot" begin
+            @test draw!(axis; quantity=T, units=:plot).units[] === :plot
+            @test draw!(new_axis(name); quantity=T).units[] === :plot
+        end
+    end
+    @testset "a run's values are converted into the axis's units" begin
+        (; run) = small_run()
+        figure, axis, kelvin = rankplot(run; units=:engine)
+        compared = rankplot!(axis, run)
+        @test compared.units[] === :engine
+        @test compared[2][] == kelvin[2][]  # in K, as the ranking it joins
     end
 end

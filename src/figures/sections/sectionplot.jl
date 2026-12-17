@@ -43,7 +43,8 @@ held *Layers*' lines, lowest first, and `plot.section_limits[]` the span drawn, 
 up, which `sectionplot` gives its axis.
 
 The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
-temperature in °C, or `:engine`, in K. Every value given of `quantity` is in that unit, and
+temperature in °C, or `:engine`, in K; left out by `sectionplot!` in an axis that holds
+plots already, theirs. Every value given of `quantity` is in that unit, and
 the axis, the held *Layers*' values and the differences are written in it; a run's values
 are converted into it.
 
@@ -355,7 +356,9 @@ end
 
 function sectionplot!(axis::Makie.Axis, layers::AbstractVector{LayerGeometry}; kwargs...)
     _check_legend(get(kwargs, :legend, nothing))
-    plot = Makie.plot!(axis, SectionPlot((layers,), Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    plot = Makie.plot!(axis, SectionPlot((layers,), attributes))
     _keyed(axis) && _refresh_key!(axis)
     return plot
 end
@@ -365,8 +368,9 @@ function sectionplot!(axis, chip::CompiledChip, catalog::CompiledCatalog; kwargs
     return sectionplot!(axis, layers; attributes...)
 end
 
-function sectionplot!(axis, run::ChipRun, chip::CompiledChip; kwargs...)
-    (layers, attributes) = _section_arguments(run, chip; kwargs...)
+function sectionplot!(axis, run::ChipRun, chip::CompiledChip; units=nothing, kwargs...)
+    units = _joined_units(axis, units)
+    (layers, attributes) = _section_arguments(run, chip; units, kwargs...)
     return sectionplot!(axis, layers; attributes...)
 end
 
@@ -413,9 +417,11 @@ function _section_arguments(
     moment=nothing,
     time=nothing,
     quantity::Quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     kwargs...,
 )
+    # Left out, the units of a new axis, which a section drawn from a run makes.
+    units = something(units, :plot)
     moment = _resolve_moment(moment, time, Simulation.times(run))
     values = _to_shown_unit!(
         _map_values(run, chip, quantity, moment), _in_units(quantity, units)
@@ -437,9 +443,8 @@ function _sectionplot_in!(position, args...; axis=(;), kwargs...)
     (layers, attributes) = _section_arguments(args...; kwargs...)
     # Checked here as well as in the recipe: the axis label reads the quantity first.
     _check_quantity(get(attributes, :quantity, nothing))
-    quantity = _in_units(
-        get(attributes, :quantity, nothing), get(attributes, :units, :plot)
-    )
+    units = something(get(attributes, :units, nothing), :plot)
+    quantity = _in_units(get(attributes, :quantity, nothing), units)
     profiles = get(attributes, :profiles, Pair{String,Vector{Float64}}[])
     ax = Makie.Axis(
         position;

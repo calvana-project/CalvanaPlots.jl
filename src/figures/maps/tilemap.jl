@@ -31,7 +31,8 @@ beside an axis of the caller's. A *Layer* with no *Tile* draws an empty map.
   was built on. The quantity is [`TEMPERATURE`](@ref), [`POWER`](@ref)
   or [`POWER_DENSITY`](@ref); other values are given with `color` and their `quantity`.
 - `units` is the system of units the map works in, as [`Quantity`](@ref) says: `:plot`,
-  the default, or `:engine`. The values given in `color`, a `colorrange` and the values
+  the default, or `:engine`; left out by `tilemap!` in an axis that holds plots already,
+  theirs. The values given in `color`, a `colorrange` and the values
   kept on the plot are in its unit of `quantity`, a temperature in °C or in K, and the
   colour bar and the hover show it; a run's values are converted into it.
 
@@ -403,7 +404,9 @@ function tilemap!(
     axis::Makie.Axis, layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...
 )
     _check_legend(get(kwargs, :legend, nothing))
-    plot = Makie.plot!(axis, TileMap((layers, layer), Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    plot = Makie.plot!(axis, TileMap((layers, layer), attributes))
     _keyed(axis) && _refresh_key!(axis)
     return plot
 end
@@ -415,8 +418,11 @@ function tilemap!(
     return tilemap!(axis, layers, name; attributes...)
 end
 
-function tilemap!(axis, run::ChipRun, chip::CompiledChip, layer::Symbol; kwargs...)
-    (layers, name, attributes) = _map_arguments(run, chip, layer; kwargs...)
+function tilemap!(
+    axis, run::ChipRun, chip::CompiledChip, layer::Symbol; units=nothing, kwargs...
+)
+    units = _joined_units(axis, units)
+    (layers, name, attributes) = _map_arguments(run, chip, layer; units, kwargs...)
     return tilemap!(axis, layers, name; attributes...)
 end
 
@@ -454,9 +460,11 @@ function _map_arguments(
     moment=nothing,
     time=nothing,
     quantity::Quantity=TEMPERATURE,
-    units=:plot,
+    units=nothing,
     kwargs...,
 )
+    # Left out, the units of a new axis, which a map drawn from a run makes.
+    units = something(units, :plot)
     moment = _resolve_moment(moment, time, Simulation.times(run))
     color = _to_shown_unit!(
         _map_values(run, chip, quantity, moment), _in_units(quantity, units)

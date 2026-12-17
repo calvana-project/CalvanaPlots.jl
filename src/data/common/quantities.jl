@@ -29,7 +29,9 @@ A figure works in one system of units, in and out, which its `units` keyword nam
 `:plot`, the default, shows a quantity in `unit`, and `:engine` in the unit the engine
 gives it in. Every number a caller gives the figure of a quantity, values, limits, ranges
 and distances alike, is in that unit, and so is every number the figure keeps on its plot.
-A figure reading a run converts the engine's values into that unit.
+A figure reading a run converts the engine's values into that unit. A figure drawn into an
+axis that holds plots already, by its `!` form, takes their units where `units` is left
+out.
 
 A quantity the engine gives, by its name, is shown in the engine's unit or in one the
 package converts it into:

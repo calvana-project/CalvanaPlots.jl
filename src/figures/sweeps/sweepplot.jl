@@ -25,7 +25,8 @@ beside an axis of the caller's.
   a fan's speed in rpm, or plain numbers where it is `nothing`. `answers` holds each run's
   answer, a vector for one group or a matrix, a row per run and a column per group, in the
   figure's `units` of `quantity`, as [`Quantity`](@ref) says: `:plot`, the default, a
-  temperature in °C, or `:engine`, in K; or plain numbers where `quantity` is `nothing`.
+  temperature in °C, or `:engine`, in K, left out by `sweepplot!` in an axis that holds
+  plots already, theirs; or plain numbers where `quantity` is `nothing`.
   The limits are in the same unit, and the axis and the limits written are labelled with
   it. A run whose setting or answer is not finite is not drawn, and its group's line joins
   the runs on either side.
@@ -260,7 +261,9 @@ function sweepplot!(
     kwargs...,
 )
     _check_legend(get(kwargs, :legend, nothing))
-    plot = Makie.plot!(axis, SweepPlot((settings, answers), Dict{Symbol,Any}(kwargs)))
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = _joined_units(axis, get(attributes, :units, nothing))
+    plot = Makie.plot!(axis, SweepPlot((settings, answers), attributes))
     _keyed(axis) && _refresh_key!(axis)
     return plot
 end
@@ -292,7 +295,7 @@ reaching down to where the crossings' lines end, and the legend of the groups as
 where it is shown. Return the axis and the plot.
 """
 function _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...)
-    units = get(attributes, :units, :plot)
+    units = something(get(attributes, :units, nothing), :plot)
     shown = map((:quantity, :level_quantity)) do name
         _check_quantity(get(attributes, name, nothing))
         return _in_units(get(attributes, name, nothing), units)
