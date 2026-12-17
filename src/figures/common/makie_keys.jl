@@ -49,28 +49,47 @@ function _check_legend(legend)
 end
 
 """
+    _fits_beside(count::Integer) -> Bool
+
+Return whether a legend of `count` entries stands beside its axis: while it has no more
+entries than the style's `legend_max_entries`; a longer one, shown, stands below the axis.
+"""
+_fits_beside(count::Integer) = count <= _STYLE.legend_max_entries
+
+"""
     _shows_legend(legend, count::Integer) -> Bool
 
 Return whether a legend of `count` entries is shown: as `legend` says where it is `true` or
-`false`, and, where it is `nothing`, while `count` is no more than the style's
-`legend_max_entries`. Throws as [`_check_legend`](@ref) does.
+`false`, and, where it is `nothing`, while it fits beside its axis, as
+[`_fits_beside`](@ref) says. Throws as [`_check_legend`](@ref) does.
 """
 function _shows_legend(legend, count::Integer)
     _check_legend(legend)
-    return something(legend, count <= _STYLE.legend_max_entries)
+    return something(legend, _fits_beside(count))
 end
 
 """
     _KEYS
 
-The pieces of the key of each axis a figure made, none where it has nothing to show, which
-a later plot in the axis replaces, leaving any other block alone. An axis a figure did not
-make has no entry: a `!` form draws no key beside an axis of the caller's.
+The pieces of the key of each axis a figure made, its colour bar, legend and the layouts
+holding them, none where it has nothing to show, which a later plot in the axis replaces,
+leaving any other block alone. An axis a figure did not make has no entry: a `!` form draws
+no key beside an axis of the caller's.
 """
 const _KEYS = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
 # Held by weak references: held strongly, a piece would keep its figure, and so the axis it
-# is keyed by, alive, and no figure dropped would ever be freed. A listener lives as long as
-# the observable it listens to, an axis's own.
+# is keyed by, alive, and no figure dropped would ever be freed.
+
+"""
+    _FITTED
+
+For each axis with a key, the axes whose labels it is fitted to, the axes in its cell, each
+listened to once, so that a key replaced leaves no listener behind.
+"""
+const _FITTED = WeakKeyDict{Makie.Axis,Vector{WeakRef}}()
+# The listeners read the key through `_KEYS` when they fire, rather than holding its pieces:
+# a listener lives as long as the observable it listens to, which is an axis's own, and one
+# that held a piece would keep a deleted key alive and fitted.
 
 """
     _keyed(axis) -> Bool
@@ -84,7 +103,7 @@ _keyed(axis) = haskey(_KEYS, axis)
     _key_of(axis) -> Vector{Any}
 
 Return the pieces of the key a figure made for `axis`, its colour bar, legend and the
-layouts holding them, and the listeners that keep them fitted; none where it made no key.
+layouts holding them; none where it made no key.
 """
 function _key_of(axis)
     references = get(_KEYS, axis, WeakRef[])
@@ -114,22 +133,17 @@ _legend_of(axis) = _key_piece(axis, Makie.Legend)
     _clear_key!(axis)
 
 Delete the key a figure made for `axis`, its colour bar, its legend and the layouts holding
-them, and stop the listeners fitting them, leaving any other block of the figure where it
-is.
+them, leaving any other block of the figure where it is.
 """
 function _clear_key!(axis)
     pieces = _key_of(axis)
-    for listener in pieces
-        listener isa Makie.Observables.ObserverFunction && Makie.off(listener)
-    end
     for block in pieces
         block isa Makie.Block && delete!(block)
     end
     for layout in pieces
         layout isa Makie.GridLayout || continue
-        Makie.GridLayoutBase.remove_from_gridlayout!(
-            Makie.GridLayoutBase.gridcontent(layout)
-        )
+        content = Makie.GridLayoutBase.gridcontent(layout)
+        content === nothing || Makie.GridLayoutBase.remove_from_gridlayout!(content)
     end
     delete!(_KEYS, axis)
     return nothing
@@ -147,9 +161,11 @@ colours. `legend` holds `elements` and `labels`, one each per entry, and is show
 whether a figure shows its legend is for the figure to decide, with
 [`_shows_legend`](@ref).
 
-The colour bar, and a legend of no more entries than the style's `legend_max_entries`, stand
-to the right of the axis, side by side; a longer legend stands below it, across, its entries
-wrapping into as many rows as the axis's width needs, again on a resize.
+The colour bar, and a legend that fits beside the axis, as [`_fits_beside`](@ref) says,
+stand to the right of the axis, side by side; a longer legend stands below it, across, its
+entries wrapping into as many rows as the axis's width needs. Both stand off the labels of
+every axis in the cell by the style's `key_gap`, again whenever the labels or the axis's
+size change.
 """
 function _set_key!(axis; colorbar=nothing, legend=nothing)
     _clear_key!(axis)
@@ -157,60 +173,135 @@ function _set_key!(axis; colorbar=nothing, legend=nothing)
     pieces = Any[]
     _KEYS[axis] = WeakRef[]
     colorbar === nothing && legend === nothing && return nothing
-    long = legend !== nothing && length(legend.labels) > _STYLE.legend_max_entries
-    if colorbar !== nothing || (legend !== nothing && !long)
-        right = _key_layout!(pieces, axis, Makie.Right())
+    below = legend !== nothing && !_fits_beside(length(legend.labels))
+    if colorbar !== nothing || (legend !== nothing && !below)
+        right = _key_layout(axis, Makie.Right())
+        push!(pieces, right)
         column = 0
         if colorbar !== nothing
             push!(pieces, _key_colorbar(right[1, column += 1], colorbar))
         end
-        if legend !== nothing && !long
+        if legend !== nothing && !below
             push!(
                 pieces, Makie.Legend(right[1, column += 1], legend.elements, legend.labels)
             )
         end
     end
-    if long
-        below = _key_layout!(pieces, axis, Makie.Bottom())
-        _wrapped_legend!(pieces, below[1, 1], axis, legend.elements, legend.labels)
+    if below
+        under = _key_layout(axis, Makie.Bottom())
+        push!(pieces, under)
+        push!(
+            pieces,
+            Makie.Legend(
+                under[1, 1],
+                legend.elements,
+                legend.labels;
+                orientation=:horizontal,
+                tellwidth=false,
+            ),
+        )
     end
     _KEYS[axis] = WeakRef.(pieces)
+    _listen!(axis)
+    _fit_key!(axis)
     return nothing
 end
 
 """
-    _key_layout!(pieces, axis, side) -> Makie.GridLayout
+    _key_layout(axis, side) -> Makie.GridLayout
 
 Make the layout a key stands in, on `side` of the cell of `axis`, `Right()` or `Bottom()`,
-standing off by the protrusion on that side of every axis in the cell and the style's
-`key_gap`, again whenever a protrusion changes; push it and its listeners onto `pieces`.
+[`_fit_key!`](@ref) setting how far it stands off.
 """
-function _key_layout!(pieces, axis, side)
+function _key_layout(axis, side)
     (; layout, rows, cols) = _cell(axis)
-    protrusions = [ax.layoutobservables.protrusions for ax in _axes_in_cell(axis)]
-    function alignment()
-        reach = maximum(protrusions) do protrusion
-            return side isa Makie.Right ? protrusion[].right : protrusion[].bottom
-        end
-        offset = reach + _STYLE.key_gap
-        return if side isa Makie.Right
-            Makie.Outside(offset, 0, 0, 0)
-        else
-            Makie.Outside(0, 0, 0, offset)
-        end
-    end
-    key = Makie.GridLayout(
-        layout[rows, cols, side];
-        alignmode=alignment(),
-        halign=:left,
-        valign=side isa Makie.Right ? :center : :top,
+    return Makie.GridLayout(
+        layout[rows, cols, side]; halign=:left, valign=side isa Makie.Right ? :center : :top
     )
-    push!(pieces, key)
-    # Set in a listener: a layout takes no observable as its alignment.
-    for protrusion in protrusions
-        push!(pieces, Makie.on(_ -> (key.alignmode[] = alignment()), protrusion))
+end
+
+"""
+    _listen!(axis)
+
+Fit the key of `axis` again whenever its size or the labels of an axis in its cell change,
+listening once to each, so that a key replaced leaves no listener behind.
+"""
+function _listen!(axis)
+    if !haskey(_FITTED, axis)
+        _FITTED[axis] = WeakRef[]
+        Makie.on(_ -> _fit_key!(axis), axis.scene.viewport)
     end
-    return key
+    listened = [reference.value for reference in _FITTED[axis]]
+    for ax in _axes_in_cell(axis)
+        any(other -> other === ax, listened) && continue
+        push!(_FITTED[axis], WeakRef(ax))
+        Makie.on(_ -> _fit_key!(axis), ax.layoutobservables.protrusions)
+    end
+    return nothing
+end
+
+"""
+    _fit_key!(axis)
+
+Fit the key of `axis` to the axis as it stands: each of its layouts standing off, on its
+side, by the protrusion there of every axis in the cell and the style's `key_gap`; and a
+legend below the axis wrapping into as many rows as the axis's width needs.
+"""
+function _fit_key!(axis)
+    pieces = _key_of(axis)
+    for layout in pieces
+        layout isa Makie.GridLayout || continue
+        content = Makie.GridLayoutBase.gridcontent(layout)
+        content === nothing && continue
+        alignment = _key_alignment(axis, content.side)
+        layout.alignmode[] == alignment || (layout.alignmode[] = alignment)
+    end
+    for legend in pieces
+        legend isa Makie.Legend && legend.orientation[] === :horizontal || continue
+        rows = _legend_rows(legend, axis.scene.viewport[].widths[1])
+        legend.nbanks[] == rows || (legend.nbanks[] = rows)
+    end
+    return nothing
+end
+
+"""
+    _key_alignment(axis, side) -> Makie.Outside
+
+Return how a key on `side` of the cell of `axis` stands off: by the largest protrusion on
+that side of the axes in the cell, their labels, and the style's `key_gap` beyond.
+"""
+function _key_alignment(axis, side)
+    reach = maximum(_axes_in_cell(axis)) do ax
+        protrusion = ax.layoutobservables.protrusions[]
+        return side isa Makie.Right ? protrusion.right : protrusion.bottom
+    end
+    offset = reach + _STYLE.key_gap
+    return if side isa Makie.Right
+        Makie.Outside(offset, 0, 0, 0)
+    else
+        Makie.Outside(0, 0, 0, offset)
+    end
+end
+
+"""
+    _legend_rows(legend::Makie.Legend, width::Real) -> Int
+
+Return how many rows a legend across needs to fit `width` pixels: as many entries in a row
+as fit, each as wide as its patch, the gap to its label and its longest label, reckoned at
+the style's `glyph_width` of the legend's label size per character, with the legend's gap
+between entries.
+"""
+function _legend_rows(legend, width::Real)
+    labels = [entry.label[] for group in legend.entrygroups[] for entry in last(group)]
+    isempty(labels) && return 1
+    longest = maximum(label -> length(string(label)), labels)
+    entry =
+        legend.patchsize[][1] +
+        legend.patchlabelgap[] +
+        _STYLE.glyph_width * legend.labelsize[] * longest
+    gap = legend.colgap[]
+    across = max(1, floor(Int, (width + gap) / (entry + gap)))
+    return cld(length(labels), across)
 end
 
 """
@@ -223,33 +314,4 @@ function _key_colorbar(position, attributes)
     haskey(attributes, :plot) || return Makie.Colorbar(position; attributes...)
     rest = (; (key => value for (key, value) in pairs(attributes) if key !== :plot)...)
     return Makie.Colorbar(position, attributes.plot; rest...)
-end
-
-"""
-    _wrapped_legend!(pieces, position, axis, elements, labels) -> Makie.Legend
-
-Make at `position` a legend across, its entries wrapping into as many rows as the width of
-`axis` needs, reckoned from its longest label at the style's `glyph_width` of the legend's
-label size per character, again whenever the axis is laid out anew; push it and its
-listener onto `pieces`.
-"""
-function _wrapped_legend!(pieces, position, axis, elements, labels)
-    legend = Makie.Legend(
-        position, elements, labels; orientation=:horizontal, tellwidth=false
-    )
-    longest = maximum(label -> length(string(label)), labels)
-    function wrap(area)
-        entry =
-            legend.patchsize[][1] +
-            legend.patchlabelgap[] +
-            _STYLE.glyph_width * legend.labelsize[] * longest
-        gap = legend.colgap[]
-        across = max(1, floor(Int, (area.widths[1] + gap) / (entry + gap)))
-        rows = cld(length(labels), across)
-        legend.nbanks[] == rows || (legend.nbanks[] = rows)
-        return nothing
-    end
-    wrap(axis.scene.viewport[])
-    push!(pieces, legend, Makie.on(wrap, axis.scene.viewport))
-    return legend
 end

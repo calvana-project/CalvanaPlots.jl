@@ -17,6 +17,30 @@ Return the meshes among `plot`'s children: one for each *Layer* drawn, in *Layer
 """
 meshes(plot) = filter(child -> child isa Makie.Mesh, plot.plots)
 
+"""
+    drawn_area(block) -> Makie.Rect2
+
+Return the area `block` takes in its figure once the figure is laid out: an axis's drawing
+area, or a block's whole box.
+"""
+function drawn_area(block)
+    return if block isa Makie.Axis
+        block.scene.viewport[]
+    else
+        block.layoutobservables.computedbbox[]
+    end
+end
+
+"""
+    laid_out(figure) -> figure
+
+Lay `figure` out, as showing it does, and return it.
+"""
+function laid_out(figure)
+    Makie.update_state_before_display!(figure)
+    return figure
+end
+
 # Two die Tiles (states) and one Tile of ambient air (a Boundary Tile), numbered as compile
 # does.
 const STACK_WITH_BOUNDARY = stack_geometry(

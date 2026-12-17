@@ -408,6 +408,10 @@ end
     @test_throws "legend is :yes; expected true, false or nothing" laneplot(
         ["core0"], [0.0], [1.0], ["fft"]; legend=:yes
     )
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    @test_throws "legend is :yes; expected true, false or nothing" laneplot!(
+        axis, ["core0"], [0.0], [1.0], ["fft"]; legend=:yes
+    )
 end
 
 @testset "the value behind the lanes has a colour bar, titled by its quantity" begin

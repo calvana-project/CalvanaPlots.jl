@@ -101,10 +101,24 @@ end
         figure, axis, plot = tilemap(MAP_STACK, :DIE; color=[true, true, false, false])
         @test [entry.label[] for entry in legend(figure).entrygroups[][1][2]] == ["false", "true"]
     end
-    @testset "past the style's limit, the legend is left out, unless asked for" begin
-        many = Symbol.("c", 1:4)
-        @test !has_key(tilemap(MAP_STACK, :DIE; color=many, legend=false).figure)
-        @test has_key(tilemap(MAP_STACK, :DIE; color=many).figure)
+    @testset "a legend shown, unless set false" begin
+        four = Symbol.("c", 1:4)
+        @test !has_key(tilemap(MAP_STACK, :DIE; color=four, legend=false).figure)
+        @test has_key(tilemap(MAP_STACK, :DIE; color=four).figure)
+    end
+    @testset "past the style's limit, left out, or below the map when asked for" begin
+        limit = CalvanaPlots._STYLE.legend_max_entries
+        stack(n) = stack_geometry(
+            [AARegion(AARect(k - 1, 0, k, 1)) for k in 1:n],
+            fill(1, n),
+            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+        )
+        past = Symbol.("c", 1:(limit + 1))
+        @test !has_key(tilemap(stack(limit + 1), :DIE; color=past).figure)
+        asked = tilemap(stack(limit + 1), :DIE; color=past, legend=true).figure
+        @test legend(asked).orientation[] == :horizontal
+        at_limit = tilemap(stack(limit), :DIE; color=Symbol.("c", 1:limit)).figure
+        @test legend(at_limit).orientation[] == :vertical
     end
     @testset "hover names the category" begin
         label = mesh(categorical).inspector_label[](mesh(categorical), 1, nothing)

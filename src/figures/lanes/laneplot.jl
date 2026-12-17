@@ -614,7 +614,7 @@ function _plot_lanes!(
         [_lane_height(each, row) for each in every for row in eachindex(each.lanes[])],
         [name for each in every for name in each.lanes[]],
     )
-    _name_ticks!(axis, :yticks, ticks; ours=(!isempty(earlier)))
+    _name_ticks!(axis, :yticks, ticks)
     _label_if_empty!(axis, :xlabel, _time_label(unit.unit))
     _keyed(axis) && _lane_key!(axis)
     return plot

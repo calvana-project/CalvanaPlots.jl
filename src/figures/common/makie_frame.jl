@@ -27,15 +27,27 @@ function _position_form(draw_in!, position, args...; kwargs...)
 end
 
 """
-    _name_ticks!(axis, name::Symbol, ticks; ours::Bool)
+    _TICKS
+
+The ticks a figure wrote on each axis, by the name of the ticks, `:xticks` or `:yticks`, so
+that a later plot tells them from ticks the caller set.
+"""
+const _TICKS = WeakKeyDict{Makie.Axis,Dict{Symbol,Any}}()
+
+"""
+    _name_ticks!(axis, name::Symbol, ticks)
 
 Set the ticks `name` of `axis`, `:xticks` or `:yticks`, to `ticks`, positions and the names
-written there, where they are still Makie's automatic ticks, or `ours`, set by an earlier
-plot of the same figure in the axis; ticks the caller set are left as they are.
+written there, where they are still Makie's automatic ticks or the ones a figure wrote last;
+ticks the caller set, before or since, are left as they are.
 """
-function _name_ticks!(axis, name::Symbol, ticks; ours::Bool)
-    (ours || getproperty(axis, name)[] isa Makie.Automatic) &&
-        setproperty!(axis, name, ticks)
+function _name_ticks!(axis, name::Symbol, ticks)
+    current = getproperty(axis, name)[]
+    written = get(get(_TICKS, axis, Dict{Symbol,Any}()), name, nothing)
+    (current isa Makie.Automatic || (written !== nothing && current === written)) ||
+        return nothing
+    setproperty!(axis, name, ticks)
+    get!(Dict{Symbol,Any}, _TICKS, axis)[name] = getproperty(axis, name)[]
     return nothing
 end
 

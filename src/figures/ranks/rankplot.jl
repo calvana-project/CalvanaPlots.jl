@@ -427,7 +427,7 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     given[:positions] = positions
     given[:order] = order
     plot = Makie.plot!(axis, RankPlot((names, values), given))
-    _name_ticks!(axis, :yticks, (positions, names); ours=false)
+    _name_ticks!(axis, :yticks, (positions, names))
     _label_if_empty!(axis, :xlabel, _axis_label(quantity))
     return plot
 end

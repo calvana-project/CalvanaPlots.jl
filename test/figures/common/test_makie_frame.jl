@@ -18,10 +18,20 @@ using Makie: Makie
         @test axis.xticks[] == ticks
         @test axis.yticks[] == ticks
     end
-    @testset "laneplot!" begin
+    @testset "laneplot!, once and again" begin
         figure = Makie.Figure()
         axis = Makie.Axis(figure[1, 1]; yticks=ticks)
         laneplot!(axis, ["core0"], [0.0], [1.0], ["fft"])
+        @test axis.yticks[] == ticks
+        laneplot!(axis, ["core1"], [0.0], [1.0], ["fft"])
+        @test axis.yticks[] == ticks
+    end
+    @testset "set by the caller between two calls" begin
+        figure = Makie.Figure()
+        axis = Makie.Axis(figure[1, 1])
+        laneplot!(axis, ["core0"], [0.0], [1.0], ["fft"])
+        axis.yticks = ticks
+        laneplot!(axis, ["core1"], [0.0], [1.0], ["fft"])
         @test axis.yticks[] == ticks
     end
 end
@@ -55,6 +65,13 @@ end
         line = timeplot!(axis, [0.001, 0.002], [1.0 2.0])
         @test line.shown_time_unit[].unit == "s"
     end
+    @testset "\"us\" names an axis's µs, with no warning" begin
+        figure, axis, _ = timeplot([0.0, 2e-6], [1.0 2.0])
+        lanes = @test_logs laneplot!(
+            axis, ["core0"], [0.0], [1e-6], ["fft"]; time_unit="us"
+        )
+        @test lanes.time_unit[] == "µs"
+    end
     @testset "a time_unit naming another is warned about, and not used" begin
         figure, axis, _ = timeplot([0.001, 0.002], [1.0 2.0])
         lanes = @test_logs (:warn, r"the axis's time is in ms") laneplot!(
@@ -64,7 +81,7 @@ end
     end
 end
 
-@testset "a ! form updates the key of an axis a figure made, and makes none in the caller's" begin
+@testset "a ! form updates a figure's key, and makes none in the caller's axis" begin
     @testset "timeplot!" begin
         figure, axis, _ = timeplot([1.0, 2.0], [1.0 2.0]; names=["a"])
         timeplot!(axis, [1.0, 2.0], [3.0 4.0]; names=["b"])

@@ -142,14 +142,7 @@ end
 
 Return the right edge of `block` once its figure is laid out.
 """
-function right_edge(block)
-    area = if block isa Makie.Axis
-        block.scene.viewport[]
-    else
-        block.layoutobservables.computedbbox[]
-    end
-    return area.origin[1] + area.widths[1]
-end
+right_edge(block) = drawn_area(block).origin[1] + drawn_area(block).widths[1]
 
 @testset "the legend stands to the right of the axis, in the axis's own cell" begin
     figure, axis, plot = timeplot(TIMEPLOT_RUN, 1)
@@ -162,9 +155,8 @@ end
     figure = Makie.Figure()
     left = timeplot(figure[1, 1], [0.0, 1.0], [1.0, 2.0])
     right = timeplot(figure[1, 2], [0.0, 1.0], [1.0, 2.0])
-    Makie.update_state_before_display!(figure)
-    @test right_edge(CalvanaPlots._legend_of(left.axis)) <=
-        right.axis.scene.viewport[].origin[1]
+    laid_out(figure)
+    @test right_edge(CalvanaPlots._legend_of(left.axis)) <= drawn_area(right.axis).origin[1]
 end
 
 @testset "beside an axis of the caller's, no legend, and what stands there stays" begin
@@ -219,6 +211,7 @@ end
 @testset "a figure timeplot makes has its axis in its first cell, its key beside it" begin
     figure, axis, plot = timeplot([0.0, 1.0], [1.0, 2.0])
     @test Makie.GridLayoutBase.gridcontent(axis).parent === figure.layout
+    @test Makie.GridLayoutBase.gridcontent(axis).span == Makie.GridLayoutBase.Span(1:1, 1:1)
     @test key_cell(axis).parent === figure.layout
 end
 

@@ -35,8 +35,9 @@ end
     @test_throws "no time unit named \"days\"; expected one of \"ns\"" CalvanaPlots._named_time_unit(
         "days"
     )
-    @testset "\"us\" is a name for µs" begin
+    @testset "\"us\" is a name for µs, and the refusal says so" begin
         @test CalvanaPlots._named_time_unit("us") == (unit="µs", factor=1e-6)
+        @test_throws "or \"us\" for \"µs\"" CalvanaPlots._named_time_unit("days")
     end
 end
 

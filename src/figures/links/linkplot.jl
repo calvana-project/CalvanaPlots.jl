@@ -187,8 +187,7 @@ function _name_links!(axis, plot)
         (
             collect(1:length(columns)),
             [column_name(column, name) for (column, name) in enumerate(columns)],
-        );
-        ours=false,
+        ),
     )
     _name_ticks!(
         axis,
@@ -196,8 +195,7 @@ function _name_links!(axis, plot)
         (
             [_row_position(row, length(rows)) for row in eachindex(rows)],
             [row_name(row, name) for (row, name) in enumerate(rows)],
-        );
-        ours=false,
+        ),
     )
     return nothing
 end

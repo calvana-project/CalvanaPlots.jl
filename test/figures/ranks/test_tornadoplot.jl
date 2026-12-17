@@ -94,4 +94,6 @@ end
 @testset "the legend follows legend=, as rankplot's does" begin
     hidden = tornadoplot(["fan", "pump"], [1.0, 2.0], [3.0, 5.0]; legend=false).axis
     @test CalvanaPlots._legend_of(hidden) === nothing
+    shown = tornadoplot(["fan", "pump"], [1.0, 2.0], [3.0, 5.0]; legend=true).axis
+    @test CalvanaPlots._legend_of(shown) !== nothing
 end

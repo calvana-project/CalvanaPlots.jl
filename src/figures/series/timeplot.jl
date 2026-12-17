@@ -41,9 +41,9 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
 # What is drawn
 
 - The time axis is in `time_unit`, one of `"ns"`, `"µs"` (or `"us"`), `"ms"`, `"s"`,
-  `"min"` and `"h"`; left out, the one that reads best for the times. It is labelled with it, and the
-  value axis with `quantity` and its unit, where one is given; the values are converted
-  into that unit.
+  `"min"` and `"h"`; left out, the one that reads best for the times. It is labelled with
+  it, and the value axis with `quantity` and its unit, where one is given; the values are
+  converted into that unit.
 - Each group takes one colour of `colors` in turn. A group of more than
   $(_STYLE.crowded_group) lines draws them faint, so that they read as one band.
 - A `NaN` value leaves a gap in its line.

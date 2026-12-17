@@ -38,6 +38,7 @@ docstrings; they are written plainly.
 | ranking | rows of groups, one each, their dots on one axis, ordered by a margin, a dot or as given |
 | reduction | how a group's values at one time become one value on its line: the sum of an additive quantity such as power, the worst *Tile* of a quantity with a way that is worse, the mean of any other and of plain numbers, or a function given |
 | lead | how far the worst group stands from the median of all the groups at a time, the worst one included; never negative; the group that leads is the worst |
+| key | what stands beside a figure's axis to read its marks: a legend, which names what each colour or line is, a colour bar, which gives what each colour is worth, or both; to the right of the axis, and a legend of many entries below it |
 | dot | one of a ranking's values on a row: from a run, a moment of a group's line, such as its `:peak` or `:average`; from plain numbers, a column the caller names |
 | margin | the room a group's dot leaves to its limit, below it, or above it for a quantity worse lower; a row's margin is its tightest dot's |
 | tornado | a ranking of settings: each row one setting, its dots the answer with it moved low and high, the widest gap on top, and a baseline, the answer with no setting moved |
