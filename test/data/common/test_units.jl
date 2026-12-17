@@ -1,8 +1,6 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-using CalvanaPlots: _short_number
-
 @testset "a unit is picked so the largest value reads from 1 to 1000" begin
     @test CalvanaPlots._si_unit(0.0025, "s") == (unit="ms", factor=1e-3)
     @test CalvanaPlots._si_unit(2.5e-7, "m") == (unit="nm", factor=1e-9)
@@ -51,11 +49,4 @@ end
 
 @testset "a time axis is titled with its unit" begin
     @test CalvanaPlots._time_label("ms") == "Time (ms)"
-end
-
-@testset "short numbers: three significant digits, no trailing .0" begin
-    @test _short_number(5.0) == "5"
-    @test _short_number(0.1) == "0.1"
-    @test _short_number(21.349) == "21.3"
-    @test _short_number(1.0e19) == "1.0e19"  # past an Int, it threw an InexactError
 end

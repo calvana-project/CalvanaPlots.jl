@@ -7,8 +7,8 @@
 """
     groupplot(times, values; groups=nothing, names=nothing, quantity=nothing,
               reduction=nothing, band=nothing, <keyword arguments>)
-    groupplot(run::ChipRun[, selection]; quantity=TEMPERATURE, reduction=nothing,
-              band=nothing, <keyword arguments>)
+    groupplot(run::ChipRun[, selection]; quantity=TEMPERATURE, units=:plot,
+              reduction=nothing, band=nothing, <keyword arguments>)
     groupplot(position::GridPosition, args...; <keyword arguments>)
 
 Draw each group's values over time as one line, its series or its *Tiles* reduced to one
@@ -21,7 +21,9 @@ a `groupplot` in one axis among them.
 
 - From plain numbers, `values` holds one series a row, one column per time in `times`,
   in s, and `groups` one group number per series, from 1; left out, each series is a group.
-  A group number with no series is a gap.
+  A group number with no series is a gap. The values are in the figure's `units` of
+  `quantity`, as `timeplot` takes them: a temperature in °C, or in K with
+  `units=:engine`.
 - From a `run`, the groups are the *Tiles* each item of `selection` names, as `timeplot`
   takes it: a *Tile*'s number, a path such as `"/GPU"`, a domain, or a vector of them. Left
   out, they are the *Nodes* of the first level of the *Leaf* paths that parts the chip,
@@ -29,16 +31,20 @@ a `groupplot` in one axis among them.
   there are none, and the figure is empty, with a warning. The `quantity` is
   [`TEMPERATURE`](@ref), drawn from the run's start, or [`POWER`](@ref), drawn at the end of
   each *Step*: the power of a group's *Tiles*, as the engine's `tile_power` shares each
-  input's power among them.
+  input's power among them. The run's values are converted into the figure's `units`
+  before they are reduced.
 
 # Reduction and band
 
 `reduction` is any function from a group's values at one time to one value: `maximum`,
 `minimum`, `sum`, `Statistics.mean`, `v -> quantile(v, 0.9)`. It is given a copy of the
-values, so it may change them. Left out, it follows the quantity, as [`Quantity`](@ref)
-says: the sum of an additive quantity, such as power; the worst of one with a way that is
-worse, the hottest *Tile* of a temperature, the least margin of a margin; and the mean of
-any other quantity and of plain numbers.
+group's finite values, in the figure's units, so it may change them: a value that is not
+finite takes no part, in the band either, and a group with none at a time has a gap there.
+`sum`, which a value left out would make short, has a gap wherever a value is not finite.
+Left out, it follows the quantity, as [`Quantity`](@ref) says: the sum of an additive
+quantity, such as power; the worst of one with a way that is worse, the hottest *Tile* of a
+temperature, the least margin of a margin; and the mean of any other quantity and of plain
+numbers.
 
 `band` draws, behind each line, the group's lowest and highest value at each time, in the
 group's colour; left out, it is drawn unless the quantity is additive and no `reduction` is
@@ -53,15 +59,15 @@ a temperature nor a power, and for a *Tile* number the chip does not hold.
 ```jldoctest
 julia> using CalvanaPlots
 
-julia> values = [300.0 320.0 310.0; 340.0 350.0 330.0];  # two Tiles of one group, in K
+julia> values = [30.0 50.0 40.0; 70.0 80.0 60.0];  # two Tiles of one group, in °C
 
 julia> figure, axis, plot = groupplot(
            [0.001, 0.002, 0.003], values; groups=[1, 1], quantity=CalvanaPlots.TEMPERATURE
        );
 
-julia> plot.values[]  # the hottest Tile at each time, in K
+julia> plot.values[]  # the hottest Tile at each time, in °C
 1×3 Matrix{Float64}:
- 340.0  350.0  330.0
+ 70.0  80.0  60.0
 ```
 """
 Makie.@recipe GroupPlot (times, values) begin
@@ -69,6 +75,8 @@ Makie.@recipe GroupPlot (times, values) begin
     names = nothing
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "The colours the groups take in turn."
     colors = _group_colors()
     "The unit of the time axis, such as `\"ms\"`; left out, the one that reads best."
@@ -98,6 +106,7 @@ function Makie.plot!(plot::GroupPlot)
         plot.values;
         names=plot.names,
         quantity=plot.quantity,
+        units=plot.units,
         colors=plot.colors,
         time_unit=plot.time_unit,
         legend=plot.legend,
@@ -106,20 +115,14 @@ function Makie.plot!(plot::GroupPlot)
     low, high = Makie.to_value(plot.low), Makie.to_value(plot.high)
     (low === nothing || high === nothing) && return plot
     times = Makie.to_value(plot.times)
-    quantity = Makie.to_value(plot.quantity)
     factor = Makie.to_value(lines.shown_time_unit).factor
     colors = Makie.to_value(lines.colors)
     for group in axes(low, 1)
         points = _band_points(
-            times,
-            view(low, group, :),
-            view(high, group, :),
-            quantity,
-            factor,
-            _STYLE.columns,
+            times, view(low, group, :), view(high, group, :), factor, _STYLE.columns
         )
         color = Makie.RGBAf(
-            Makie.RGBf(_group_color(colors, group, 1)), Makie.to_value(plot.band_alpha)
+            Makie.RGBf(_group_color(colors, group)), Makie.to_value(plot.band_alpha)
         )
         band = Makie.band!(
             plot, points.x, points.low, points.high; color, inspectable=false
@@ -183,16 +186,18 @@ function groupplot!(
     run::ChipRun,
     selection=nothing;
     quantity::Quantity=TEMPERATURE,
+    units=:plot,
     reduction=nothing,
     band=nothing,
     kwargs...,
 )
+    shown = _in_units(quantity, units)
     (; members, names) = _run_groups(run, selection)
     (; reduction, band) = _group_reduction(quantity, reduction, band)
-    series = _run_group_series(run, members, quantity, reduction, band)
-    return _plot_groups!(
-        axis, series.times, series, names, quantity, Dict{Symbol,Any}(kwargs)
-    )
+    series = _run_group_series(run, members, shown, reduction, band)
+    attributes = Dict{Symbol,Any}(kwargs)
+    attributes[:units] = units
+    return _plot_groups!(axis, series.times, series, names, quantity, attributes)
 end
 
 function groupplot(

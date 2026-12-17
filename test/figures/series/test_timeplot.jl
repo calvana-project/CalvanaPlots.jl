@@ -274,6 +274,21 @@ end
     end
 end
 
+@testset "a figure works in one system of units, in and out" begin
+    celsius = timeplot([0.0, 0.003], [45.0, 55.0]; quantity=CalvanaPlots.TEMPERATURE)
+    # Numbers were taken in K and converted: 45 was drawn as -228.15 °C.
+    @test Makie.to_value(celsius.plot.points)[1][2] ≈ 45
+    figure, axis, kelvin = timeplot(TIMEPLOT_RUN, 1; units=:engine)
+    @test axis.ylabel[] == "Temperature (K)"
+    @test Makie.to_value(kelvin.points)[1][2] ≈ 318.15
+    @testset "the same quantity in other units takes the second value axis" begin
+        timeplot!(axis, TIMEPLOT_RUN, 1)
+        right = only(b for b in figure.content if b isa Makie.Axis && b !== axis)
+        @test right.ylabel[] == "Temperature (°C)"
+    end
+    @test_throws "units is :kelvin" timeplot([0.0, 1.0], [1.0, 2.0]; units=:kelvin)
+end
+
 @testset "a time unit given is the axis's" begin
     figure, axis, plot = timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="µs")
     @test axis.xlabel[] == "Time (µs)"

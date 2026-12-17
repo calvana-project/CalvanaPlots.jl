@@ -89,13 +89,17 @@ end
         @test all(mesh.colorrange[] == Float32[25, 90] for mesh in meshes(plot))
         plot.quantity = CalvanaPlots.TEMPERATURE
         @test die.colorrange[] == Float32[0, 120]
-        kelvin = [323.15, 363.15, 298.15]
-        plot.color = kelvin  # shown in °C
+        # The values were taken in K and converted; a view now works in one system.
+        celsius = [50.0, 90.0, 25.0]
+        plot.color = celsius  # in °C, the plot's unit, drawn as given
         @test die.color[] ≈ [fill(50.0f0, 24); fill(90.0f0, 24)]
-        @test kelvin == [323.15, 363.15, 298.15]  # the caller's vector is left as it was
-        plot.quantity = nothing
+        @test celsius == [50.0, 90.0, 25.0]  # the caller's vector is left as it was
+        plot.units = :engine
+        @test die.colorrange[] ≈ Float32[273.15, 393.15]  # the style's range, in K
+        plot.color = celsius .+ 273.15
         @test die.color[] ≈ [fill(323.15f0, 24); fill(363.15f0, 24)]
-        plot.quantity = CalvanaPlots.TEMPERATURE
+        plot.units = :plot
+        plot.color = celsius
         plot.relative = true
         @test die.colorrange[] == Float32[25, 90]
         plot.colorrange = (0, 200)
@@ -121,7 +125,7 @@ end
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     figure, scene, plot = stackplot3d(stack; color=[1.0, 2.0])
     plot.quantity = :temperature
-    @test_throws "expected a Quantity" Makie.to_value(plot.tile_values)
+    @test_throws "expected a Quantity" Makie.to_value(plot.tile_colorrange)
 end
 
 @testset "stackplot3d arranges the view live" begin
@@ -221,7 +225,7 @@ end
 
     @testset "a vertex of the second box names the second Tile" begin
         label = die.inspector_label[](die, 25, nothing)
-        @test label == "Tile 2, DIE\n/B\nvalue 90.0"
+        @test label == "Tile 2, DIE\n/B\nvalue 90"
     end
     @testset "a Tile with no value or no Leaf says so" begin
         @test CalvanaPlots._tile_label(last(stack), 1, [50.0, 90.0, NaN], nothing) ==
@@ -232,14 +236,14 @@ end
     @testset "a value of a quantity is named, in the unit shown" begin
         @test CalvanaPlots._tile_label(
             first(stack), 2, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
-        ) == "Tile 2, DIE\n/B\nTemperature 90.0 °C"
+        ) == "Tile 2, DIE\n/B\nTemperature 90 °C"
         @test CalvanaPlots._tile_label(
             last(stack), 1, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
         ) == "Tile 3, AMBIENT\nno Leaf\nTemperature none"
-        plot.color = [323.15, 363.15]
+        plot.color = [50.0, 90.0]
         plot.quantity = CalvanaPlots.TEMPERATURE
         @test die.inspector_label[](die, 25, nothing) ==
-            "Tile 2, DIE\n/B\nTemperature 90.0 °C"
+            "Tile 2, DIE\n/B\nTemperature 90 °C"
     end
     @testset "the lines and names leave the hover to the Tiles below" begin
         @test !any(line.inspectable[] for line in lines)
@@ -260,7 +264,9 @@ end
     @test_throws "expected a Quantity" stackplot3d(
         stack; color=[1.0, 2.0], quantity=:temperature
     )
-    @test_throws ArgumentError stackplot3d(stack; color=[:red, :blue])
+    # A vector of names is categories, one per Tile, as on a map: it was refused.
+    @test_throws DimensionMismatch stackplot3d(stack; color=[:red, :blue])
+    @test_throws "units is :si" stackplot3d(stack; color=[1.0, 2.0], units=:si)
     @test_throws ArgumentError stackplot3d(stack; inset=-0.5)
     @test_throws ArgumentError stackplot3d(stack; hidden=:DIE)
     @test_throws DimensionMismatch stackplot3d(stack; groups=[1])
@@ -273,8 +279,16 @@ end
     one_colour = stackplot3d(stack).plot
     @testset "one colour cannot become a vector of values" begin
         one_colour.color = [1.0, 2.0]
-        @test_throws "make a new plot" Makie.to_value(one_colour.tile_values)
+        @test_throws "was one colour when the plot was made and cannot become a vector " *
+            "of values" Makie.to_value(one_colour.tile_values)
         one_colour.color = :gray75
+    end
+    @testset "values cannot become categories" begin
+        by_value = stackplot3d(stack; color=[1.0, 2.0]).plot
+        by_value.color = [:a, :b, :c]
+        @test_throws "cannot become a vector of categories" Makie.to_value(
+            by_value.tile_values
+        )
     end
     @testset "a negative inset is refused, as one above 1 is" begin
         one_colour.inset = -0.5
@@ -351,7 +365,7 @@ end
 
 @testset "a quantity's colormap comes from the style, and one given wins" begin
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
-    values = [358.15, 330.0, 300.0]
+    values = [85.0, 57.0, 27.0]
     colormap(plot) = first(meshes(plot)).colormap[]
     @test colormap(
         stackplot3d(stack; color=values, quantity=CalvanaPlots.TEMPERATURE).plot
@@ -367,4 +381,27 @@ end
     stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS)
     plot = stackplot3d(stack; color=[NaN, 1.0, 2.0]).plot
     @test all(mesh.nan_color[] == Makie.to_color(:gray75) for mesh in meshes(plot))
+end
+
+@testset "a 3D view of categories takes the group colours as a map does" begin
+    stack = stack_geometry(BOX_REGIONS, [1, 1, 2], BOX_LAYERS; leaves=["/A", "/B", nothing])
+    colors = CalvanaPlots._group_colors()
+    figure, scene, plot = stackplot3d(stack; color=[:VDD_GPU, :VDD_CPU, nothing])
+    die = first(meshes(plot))
+    @testset "sorted by name, a Tile in none in the no-value grey" begin
+        @test die.color[][1] == colors[2] && die.color[][25] == colors[1]
+        @test Makie.to_value(plot.tile_colors)[3] == Makie.to_color(:gray75)
+        @test Makie.to_value(plot.tile_values) === nothing
+    end
+    @testset "an order given wins, and the colours follow it live" begin
+        plot.categories = [:VDD_GPU]
+        @test die.color[][1] == colors[1]
+    end
+    @testset "hovering names the category" begin
+        @test die.inspector_label[](die, 25, nothing) == "Tile 2, DIE\n/B\ncategory VDD_CPU"
+    end
+    @testset "the same categories take the same colours on a map" begin
+        drawn = tilemap(stack, :DIE; color=[:VDD_GPU, :VDD_CPU, nothing]).plot
+        @test Makie.to_value(drawn.tile_colors)[1:2] == colors[[2, 1]]
+    end
 end

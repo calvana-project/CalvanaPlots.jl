@@ -26,24 +26,27 @@ legend naming the groups. `timeplot` returns the figure, the axis and the plot, 
   by it;
 - a vector of these, one group each: `[3, 5, 8]`, `["/GPU/SM0", "/GPU/SM1"]`.
 
-The values are the *Tiles*' temperatures, given in kelvin and shown in °C, as `quantity`
-defaults to [`TEMPERATURE`](@ref) here, from the run's start: a `ChipRun` at time 0 and its
-initial temperature, a record where its call began. A path or a domain needs the chip's
+The values are the *Tiles*' temperatures, as `quantity` defaults to [`TEMPERATURE`](@ref)
+here, in the figure's units, from the run's start: a `ChipRun` at time 0 and its initial
+temperature, a record where its call began. A path or a domain needs the chip's
 catalog, which a `ChipRun` holds and a record does not.
 
 # From numbers
 
 `times` are in s, ascending and finite. `values` is one series as a vector, or several as
-the rows of a matrix, one column per time, as the engine lays out *Tiles* × *Steps*.
+the rows of a matrix, one column per time, as the engine lays out *Tiles* × *Steps*, in the
+figure's units of `quantity`.
 `groups` holds one group number per series, from 1, and `names` one name per group; left
 out, each series is a group of its own, named `Series 1`, `Series 2`, … across the axis.
 
 # What is drawn
 
+- The figure works in `units`, as [`Quantity`](@ref) says: `:plot`, the default, a
+  temperature in °C, or `:engine`, in K. Its values are in that unit of `quantity`, and the
+  value axis is labelled with `quantity` and that unit, where one is given.
 - The time axis is in `time_unit`, one of `"ns"`, `"µs"` (or `"us"`), `"ms"`, `"s"`,
   `"min"` and `"h"`; left out, the one that reads best for the times. It is labelled with
-  it, and the value axis with `quantity` and its unit, where one is given; the values are
-  converted into that unit.
+  it.
 - Each group takes one colour of `colors` in turn. A group of more than
   $(_STYLE.crowded_group) lines draws them faint, so that they read as one band.
 - A `NaN` value leaves a gap in its line.
@@ -62,8 +65,8 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
 - `timeplot!` into an axis that draws time already, a `timeplot` or a
   [`laneplot`](@ref), draws in the time unit there, warning where `time_unit` names
   another, and its groups take the colours after those a `timeplot` there used. Values of
-  another quantity get a second value axis, on the right, with the same time; values with
-  no quantity are drawn as given, on the left.
+  another quantity, or of the same in other units, get a second value axis, on the right,
+  with the same time; values with no quantity are drawn as given, on the left.
 - `figure` and `axis` hold attributes for the figure and the axis `timeplot` makes, as in
   Makie's own plotting functions: `axis=(; title="Die")`.
 
@@ -72,15 +75,15 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
 - `DimensionMismatch` for `values` with not one column per time, and for `groups` with not
   one number per series.
 - `ArgumentError` for a time that is `NaN` or infinite, a group number below 1, `names` too
-  few for the groups, a `quantity` that is not a [`Quantity`](@ref), a third quantity in
-  one axis, a `time_unit` not in the list above, a `legend` neither `true`, `false` nor
-  `nothing`, an empty selection, a *Tile* number the chip does not hold, and a path or
-  domain given with a record.
+  few for the groups, a `quantity` that is not a [`Quantity`](@ref), a third quantity in one
+  axis, `units` neither `:plot` nor `:engine`, a `time_unit` not in the list above, a
+  `legend` neither `true`, `false` nor `nothing`, an empty selection, a *Tile* number the
+  chip does not hold, and a path or domain given with a record.
 
 # Examples
 ```jldoctest
 julia> figure, axis, plot = timeplot(
-           [0.001, 0.002, 0.003], [318.15 328.15 338.15]; quantity=CalvanaPlots.TEMPERATURE
+           [0.001, 0.002, 0.003], [45.0 55.0 65.0]; quantity=CalvanaPlots.TEMPERATURE
        );
 
 julia> (axis.xlabel[], axis.ylabel[])  # the unit read off the times; the quantity's
@@ -94,6 +97,8 @@ Makie.@recipe TimePlot (times, values) begin
     names = nothing
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "The colours the groups take in turn."
     colors = _group_colors()
     "The unit of the time axis, such as `\"ms\"`; left out, the one that reads best."
@@ -115,24 +120,26 @@ function Makie.plot!(plot::TimePlot)
             groups=Makie.to_value(plot.groups),
             names=Makie.to_value(plot.names),
             quantity=Makie.to_value(plot.quantity),
+            units=Makie.to_value(plot.units),
             time_unit=Makie.to_value(plot.time_unit),
             legend=Makie.to_value(plot.legend),
         ),
     )
     map!(
         plot.attributes,
-        [:times, :values, :groups, :names, :quantity, :colors, :time_unit],
+        [:times, :values, :groups, :names, :quantity, :units, :colors, :time_unit],
         [:shown_time_unit, :points, :point_colors],
-    ) do times, values, groups, names, quantity, colors, time_unit
+    ) do times, values, groups, names, quantity, units, colors, time_unit
         series = _series_matrix(values)
         _check_series(times, series, groups, names)
         _check_quantity(quantity)
+        _check_units(units)
         groups = something(groups, 1:size(series, 1))
         unit = _shown_time_unit(time_unit, times)
-        lines = _series_lines(times, series, groups, quantity, unit.factor, _STYLE.columns)
+        lines = _series_lines(times, series, groups, unit.factor, _STYLE.columns)
         points = [Makie.Point2f(x, y) for (x, y) in zip(lines.x, lines.y)]
         sizes = _group_sizes(groups)
-        point_colors = [_group_color(colors, group, sizes[group]) for group in lines.group]
+        point_colors = [_line_color(colors, group, sizes[group]) for group in lines.group]
         return unit, points, point_colors
     end
     Makie.lines!(plot, plot.points; color=plot.point_colors, linewidth=plot.linewidth)
@@ -153,13 +160,13 @@ function _group_sizes(groups)
 end
 
 """
-    _group_color(colors, group::Integer, size::Integer) -> Makie.RGBAf
+    _line_color(colors, group::Integer, size::Integer) -> Makie.RGBAf
 
-Return the colour of the lines of `group`, which holds `size` series: the group's turn in
-`colors`, faint for a group of more lines than the style's crowded group.
+Return the colour of the lines of `group`, which holds `size` series: the group's colour,
+its turn in `colors`, faint for a group of more lines than the style's crowded group.
 """
-function _group_color(colors, group::Integer, size::Integer)
-    color = Makie.to_color(colors[mod1(group, length(colors))])
+function _line_color(colors, group::Integer, size::Integer)
+    color = _group_color(colors, group)
     size > _STYLE.crowded_group || return Makie.RGBAf(color)
     return Makie.RGBAf(Makie.RGBf(color), _STYLE.crowded_alpha)
 end
@@ -179,6 +186,7 @@ function _check_timeplot(times, values, given)
         get(given, :names, nothing),
     )
     _check_quantity(get(given, :quantity, nothing))
+    _check_units(get(given, :units, :plot))
     _check_legend(get(given, :legend, nothing))
     _shown_time_unit(get(given, :time_unit, nothing), times)
     return nothing
@@ -200,11 +208,11 @@ end
     _label_axes!(axis, plot::TimePlot)
 
 Label the axes of `axis` that have no label: the time with the unit `plot` draws it in, the
-values with their quantity and its unit, where `plot` has one.
+values with their quantity and its unit in `plot`'s units, where `plot` has one.
 """
 function _label_axes!(axis, plot::TimePlot)
     _label_if_empty!(axis, :xlabel, _time_label(Makie.to_value(plot.shown_time_unit).unit))
-    _label_if_empty!(axis, :ylabel, _axis_label(Makie.to_value(plot.quantity)))
+    _label_if_empty!(axis, :ylabel, _axis_label(_shown_quantity(plot)))
     return nothing
 end
 
@@ -239,12 +247,12 @@ _drawn_time_unit(plot::TimePlot) = Makie.to_value(plot.shown_time_unit).unit
 """
     _quantity_of(axis) -> Union{Quantity,Nothing}
 
-Return the quantity the values of `axis` are shown as: that of its first `timeplot` with
-one, and `nothing` where none has one.
+Return the quantity the values of `axis` are shown as, in their units: that of its first
+`timeplot` with one, and `nothing` where none has one.
 """
 function _quantity_of(axis)
     for plot in _timeplots_in(axis)
-        quantity = Makie.to_value(plot.quantity)
+        quantity = _shown_quantity(plot)
         quantity === nothing || return quantity
     end
     return nothing
@@ -253,9 +261,10 @@ end
 """
     _value_axis(axis, quantity) -> Makie.Axis
 
-Return the axis values of `quantity` are drawn in, among those sharing the cell of `axis`:
-`axis` itself where it shows no quantity or this one, or where `quantity` is `nothing`;
-otherwise the second value axis, on the right, which is made for the first other quantity.
+Return the axis values of `quantity`, in the units it is shown in, are drawn in, among
+those sharing the cell of `axis`: `axis` itself where it shows no quantity or this one in
+the same units, or where `quantity` is `nothing`; otherwise the second value axis, on the
+right, which is made for the first other quantity.
 
 Throws `ArgumentError` for a third quantity, since an axis shows two at most.
 """
@@ -306,7 +315,7 @@ function _add_to_key!(parts, plot::TimePlot, axis)
     _shows_legend(Makie.to_value(plot.legend), count) || return nothing
     colors = Makie.to_value(plot.colors)
     for group in 1:count
-        color = _group_color(colors, group, 1)
+        color = _group_color(colors, group)
         push!(
             parts.elements, Makie.LineElement(; color, linewidth=_STYLE.legend_line_width)
         )
@@ -357,7 +366,8 @@ function _plot_series!(
         colors = collect(get(_group_colors, attributes, :colors))
         attributes[:colors] = circshift(colors, -used)
     end
-    target = _value_axis(axis, get(attributes, :quantity, nothing))
+    shown = _in_units(get(attributes, :quantity, nothing), get(attributes, :units, :plot))
+    target = _value_axis(axis, shown)
     plot = Makie.plot!(target, P((times, values), attributes))
     _label_axes!(target, only(_held_timeplots(plot)))
     _keyed(axis) && _refresh_key!(axis)
@@ -369,10 +379,12 @@ function timeplot!(
     run::Union{ChipRun,AbstractSimulationRecord},
     selection;
     quantity=TEMPERATURE,
+    units=:plot,
     kwargs...,
 )
     (; times, values, groups, names) = _run_series(run, selection)
-    return timeplot!(axis, times, values; groups, names, quantity, kwargs...)
+    _to_shown_unit!(vec(values), _in_units(quantity, units))
+    return timeplot!(axis, times, values; groups, names, quantity, units, kwargs...)
 end
 
 function timeplot(

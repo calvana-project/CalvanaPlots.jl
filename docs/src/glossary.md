@@ -34,7 +34,10 @@ docstrings; they are written plainly.
 | inset | the length every *Tile* of a 3D view is shrunk by on each side, so that neighbours stand apart |
 | explode | the gap a 3D view opens between each *Layer* and the one it rests on; a radial explode moves groups apart in the plane instead |
 | coupling line | a line a 3D view draws between two *Tiles* the engine couples vertically, from the centre of the area they share |
-| quantity | what a figure's values are, a `Quantity`: its name and label, the unit it is shown in, and how a value in the engine's unit converts to it; `TEMPERATURE` is given in kelvin and shown in °C. How a quantity looks, its colour range and colormap, is the style's |
+| quantity | what a figure's values are, a `Quantity`: its name and label, the unit the engine gives it in and the unit it is shown in, and how a value in the one converts to the other; `TEMPERATURE` is given by the engine in kelvin and shown in °C. How a quantity looks, its colour range and colormap, is the style's |
+| units | the system of units a figure works in, in and out, its `units`: `:plot`, each quantity in its unit, °C, W, W/mm², J, s, or `:engine`, each in the engine's, K, W, W/m², J, s. Every number a caller gives a figure, and every number it shows or keeps, is in that system; a figure reading a run converts the engine's values into it |
+| precision | how many digits a value is written with as text: short, beside a mark on a figure; nominal; long, on hovering a mark. The digits of each are the style's |
+| linked colours | plots whose colour ranges `linkcolors!` joins: each spans the values of them all, so that one colour is one value in every plot |
 | ranking | rows of groups, one each, their dots on one axis, ordered by a margin, a dot or as given |
 | reduction | how a group's values at one time become one value on its line: the sum of an additive quantity such as power, the worst *Tile* of a quantity with a way that is worse, the mean of any other and of plain numbers, or a function given |
 | lead | how far the worst group stands from the median of all the groups at a time, the worst one included; never negative; the group that leads is the worst |

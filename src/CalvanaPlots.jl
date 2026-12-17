@@ -8,7 +8,8 @@ Plots of what CalvanaEngine describes and runs, drawn with Makie. Load a Makie b
 (GLMakie for a window, WGLMakie for the browser, CairoMakie for files) to display them.
 
 Exports `stackplot3d` and `stackplot3d!`, the 3D view of a chip's stack, `chipviewer`, that
-view with its controls, and `timeplot` and `timeplot!`, values over time.
+view with its controls, `timeplot` and `timeplot!`, values over time, and `linkcolors!`, one
+colour range over several plots.
 [`stack_geometry`](@ref) and [`LayerGeometry`](@ref), what the 3D view draws, are public,
 and so are [`Quantity`](@ref) and the standard quantities, such as [`TEMPERATURE`](@ref),
 what a figure's values are and the unit they are shown in, and [`calvana_theme`](@ref), the
@@ -34,6 +35,7 @@ using CalvanaEngine.Vocabulary:
     VoltageDomain,
     declared_symbols
 using Makie: Makie
+using Printf: Printf
 using Statistics: mean, median, median!
 
 # --- data: from the engine's data to the numbers a figure needs, free of Makie ----------
@@ -67,6 +69,7 @@ include("figures/common/makie_style.jl")
 include("figures/common/makie_keys.jl")
 include("figures/common/makie_frame.jl")
 include("figures/common/colors.jl")
+include("figures/common/value_text.jl")
 include("figures/common/outlines.jl")
 include("figures/common/group_centres.jl")
 include("figures/common/label_room.jl")
@@ -88,6 +91,8 @@ include("figures/sweeps/sweepplot.jl")
 include("figures/pareto/paretoplot.jl")
 include("figures/links/linkplot.jl")
 include("figures/sankey/sankeyplot.jl")
+# After the figures: it links plots of their types.
+include("figures/common/makie_colors.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
@@ -127,6 +132,9 @@ export sankeyplot, sankeyplot!
 
 # --- the viewer -------------------------------------------------------------------------
 export chipviewer
+
+# --- one colour range over several plots ------------------------------------------------
+export linkcolors!
 
 # --- the quantities a figure's values can be --------------------------------------------
 public Quantity,

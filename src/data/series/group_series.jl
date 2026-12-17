@@ -21,17 +21,17 @@ function _group_reduction(quantity, reduction, band)
 end
 
 """
-    _band_points(times, low, high, quantity, factor::Real, columns::Integer)
+    _band_points(times, low, high, factor::Real, columns::Integer)
         -> @NamedTuple{x::Vector{Float64}, low::Vector{Float64}, high::Vector{Float64}}
 
-Return a band's points from its lowest and highest values at `times`, in s, in the engine's
-unit: its times divided by `factor`, the time unit's, and its values in the unit `quantity`
-is shown in; a long band downsampled to `columns` pixel columns, keeping the points M4 keeps
-of either edge, so that no extreme of either is lost.
+Return a band's points from its lowest and highest values at `times`, in s: its times
+divided by `factor`, the time unit's, and its values as given; a long band downsampled to
+`columns` pixel columns, keeping the points M4 keeps of either edge, so that no extreme of
+either is lost.
 """
-function _band_points(times, low, high, quantity, factor::Real, columns::Integer)
-    low = _to_shown_unit!(Vector{Float64}(low), quantity)
-    high = _to_shown_unit!(Vector{Float64}(high), quantity)
+function _band_points(times, low, high, factor::Real, columns::Integer)
+    low = Vector{Float64}(low)
+    high = Vector{Float64}(high)
     kept = sort!(union(_m4_indices(times, low, columns), _m4_indices(times, high, columns)))
     return (; x=Float64.(times[kept]) ./ factor, low=low[kept], high=high[kept])
 end

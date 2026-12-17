@@ -13,10 +13,22 @@ const BLOCKS = [92.0 80.0; 75.0 95.0; 71.0 70.0]  # three groups, two times
     @test Makie.to_value(plot.colors) == [colors[1], colors[2]]  # each block's own colour
     @test axis.ylabel[] == "Lead"
     @testset "a temperature's lead, in K" begin
-        figure, axis, plot = leadplot(
-            [1.0, 2.0], BLOCKS .+ 273.15; quantity=CalvanaPlots.TEMPERATURE
-        )
+        figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; quantity=CalvanaPlots.TEMPERATURE)
         @test axis.ylabel[] == "Lead (K)"
+        @test plot.values[][1, 1] ≈ 17.0
+        kelvin = leadplot(
+            [1.0, 2.0], BLOCKS .+ 273.15; quantity=CalvanaPlots.TEMPERATURE, units=:engine
+        )
+        @test kelvin.axis.ylabel[] == "Lead (K)"
+        @test kelvin.plot.values[][1, 1] ≈ 17.0
+    end
+    @testset "a lead in degrees of another size is in that unit, not in K" begin
+        fahrenheit = CalvanaPlots.Quantity(
+            :temperature, "Temperature", "°F", 1.8, -459.67; engine_unit="K"
+        )
+        figure, axis, plot = leadplot([1.0, 2.0], BLOCKS; quantity=fahrenheit)
+        # It was labelled K while drawn in degrees Fahrenheit.
+        @test axis.ylabel[] == "Lead (°F)"
         @test plot.values[][1, 1] ≈ 17.0
     end
     @testset "a margin leads by its least" begin

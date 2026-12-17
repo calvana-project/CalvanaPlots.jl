@@ -28,6 +28,15 @@ end
     @test 250 in kept && !(260 in kept)
 end
 
+@testset "a value that is not finite is a gap too, kept as a NaN is" begin
+    y = ones(1000)
+    y[[250, 260]] .= Inf
+    kept = CalvanaPlots._m4_indices(1:1000, y, 10)
+    @test 250 in kept && !(260 in kept)
+    lines = CalvanaPlots._series_lines(1:4, [1.0 Inf 3.0 -Inf], [1], 1.0, 10)
+    @test isequal(lines.y, [1.0, NaN, 3.0, NaN, NaN])  # was drawn to infinity
+end
+
 @testset "a series spanning no time is kept whole" begin
     @test CalvanaPlots._m4_indices(fill(1.0, 100), collect(1.0:100.0), 2) == 1:100
 end

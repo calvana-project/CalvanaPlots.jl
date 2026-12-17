@@ -47,8 +47,10 @@ end
 @testset "a lead is a difference: no offset, a temperature's in K" begin
     lead = CalvanaPlots._lead_quantity(CalvanaPlots.TEMPERATURE)
     @test (lead.label, lead.unit, lead.scale, lead.offset) == ("Lead", "K", 1.0, 0.0)
+    @test lead.engine_unit == "K" && lead.worse === :higher
     @test CalvanaPlots._lead_quantity(CalvanaPlots.POWER).unit == "W"
+    # The values a lead is drawn from are already in their figure's units: no scale.
     flux = CalvanaPlots._lead_quantity(CalvanaPlots.HEAT_FLUX)
-    @test (flux.unit, flux.scale) == ("W/mm²", 1e-6)
+    @test (flux.unit, flux.scale) == ("W/mm²", 1.0)
     @test CalvanaPlots._lead_quantity(nothing) === nothing
 end

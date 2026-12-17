@@ -110,9 +110,7 @@ end
             [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
         )
         figure, axis, _ = tilemap(stack, :DIE; color=[:a, :b])
-        tilemap!(
-            axis, stack, :DIE; color=[318.15, 358.15], quantity=CalvanaPlots.TEMPERATURE
-        )
+        tilemap!(axis, stack, :DIE; color=[45.0, 85.0], quantity=CalvanaPlots.TEMPERATURE)
         @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
         @test [
             entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]

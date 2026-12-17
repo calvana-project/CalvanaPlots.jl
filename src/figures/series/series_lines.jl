@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # What a figure over time draws, free of any plotting library: its series as one line,
-# downsampled, in the units shown.
+# downsampled, its times in the unit shown.
 
 """
     _series_matrix(values::AbstractVecOrMat{<:Real}) -> AbstractMatrix
@@ -54,26 +54,24 @@ function _check_series(times, values::AbstractMatrix, groups, names)
 end
 
 """
-    _series_lines(times, values::AbstractMatrix, groups, quantity, factor::Real, columns)
+    _series_lines(times, values::AbstractMatrix, groups, factor::Real, columns)
         -> @NamedTuple{x::Vector{Float64}, y::Vector{Float64}, group::Vector{Int}}
 
 Return every series of `values`, one per row over `times` in s, as one line broken by a
-`NaN` point after each series: `x` in the time unit of `factor` seconds; `y` in the unit
-`quantity` is shown in, or as given where it is `nothing`; each series downsampled to
-`columns` pixel columns by [`_m4_indices`](@ref); and `group`, the group of each point, from
-`groups`, one per series.
+`NaN` point after each series: `x` in the time unit of `factor` seconds; `y` as given, a
+value that is not finite as `NaN`, a gap; each series downsampled to `columns` pixel
+columns by [`_m4_indices`](@ref); and `group`, the group of each point, from `groups`, one
+per series.
 """
 function _series_lines(
-    times, values::AbstractMatrix, groups, quantity, factor::Real, columns::Integer
+    times, values::AbstractMatrix, groups, factor::Real, columns::Integer
 )
     x, y, group = Float64[], Float64[], Int[]
     for row in axes(values, 1)
         series = view(values, row, :)
         kept = _m4_indices(times, series, columns)
         append!(x, (times[i] / factor for i in kept))
-        start = length(y) + 1
-        append!(y, (Float64(series[i]) for i in kept))
-        _to_shown_unit!(view(y, start:length(y)), quantity)
+        append!(y, (isfinite(series[i]) ? Float64(series[i]) : NaN for i in kept))
         append!(group, Iterators.repeated(groups[row], length(kept) + 1))
         push!(x, NaN)
         push!(y, NaN)

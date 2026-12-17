@@ -11,10 +11,10 @@
 Return which way of `quantity` is better, `:higher` or `:lower`: the opposite of the way its
 `worse` names, and `default` for a quantity with no way worse, or `nothing`.
 """
-_better(::Nothing, default::Symbol) = default
-function _better(quantity::Quantity, default::Symbol)
-    quantity.worse === :higher && return :lower
-    quantity.worse === :lower && return :higher
+function _better(quantity, default::Symbol)
+    worse = _worse(quantity)
+    worse === :higher && return :lower
+    worse === :lower && return :higher
     return default
 end
 

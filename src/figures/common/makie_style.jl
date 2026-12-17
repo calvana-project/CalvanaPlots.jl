@@ -16,6 +16,14 @@ function _group_colors()
 end
 
 """
+    _group_color(colors, k::Integer) -> Makie.RGBAf
+
+Return the colour of the `k`-th group, its turn in `colors`, such as those
+[`_group_colors`](@ref) returns: the first again past the last.
+"""
+_group_color(colors, k::Integer) = Makie.to_color(colors[mod1(k, length(colors))])
+
+"""
     calvana_theme() -> Makie.Theme
 
 Return a Makie `Theme` with CalvanaPlots' look: its colours for groups, in turn, its line

@@ -84,7 +84,7 @@ end
         @test plot.outlined[]
         @test all(bar -> Makie.to_value(bar.strokewidth) > 0, polys(plot))
         @testset "over the quantity's fixed range, or the values' own" begin
-            @test plot.colorrange[] == (0.0, 120.0)  # °C, the style's fixed range
+            @test plot.lane_colorrange[] == (0.0, 120.0)  # °C, the style's fixed range
             own = laneplot(
                 edges,
                 states;
@@ -92,10 +92,22 @@ end
                 quantity=CalvanaPlots.TEMPERATURE,
                 background_range=:values,
             ).plot
-            @test own.colorrange[] == (40.0, 70.0)
+            @test own.lane_colorrange[] == (40.0, 70.0)
             @test_throws ":fixed or :values" laneplot(
                 edges, states; background=(edges, values), background_range=:run
             )
+        end
+        @testset "a margin behind the lanes is centred on zero, as on a map" begin
+            margins = [-2.0 5.0 3.0 1.0; 4.0 4.0 4.0 4.0]
+            centred = laneplot(
+                edges, states; background=(edges, margins), quantity=CalvanaPlots.MARGIN
+            ).plot
+            @test centred.lane_colorrange[] == (-5.0, 5.0)  # was (-2, 5), not centred
+        end
+        @testset "one value behind spans it and one more, as on a map" begin
+            flat = fill(45.0, 2, 4)
+            single = laneplot(edges, states; background=(edges, flat)).plot
+            @test single.lane_colorrange[] == (45.0, 46.0)  # was (44.5, 45.5)
         end
         @test_throws DimensionMismatch laneplot(
             edges, states; background=(edges, [1.0 2.0 3.0 4.0])
@@ -289,7 +301,7 @@ end
 
 @testset "the gate and the band, scaled, and refused where they are no distance" begin
     fahrenheit = CalvanaPlots.Quantity(
-        :temperature, "Temperature", "°F", 1.8, -459.67; worse=:higher
+        :temperature, "Temperature", "°F", 1.8, -459.67; engine_unit="K", worse=:higher
     )
     @test all(
         CalvanaPlots._excursion_levels(fahrenheit, 203.0, nothing, nothing) .≈ (5.4, 18.0)
@@ -380,7 +392,6 @@ end
             laneplot(LANES, STARTS, STOPS, WORK; category_colors=Dict("fft" => :red)).plot
         @test Makie.to_value(polys(plot)[2].color) == first(CalvanaPlots._group_colors())
     end
-    @test CalvanaPlots._lane_color_range(fill(5.0, 1, 4), nothing, nothing) == (4.5, 5.5)
 end
 
 @testset "a run's lanes: the ground's fixed range, the quantity checked, the unit" begin
@@ -388,10 +399,26 @@ end
     lines = CalvanaPlots._run_lane_lines(run, nothing, CalvanaPlots.TEMPERATURE, nothing)
     limit = (minimum(lines.values[1, :]) + maximum(lines.values[1, :])) / 2
     plot = laneplot(run; limits=Dict("CORE" => (peak=limit,)), gate=0.01, band=0.01).plot
-    @test plot.colorrange[] == (0.0, 120.0)
+    @test plot.lane_colorrange[] == (0.0, 120.0)
     @test_throws ArgumentError laneplot(
         run; limits=Dict("CORE" => (peak=limit,)), quantity="K"
     )
+    @testset "in the engine's units, the lines, limits and gates in K" begin
+        kelvin = CalvanaPlots._run_lane_lines(
+            run, nothing, CalvanaPlots._in_units(CalvanaPlots.TEMPERATURE, :engine), nothing
+        )
+        @test kelvin.values ≈ lines.values .+ 273.15
+        engine = laneplot(
+            run;
+            limits=Dict("CORE" => (peak=limit + 273.15,)),
+            gate=0.01,
+            band=0.01,
+            units=:engine,
+        ).plot
+        # The same excursions, the limit given in K.
+        @test only(engine.totals[]).count == only(plot.totals[]).count
+        @test engine.lane_colorrange[] == (273.15, 393.15)
+    end
     @test laneplot(small_run().run, :leader).axis.xlabel[] == "Time (ms)"
 end
 
@@ -426,7 +453,27 @@ end
     )
     bar = CalvanaPlots._key_piece(axis, Makie.Colorbar)
     @test bar.label[] == "Temperature (°C)"
-    @test bar.limits[] == plot.colorrange[]
+    @test Tuple(bar.limits[]) == plot.lane_colorrange[]
+    @testset "in the engine's units, the bar in K and the style's range in K" begin
+        kelvin = laneplot(
+            ["core0"],
+            [0.0],
+            [2.0],
+            ["fft"];
+            background=(edges, values .+ 273.15),
+            quantity=CalvanaPlots.TEMPERATURE,
+            units=:engine,
+        )
+        bar = CalvanaPlots._key_piece(kelvin.axis, Makie.Colorbar)
+        @test bar.label[] == "Temperature (K)"
+        @test kelvin.plot.lane_colorrange[] == (273.15, 393.15)
+    end
+    @testset "a range given wins" begin
+        given = laneplot(
+            ["core0"], [0.0], [2.0], ["fft"]; background=(edges, values), colorrange=(1, 9)
+        )
+        @test given.plot.lane_colorrange[] == (1.0, 9.0)
+    end
     @testset "and none where nothing is behind" begin
         plain = laneplot(["core0"], [0.0], [2.0], ["fft"]).axis
         @test CalvanaPlots._key_piece(plain, Makie.Colorbar) === nothing

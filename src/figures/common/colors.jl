@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# How a figure colours its Tiles by value, free of any plotting library: the check of
-# the colour given, and the range the colours span.
+# How a figure colours by value, free of any plotting library: the check of the colour
+# given, the range the colours span, and the order categories take colours in.
 
 """
     _check_color(color)
@@ -23,39 +23,104 @@ function _check_color(color)
 end
 
 """
-    _color_range(values, drawn, colorrange, quantity, relative) -> Tuple{Float64,Float64}
+    _color_kind(color) -> Symbol
 
-Return the range the colours of `values` span, the first that applies of:
+Return how `color` colours a figure's *Tiles*: `:values` for a vector of numbers,
+`:categories` for any other vector, `true` and `false` among them, `:one` for one colour.
+"""
+_color_kind(::AbstractVector{Bool}) = :categories
+_color_kind(::AbstractVector{<:Real}) = :values
+_color_kind(::AbstractVector) = :categories
+_color_kind(_) = :one
+
+"""
+    _check_categories(categories::AbstractVector, counts)
+
+Throw `DimensionMismatch` for `categories` with not one per *Tile* of the chip.
+"""
+function _check_categories(categories::AbstractVector, counts::NamedTuple)
+    length(categories) == counts.ntiles && return nothing
+    return throw(
+        DimensionMismatch(
+            "$(length(categories)) categories for a chip of $(counts.ntiles) Tiles; " *
+            "expected one per Tile, `nothing` for a Tile in none",
+        ),
+    )
+end
+
+"""
+    _check_tile_color(color, counts)
+
+Throw the error `color` would raise when its *Tiles* are coloured, so that a wrong value
+fails in the call that gave it: `DimensionMismatch` for values with not one per *Tile* nor
+one per state, and for categories with not one per *Tile*. `counts` is what
+[`_tile_counts`](@ref) returns.
+"""
+function _check_tile_color(color, counts::NamedTuple)
+    kind = _color_kind(color)
+    kind === :values && _tile_values(color, counts)
+    kind === :categories && _check_categories(color, counts)
+    return nothing
+end
+
+"""
+    _color_range(values, colorrange, quantity, relative; span=_value_span(values))
+        -> Tuple{Float64,Float64}
+
+Return the range the colours of `values`, any collection of numbers, span, the first that
+applies of:
 
 - `colorrange`, where it is not `nothing`;
-- the range of the finite values of the *Tiles* in `drawn`, where `relative` is set, or the
-  style gives `quantity` no fixed range; widened to be symmetric about the quantity's
-  centre, where the style gives it one, as it does a difference;
+- `span`, the lowest and highest of the finite `values` unless another is given, such as
+  that of several plots linked, where `relative` is set, or the style gives `quantity` no
+  fixed range; widened to be symmetric about the quantity's centre, where the style gives
+  it one, as it does a difference or a margin;
 - the fixed range the style gives `quantity`, a [`Quantity`](@ref), converted into the unit
   the quantity is shown in.
 
 A range from values with no finite value is `(0, 1)`, and one of a single value `v` is
-`(v, v + 1)`, so that every *Tile* takes the colour at the low end; with a centre `c`, they
+`(v, v + 1)`, so that every value takes the colour at the low end; with a centre `c`, they
 are `(c - 1, c + 1)`.
 """
 function _color_range(
-    values::AbstractVector{Float64},
-    drawn::AbstractVector{Int},
+    values,
     colorrange,
     quantity::Union{Quantity,Nothing},
-    relative::Bool,
+    relative::Bool;
+    span::NamedTuple=_value_span(values),
 )
     colorrange === nothing || return (Float64(colorrange[1]), Float64(colorrange[2]))
     look = _look(quantity)
     fixed = look.range
     relative || fixed === nothing || return _shown_range(fixed, quantity)
+    return _spanned_range(span.low, span.high, look.centre)
+end
+
+"""
+    _value_span(values) -> @NamedTuple{low::Float64, high::Float64}
+
+Return the lowest and the highest of the finite `values`, and `low > high`, `(Inf, -Inf)`,
+where none is finite.
+"""
+function _value_span(values)
     low, high = Inf, -Inf
-    for tile in drawn
-        value = values[tile]
+    for value in values
         isfinite(value) || continue
-        low, high = min(low, value), max(high, value)
+        low, high = min(low, Float64(value)), max(high, Float64(value))
     end
-    return _spanned_range(low, high, look.centre)
+    return (; low, high)
+end
+
+"""
+    _joined_span(spans) -> @NamedTuple{low::Float64, high::Float64}
+
+Return the span of every span in `spans`, each as [`_value_span`](@ref) returns it: the
+lowest `low` and the highest `high`; `(Inf, -Inf)` for none.
+"""
+function _joined_span(spans)
+    low = minimum(span -> span.low, spans; init=Inf)
+    high = maximum(span -> span.high, spans; init=(-Inf))
+    return (; low, high)
 end
 
 """

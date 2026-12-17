@@ -13,3 +13,10 @@ end
     message = "1 values for a chip of 3 Tiles, 2 of them states"
     @test_throws message CalvanaPlots._tile_values([60.0], counts)
 end
+
+@testset "a value that is not finite is no value" begin
+    counts = CalvanaPlots._tile_counts(STACK_WITH_BOUNDARY)
+    # An infinite value was kept, and coloured at the end of the range.
+    @test isequal(CalvanaPlots._tile_values([60.0, Inf, -Inf], counts), [60.0, NaN, NaN])
+    @test isequal(CalvanaPlots._tile_values([Inf, 90.0], counts), [NaN, 90.0, NaN])
+end

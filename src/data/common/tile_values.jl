@@ -24,14 +24,18 @@ end
 
 Return one value per *Tile* from `values`, which holds one per *Tile*, or one per state, as
 a run's temperatures do; then each *Boundary Tile*, numbered after the states, gets `NaN`.
-`counts` is what [`_tile_counts`](@ref) returns.
+A value that is not finite becomes `NaN`, no value. `counts` is what [`_tile_counts`](@ref)
+returns.
 
 Throws `DimensionMismatch` for a vector of any other length.
 """
 function _tile_values(values::AbstractVector{<:Real}, counts::NamedTuple)
     (; ntiles, nstates) = counts
-    length(values) == ntiles && return Vector{Float64}(values)
-    length(values) == nstates && return [values; fill(NaN, ntiles - nstates)]
+    # An infinite value is no value: drawn, it would take the colour at an end of the range.
+    finite(value) = isfinite(value) ? Float64(value) : NaN
+    length(values) == ntiles && return Float64[finite(value) for value in values]
+    length(values) == nstates &&
+        return [Float64[finite(value) for value in values]; fill(NaN, ntiles - nstates)]
     return throw(
         DimensionMismatch(
             "$(length(values)) values for a chip of $ntiles Tiles, " *

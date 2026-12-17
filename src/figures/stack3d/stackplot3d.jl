@@ -35,12 +35,24 @@ applies:
 - the fixed range the style gives `quantity`, whatever the values, so that two views of one
   quantity compare: [`TEMPERATURE`](@ref) spans 0 to 120 °C.
 
-`quantity`, a [`Quantity`](@ref), says what the values are. They are given in the engine's
-unit and shown in the quantity's: with `TEMPERATURE`, a value of `358.15`, in kelvin, is
-coloured and hovered as 85 °C. `colorrange` is in the unit shown.
+`quantity`, a [`Quantity`](@ref), says what the values are, and `units` the system of units
+the view works in, as `Quantity` says: `:plot`, the default, or `:engine`. The values and
+`colorrange` are in its unit of the quantity: with `TEMPERATURE`, `85.0` is 85 °C, or, with
+`units=:engine`, `358.15` is 358.15 K, coloured and hovered as such.
 
 One range holds for every *Layer*, so a value has the same colour wherever it is drawn.
-`Colorbar(figure[1, 2], plot)` shows it. A vector can be replaced by another, a colour by
+`Colorbar(figure[1, 2], plot)` shows it, and [`linkcolors!`](@ref) shares it with other
+plots.
+
+# Colouring by a category per *Tile*
+
+`color` also takes a vector of categories, one per *Tile*, such as names, domains or `true`
+and `false`, `nothing` for a *Tile* in none, which is drawn in `nan_color`. Each category
+takes a group colour in turn, sorted by name unless `categories` gives their order, as
+[`tilemap`](@ref) colours them, so that one category has one colour in both. Hovering a
+*Tile* names its category.
+
+A vector of values can be replaced by another, categories by categories, a colour by
 another colour, but `color` keeps the kind it had when the plot was made.
 
 # Arranging the view
@@ -65,8 +77,8 @@ own, and `radial_centre` is a *Tile*. Every *Tile*'s top and bottom faces are ed
 # Hover and selection
 
 With a `DataInspector` on the figure, hovering a *Tile* shows its number, its *Layer*, its
-*Leaf* and its value. `selection` holds the *Tiles* selected, outlined as one shape in
-`selection_color`; setting it is left to the caller, such as a click handler.
+*Leaf* and its value or its category. `selection` holds the *Tiles* selected, outlined as
+one shape in `selection_color`; setting it is left to the caller, such as a click handler.
 
 # Coupled *Tiles*
 
@@ -81,12 +93,13 @@ which. A line touching a selected *Tile* is drawn stronger; `show_couplings` hid
 Each is thrown by the call that made the plot. A value set later is checked when the plot is
 next drawn, where Makie reports the same message wrapped in an exception of its own.
 
-- `DimensionMismatch` for a vector with neither one value per *Tile* nor one per state, and
-  for `groups` with not one number per *Tile*.
+- `DimensionMismatch` for a vector of values with neither one value per *Tile* nor one per
+  state, categories with not one per *Tile*, and `groups` with not one number per *Tile*.
 - `ArgumentError` for an `inset` outside `0` to `1`, a `radial_centre` that is no group, and
   a coupling naming a *Tile* the stack does not hold.
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), and for a `color`
-  changed from one colour to a vector of values or back.
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `units` neither
+  `:plot` nor `:engine`, and a `color` changed from one kind to another: one colour, a
+  vector of values, a vector of categories.
 
 # Examples
 ```jldoctest
@@ -103,7 +116,7 @@ julia> layers = [
 
 julia> stack = stack_geometry(regions, [1, 2], layers);
 
-julia> figure, scene, plot = stackplot3d(stack; color=[358.15]);  # one value per state
+julia> figure, scene, plot = stackplot3d(stack; color=[85.0]);  # one value per state
 
 julia> [child.visible[] for child in plot.plots if child isa Mesh]  # the air is hidden
 2-element Vector{Bool}:
@@ -117,7 +130,7 @@ julia> Tuple(Colorbar(figure[1, 2], plot).limits[])  # the standard range, not t
 ```
 """
 Makie.@recipe StackPlot3D (layers,) begin
-    "One colour for every *Tile*, or a vector of numbers: one per *Tile*, or one per state."
+    "One colour for every *Tile*, a vector of numbers, or a vector of categories."
     color = _STYLE.tile_color
     "The colormap a vector of values is drawn through; left out, the one `quantity` takes."
     colormap = nothing
@@ -125,9 +138,15 @@ Makie.@recipe StackPlot3D (layers,) begin
     colorrange = Makie.automatic
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "Whether the colours span the range of the values of the *Tiles* drawn."
     relative = false
-    "The colour of a *Tile* whose value is `NaN`, or has no value."
+    "The lowest and highest values of the plots linked by `linkcolors!`, or `nothing`."
+    linked_span = nothing
+    "The order categories take colours in; left out, sorted by name."
+    categories = nothing
+    "The colour of a *Tile* whose value is `NaN`, has no value, or is in no category."
     nan_color = _STYLE.no_value
     "Whether *Layers* held at a fixed temperature, such as the ambient air, are drawn."
     show_fixed = false
@@ -223,6 +242,7 @@ function Makie.plot!(plot::StackPlot3D)
         (;
             color=Makie.to_value(plot.color),
             quantity=Makie.to_value(plot.quantity),
+            units=Makie.to_value(plot.units),
             inset=Makie.to_value(plot.inset),
             hidden=Makie.to_value(plot.hidden),
             groups=Makie.to_value(plot.groups),
@@ -230,38 +250,13 @@ function Makie.plot!(plot::StackPlot3D)
             couplings=Makie.to_value(plot.couplings),
         ),
     )
-    by_values = Makie.to_value(plot.color) isa AbstractVector
-    map!(plot.attributes, [:color, :quantity], :tile_values) do color, quantity
-        (color isa AbstractVector) == by_values || throw(
-            ArgumentError(
-                "`color` was $(by_values ? "a vector of values" : "one colour") when the " *
-                "plot was made and cannot become " *
-                "$(by_values ? "one colour" : "a vector of values"); make a new plot",
-            ),
-        )
-        _check_color(color)
-        _check_quantity(quantity)
-        by_values || return nothing
-        return _to_shown_unit!(_tile_values(color, counts), quantity)
-    end
     map!(plot.attributes, [:show_fixed, :hidden], :drawn_tiles) do show_fixed, hidden
         _check_hidden(hidden)
         return _drawn_tiles(stack, show_fixed, hidden)
     end
-    # One range for every mesh: each mesh left to its own would span its own values, and one
-    # temperature would take a different colour on each Layer.
-    map!(
-        plot.attributes,
-        [:tile_values, :drawn_tiles, :colorrange, :quantity, :relative],
-        :tile_colorrange,
-    ) do values, drawn, given, quantity, relative
-        values === nothing && return (0.0, 1.0)
-        given = given isa Makie.Automatic ? nothing : given
-        return _color_range(values, drawn, given, quantity, relative)
-    end
-    map!(plot.attributes, [:colormap, :quantity], :tile_colormap) do colormap, quantity
-        return something(colormap, _look(quantity).colormap)
-    end
+    # One range for every mesh, over the Tiles drawn: each mesh left to its own would span
+    # its own values, and one temperature would take a different colour on each Layer.
+    _color_tiles!(plot, counts, :drawn_tiles)
     map!(
         plot.attributes, [:explode, :thickness_blend, :inverted], :drawn_levels
     ) do explode, blend, inverted
@@ -309,9 +304,9 @@ function Makie.plot!(plot::StackPlot3D)
             )
         end
         color = Symbol(:layer_color_, code)
-        map!(plot.attributes, [:tile_values, :color], color) do values, color
-            values === nothing && return color
-            return repeat(values[geometry.tiles]; inner=_VERTICES_PER_BOX)
+        map!(plot.attributes, [:tile_colors], color) do colors
+            colors isa AbstractVector || return colors
+            return repeat(colors[geometry.tiles]; inner=_VERTICES_PER_BOX)
         end
         visible = Symbol(:layer_visible_, code)
         map!(plot.attributes, [:show_fixed, :hidden], visible) do show_fixed, hidden
@@ -326,12 +321,7 @@ function Makie.plot!(plot::StackPlot3D)
             colorrange=plot.tile_colorrange,
             nan_color=plot.nan_color,
             visible=plot[visible],
-            inspector_label=(_, vertex, _) -> _tile_label(
-                geometry,
-                _box_of(vertex),
-                Makie.to_value(plot.tile_values),
-                Makie.to_value(plot.quantity),
-            ),
+            inspector_label=(_, vertex, _) -> _tile_hover(plot, geometry, _box_of(vertex)),
         )
         _plot_outlines!(plot, code, geometry, touching, group_offset, plot[visible])
     end
@@ -440,10 +430,7 @@ function _plot_outlines!(
         [outline, colours],
     ) do (; ends, owners, tiles), levels, shifts, palette
         points = _face_points(ends, [shifts[tile] for tile in tiles], levels[code])
-        colors = Makie.to_color.(palette)
-        piece_colors = [
-            colors[mod1(owner, length(colors))] for owner in owners for _ in 1:2
-        ]
+        piece_colors = [_group_color(palette, owner) for owner in owners for _ in 1:2]
         return points, [piece_colors; piece_colors]  # the top face's, then the bottom's
     end
     # A dark halo under each group's line keeps its colour apart from the colours of the

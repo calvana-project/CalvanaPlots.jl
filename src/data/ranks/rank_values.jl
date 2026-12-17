@@ -34,9 +34,9 @@ end
 Return the groups of `run` that `selection` names, or the *Nodes* that part the chip, with
 their names and paths, and each group's `dots` from its line over the run's *Steps*, the
 run's start left out, reduced as a `groupplot` reduces it: one row per group, one column per
-dot, in the engine's unit. Each dot is a moment of [`_moment_values`](@ref): `:peak`, a
-line's largest value, and at `:total_peak` every group at the *Step* where their total is
-largest.
+dot, in the unit `quantity` is shown in, as [`_run_group_series`](@ref) converts it. Each
+dot is a moment of [`_moment_values`](@ref): `:peak`, a line's largest value, and at
+`:total_peak` every group at the *Step* where their total is largest.
 """
 function _run_rank_values(run::ChipRun, selection, quantity::Quantity, reduction, dots)
     _check_dots(dots, quantity)

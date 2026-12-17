@@ -12,7 +12,8 @@ Return, ascending, the indices of the points of the series `y` over `x` that a l
 `columns` pixels wide needs: in each of `columns` equal slices of `x`'s span, the first
 point, the last, the smallest and the largest (M4: Jugel et al., *M4: a
 visualization-oriented time series data aggregation*, VLDB 2014), so that no peak is lost.
-The first `NaN` of a slice is kept too, so that a gap in the series stays a gap.
+The first value that is not finite of a slice is kept too, so that a gap in the series
+stays a gap.
 
 A series of at most `4 * columns` points, or whose `x` spans nothing, is returned whole.
 `x` must be ascending, as a run's times are.
@@ -34,7 +35,7 @@ function _m4_indices(x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, colum
         lowest = highest = gap = 0
         for i in start:stop
             value = y[i]
-            if isnan(value)
+            if !isfinite(value)
                 gap == 0 && (gap = i)
             else
                 (lowest == 0 || value < y[lowest]) && (lowest = i)

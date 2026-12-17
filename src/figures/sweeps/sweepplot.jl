@@ -21,9 +21,11 @@ is the axis's own, adding its groups to the key of an axis a figure made, and dr
 beside an axis of the caller's.
 
 - `settings` holds each run's setting, and `answers` each run's answer, a vector for one
-  group or a matrix, a row per run and a column per group, in the unit `quantity` is shown
-  in (°C for a temperature), or plain numbers where it is `nothing`. A run whose setting or
-  answer is not finite is not drawn, and its group's line joins the runs on either side.
+  group or a matrix, a row per run and a column per group, in the figure's `units` of
+  `quantity`, as [`Quantity`](@ref) says: `:plot`, the default, a temperature in °C, or
+  `:engine`, in K; or plain numbers where `quantity` is `nothing`. The limits are in the
+  same unit, and the axis and the limits written are labelled with it. A run whose setting
+  or answer is not finite is not drawn, and its group's line joins the runs on either side.
 - `names` names the groups, one per column, a vector or a tuple; the legend shows them
   where they are given and no more than the package's style allows a legend, ten, unless
   `legend` set to `true` or `false` decides.
@@ -49,8 +51,9 @@ axis as the bottom.
 
 - `DimensionMismatch` for `answers` with not one row per setting, and `names` with not one
   per group.
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `names` given as one
-  string, and `limits` as [`rankplot`](@ref) refuses them.
+- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `units` neither
+  `:plot` nor `:engine`, `names` given as one string, and `limits` as [`rankplot`](@ref)
+  refuses them.
 
 # Examples
 ```jldoctest
@@ -77,6 +80,8 @@ Makie.@recipe SweepPlot (settings, answers) begin
     answer = :peak
     "The `Quantity` the answers are shown as, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the answers are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "Each group's limits by answer, by the group's name or a pattern, or `nothing`."
     limits = nothing
     "Whether the legend of the groups is shown; left out, where they are named and few."
@@ -102,8 +107,8 @@ function Makie.plot!(plot::SweepPlot)
             "expected one row of answers per setting",
         ),
     )
-    quantity = Makie.to_value(plot.quantity)
-    _check_quantity(quantity)
+    _check_quantity(Makie.to_value(plot.quantity))
+    quantity = _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
     names = _given_names(Makie.to_value(plot.names), size(answers, 2), "group")
     limits = vec(
         _row_limits(
@@ -122,7 +127,7 @@ function Makie.plot!(plot::SweepPlot)
     palette = _group_colors()
     order = sortperm(settings)
     for k in axes(answers, 2)
-        color = palette[mod1(k, length(palette))]
+        color = _group_color(palette, k)
         kept = [
             run for run in order if isfinite(settings[run]) && isfinite(answers[run, k])
         ]
@@ -145,7 +150,6 @@ function Makie.plot!(plot::SweepPlot)
         linestyle=_STYLE.limit_linestyle,
         inspectable=false,
     )
-    unit = quantity === nothing ? "" : " $(quantity.unit)"
     # The limits are written at the largest setting drawn, whatever its sign; with no
     # setting drawn there is nowhere to write them.
     right = maximum(x -> isfinite(x) ? Float64(x) : -Inf, settings; init=(-Inf))
@@ -153,7 +157,7 @@ function Makie.plot!(plot::SweepPlot)
     Makie.text!(
         plot,
         [Makie.Point2f(right, limit) for limit in written];
-        text=["limit $(_short_number(limit))$unit" for limit in written],
+        text=["limit $(_value_text(limit, quantity))" for limit in written],
         align=(:right, :bottom),
         offset=(0, 2),
         fontsize=plot.name_fontsize,
@@ -162,7 +166,7 @@ function Makie.plot!(plot::SweepPlot)
 
     for (k, xs) in enumerate(crossings)
         isempty(xs) && continue
-        color = palette[mod1(k, length(palette))]
+        color = _group_color(palette, k)
         Makie.linesegments!(
             plot,
             [
@@ -185,7 +189,7 @@ function Makie.plot!(plot::SweepPlot)
         Makie.text!(
             plot,
             [Makie.Point2f(x, bottom) for x in xs];
-            text=[_short_number(x) for x in xs],
+            text=[_value_text(x, nothing) for x in xs],
             align=(:left, :bottom),
             offset=(3, 2),
             color,
@@ -274,8 +278,10 @@ and the quantity up, reaching down to where the crossings' lines end, and the le
 groups as its key where it is shown. Return the axis and the plot.
 """
 function _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...)
-    quantity = get(attributes, :quantity, nothing)
-    _check_quantity(quantity)
+    _check_quantity(get(attributes, :quantity, nothing))
+    quantity = _in_units(
+        get(attributes, :quantity, nothing), get(attributes, :units, :plot)
+    )
     ax = Makie.Axis(position; xlabel=label, ylabel=_axis_label(quantity), axis...)
     plot = sweepplot!(ax, settings, answers; attributes...)
     Makie.ylims!(ax; low=plot.sweep_bottom[])
@@ -300,7 +306,7 @@ function _add_to_key!(parts, plot::SweepPlot, axis)
     shown || return nothing
     palette = _group_colors()
     for (k, label) in enumerate(_given_names(names, count, "group"))
-        color = palette[mod1(k, length(palette))]
+        color = _group_color(palette, k)
         push!(
             parts.elements,
             [

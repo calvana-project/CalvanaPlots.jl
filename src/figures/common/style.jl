@@ -18,6 +18,10 @@ The look of every figure:
   re-arms a count of excursions and the `band` a rise is measured from, distances in the
   engine's unit, or fractions of the limit where `relative` is set.
 - `other_quantity`, the look of a quantity the style does not name, and of plain numbers.
+- `value_digits`, the digits a value is written with as text, at each precision: `short`,
+  beside a mark; `nominal`; `long`, on hovering a mark. Each is `(; sigdigits=n)`, `n`
+  significant digits, or `(; digits=n)`, `n` decimals. A quantity's look may give its own,
+  as `digits`.
 - `no_value`, the colour of a *Tile* with no value; `tile_color`, the colour of every *Tile*
   where none is given.
 - `group_colors`, the colours groups take in turn: `first`, then the colours of the
@@ -86,6 +90,9 @@ const _STYLE = (;
         energy=(; range=nothing, colormap=:viridis, centre=nothing),
     ),
     other_quantity=(; range=nothing, colormap=:viridis, centre=nothing),
+    # One rule for every quantity until each is given digits of its own: three significant
+    # digits beside a mark, four on hovering it.
+    value_digits=(; short=(; sigdigits=3), nominal=(; sigdigits=3), long=(; sigdigits=4)),
     no_value=:gray75,
     tile_color=:gray75,
     # Wong's colours, which readers who do not see every colour still tell apart, then

@@ -50,9 +50,8 @@ timeplot(run, ["/GPU/SM0", "/GPU/SM1"])  # every Tile of each, one colour a Node
 ```
 
 From plain numbers, `timeplot(times, values)` takes the times in s and a vector, or a matrix
-with one series a row; `groups` and `names` group and name them, and `quantity` labels them
-and converts them into the unit it is shown in. A long run is downsampled before it is
-drawn, keeping every peak.
+with one series a row; `groups` and `names` group and name them, and `quantity` labels them.
+A long run is downsampled before it is drawn, keeping every peak.
 
 ## A group's line over time
 
@@ -248,6 +247,24 @@ sankeyplot(
 A bar whose in-flow and out-flow differ is drawn as two half-bars, each as long as its side,
 and named with both. The bars of a column keep the order their names first appear in;
 `order=:fewer_crossings` moves them so that fewer ribbons cross.
+
+## One system of units
+
+A figure works in one system of units, in and out. With `units=:plot`, the default, a
+temperature is in °C, a power in W, a power density in W/mm², an energy in J and a time in
+s; with `units=:engine`, in the engine's own units, K, W, W/m², J and s. Every number given
+to a figure, its values, limits, ranges and distances, is in that system, and so is every
+number it shows and keeps on its plot; a figure reading a run converts the engine's values
+into it:
+
+```julia
+tilemap(stack, :DIE; color=[45.0, 85.0], quantity=TEMPERATURE)          # in °C
+tilemap(stack, :DIE; color=[318.15, 358.15], quantity=TEMPERATURE, units=:engine)
+rankplot(run; limits=Dict("/GPU" => (peak=95,)))                         # 95 °C
+```
+
+Maps or other plots compared by colour take one colour range with [`linkcolors!`](@ref), as
+Makie's `linkaxes!` gives axes one span.
 
 ## One look for every figure
 

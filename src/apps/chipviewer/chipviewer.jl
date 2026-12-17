@@ -5,7 +5,7 @@
 # runs on any backend; GLMakie's window is the one it is laid out for.
 
 """
-    chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics=(;))
+    chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics=(;), units=:plot)
         -> @NamedTuple{figure, scene, plot, controls}
 
 Open a chip in an interactive 3D view: its *Layers* as boxes to rotate, zoom and explode,
@@ -16,13 +16,16 @@ GLMakie for a window.
 `metrics` is a NamedTuple of vectors, each with one value per *Tile* or one per state, as
 [`stackplot3d`](@ref) takes them, listed in the metric menu in its order: for example
 `(temperature=T, power=P)`. A metric named like a standard [`Quantity`](@ref) is taken to be
-it: `temperature` is [`TEMPERATURE`](@ref), given in kelvin, as the engine gives it, shown
-in °C, and spanning 0 to 120 °C unless "relative" is on. The colour bar names it and its
-unit. A *Tile* with no value, `NaN`, is drawn grey: give `NaN`, not `0`, for a *Tile* the
-quantity does not apply to, such as the power of a heatsink.
+it: `temperature` is [`TEMPERATURE`](@ref), spanning 0 to 120 °C unless "relative" is on.
+`units` is the system of units the viewer works in, as `Quantity` says: with `:plot`, the
+default, a temperature is given and shown in °C; with `:engine`, in K, as the engine gives
+it. The colour bar names the metric and its unit. A *Tile* with no value, `NaN`, is drawn
+grey: give `NaN`, not `0`, for a *Tile* the quantity does not apply to, such as the power
+of a heatsink.
 
-Throws `ArgumentError` for a metric named `none`, the menu's entry for no metric, and
-`DimensionMismatch` for one with neither one value per *Tile* nor one per state.
+Throws `ArgumentError` for a metric named `none`, the menu's entry for no metric, and for
+`units` neither `:plot` nor `:engine`; `DimensionMismatch` for a metric with neither one
+value per *Tile* nor one per state.
 
 The figure holds:
 
@@ -49,13 +52,16 @@ selection. A drag rotates the view, and hovering a *Tile* names it.
 using CalvanaEngine, CalvanaPlots, GLMakie
 
 (; chip, catalog) = compile_chip(load_config("chip.yaml"), load_floorplan("floorplan.yaml"))
-(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))
+(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P), units=:engine)
 display(figure)
 ```
 """
-function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::NamedTuple=(;))
+function chipviewer(
+    chip::CompiledChip, catalog::CompiledCatalog; metrics::NamedTuple=(;), units=:plot
+)
     stack = stack_geometry(chip, catalog)
     _check_metrics(metrics, _tile_counts(stack))
+    _check_units(units)
     figure = Makie.Figure(; size=(1500, 900))
     scene = Makie.LScene(figure[1, 2]; show_axis=false)
     # A metric menu entry of "none" is a vector of NaN, drawn in `nan_color`: the plot keeps
@@ -67,6 +73,7 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
         stack;
         color=first_metric === nothing ? nothing_shown : metrics[first_metric],
         quantity=_standard_quantity(first_metric),
+        units,
         show_fixed=true,
         hidden=[geometry.name for geometry in stack if geometry.fixed],
         couplings=[(row.a, row.b) for row in edges(vertical(chip))],
@@ -74,13 +81,13 @@ function chipviewer(chip::CompiledChip, catalog::CompiledCatalog; metrics::Named
     Makie.Colorbar(
         figure[1, 3],
         plot;
-        label=_colorbar_label(first_metric),
+        label=_colorbar_label(first_metric, units),
         tellheight=false,
         height=Makie.Relative(0.6),
     )
     layers = _layer_toggles!(figure[1, 1], plot, stack)
     panel = figure[1, 4] = Makie.GridLayout(; valign=:top, tellheight=false)
-    metric, relative = _colour_controls!(panel, plot, figure, metrics, nothing_shown)
+    metric, relative = _colour_controls!(panel, plot, figure, metrics, nothing_shown, units)
     explode, thickness, inset, radial, inverted, couplings = _view_controls!(
         panel, plot, stack
     )
@@ -137,15 +144,15 @@ function _check_metrics(metrics::NamedTuple, counts)
 end
 
 """
-    _colorbar_label(name) -> String
+    _colorbar_label(name, units) -> String
 
-Return the colour bar's label for the metric `name`: a standard quantity's label and unit,
-the name itself for another metric, and nothing for none.
+Return the colour bar's label for the metric `name`: a standard quantity's label and its
+unit in `units`, the name itself for another metric, and nothing for none.
 """
-function _colorbar_label(name)
+function _colorbar_label(name, units)
     name === nothing && return ""
     quantity = _standard_quantity(name)
-    return quantity === nothing ? string(name) : _axis_label(quantity)
+    return quantity === nothing ? string(name) : _axis_label(_in_units(quantity, units))
 end
 
 """
@@ -174,11 +181,12 @@ function _layer_toggles!(cell, plot, stack)
 end
 
 """
-    _colour_controls!(panel, plot, figure, metrics, nothing_shown) -> Tuple
+    _colour_controls!(panel, plot, figure, metrics, nothing_shown, units) -> Tuple
 
-Lay out the metric menu and the *relative* toggle in `panel`, and return them.
+Lay out the metric menu and the *relative* toggle in `panel`, and return them; a metric
+chosen is labelled in `units`.
 """
-function _colour_controls!(panel, plot, figure, metrics, nothing_shown)
+function _colour_controls!(panel, plot, figure, metrics, nothing_shown, units)
     section = panel[1, 1:2] = Makie.GridLayout()
     Makie.Label(section[1, 1:2], "Colour"; font=_STYLE.title_font, halign=:left)
     options = ["none"; [string(name) for name in keys(metrics)]]
@@ -190,7 +198,7 @@ function _colour_controls!(panel, plot, figure, metrics, nothing_shown)
         name = choice == "none" ? nothing : Symbol(choice)
         plot.color = name === nothing ? nothing_shown : metrics[name]
         plot.quantity = _standard_quantity(name)
-        return colorbar.label = _colorbar_label(name)
+        return colorbar.label = _colorbar_label(name, units)
     end
     Makie.on(active -> plot.relative = active, relative.active)
     return metric, relative

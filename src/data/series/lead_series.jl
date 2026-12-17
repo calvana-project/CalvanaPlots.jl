@@ -75,12 +75,13 @@ end
 """
     _lead_quantity(quantity) -> Union{Quantity,Nothing}
 
-Return the quantity a lead of `quantity` is drawn as: a difference, so in its scale with no
-offset, labelled `Lead`; in its unit, but for a quantity with an offset, whose difference
-takes the unit of [`TEMPERATURE_DIFFERENCE`](@ref); `nothing` for plain numbers.
+Return the quantity a lead of `quantity`'s values is drawn as, labelled `Lead`: a
+difference of its values, worse higher, in the unit [`_difference_unit`](@ref) gives, with
+no conversion, since the values it is drawn from are already in their figure's units;
+`nothing` for plain numbers.
 """
 _lead_quantity(::Nothing) = nothing
 function _lead_quantity(quantity::Quantity)
-    unit = iszero(quantity.offset) ? quantity.unit : TEMPERATURE_DIFFERENCE.unit
-    return Quantity(:lead, "Lead", unit, quantity.scale, 0.0; worse=:higher)
+    unit = _difference_unit(quantity)
+    return Quantity(:lead, "Lead", unit, unit, 1.0, 0.0, false, :higher)
 end

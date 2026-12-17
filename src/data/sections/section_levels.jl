@@ -119,15 +119,3 @@ function _section_xrange(profiles)
     span = high > low ? high - low : max(1.0, abs(high))
     return (low - 0.1 * span, high + 0.6 * span)
 end
-
-"""
-    _difference_unit(quantity) -> String
-
-Return the unit a difference of `quantity`'s shown values is written in: `K` for a
-temperature shown in degrees of a kelvin's size, as °C or K are; the unit it is shown in
-otherwise; none for plain numbers.
-"""
-_difference_unit(::Nothing) = ""
-function _difference_unit(quantity::Quantity)
-    return quantity.name === :temperature && quantity.scale == 1 ? "K" : quantity.unit
-end

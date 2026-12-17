@@ -73,6 +73,8 @@ end
         CalvanaPlots._column_worst(0:4, [NaN NaN 1.0 2.0], 2, :higher).values, [NaN 2.0]
     )
     @test CalvanaPlots._column_worst(0:2, [1.0 2.0], 5, :higher).values == [1.0 2.0]
+    # Kept as they are, a value that is not finite was drawn at an end of the range.
+    @test isequal(CalvanaPlots._column_worst(0:2, [Inf 2.0], 5, :higher).values, [NaN 2.0])
     @test isequal(
         CalvanaPlots._column_worst(0:4, [3.0 NaN 2.0 NaN], 2, :higher).values, [3.0 2.0]
     )

@@ -61,6 +61,16 @@ tree:
         controls.metric.i_selected[] = 1  # none
         @test all(isnan, Makie.to_value(plot.tile_values))
     end
+    @testset "in the engine's units, the metrics in K and the colour bar saying so" begin
+        kelvin = chipviewer(
+            chip, catalog; metrics=(temperature=[333.15, 363.15],), units=:engine
+        )
+        bar = only(filter(block -> block isa Makie.Colorbar, kelvin.figure.content))
+        @test bar.label[] == "Temperature (K)"
+        # The bar holds the range in single precision.
+        @test all(isapprox.(Tuple(bar.limits[]), (273.15, 393.15); atol=1e-4))
+        @test_throws "units is :si" chipviewer(chip, catalog; units=:si)
+    end
     @testset "the hint and the titles take the style's look" begin
         labels = filter(block -> block isa Makie.Label, figure.content)
         hint = only(filter(label -> startswith(label.text[], "drag:"), labels))

@@ -17,10 +17,11 @@ bar to its target's. `sankeyplot` returns the figure, the axis and the plot; giv
 `position`, such as `figure[1, 2]`, it draws there and returns the axis and the plot;
 `sankeyplot!` draws into an existing axis and returns the plot.
 
-- `sources[k]` flows into `targets[k]` with `weights[k]`, one entry per link, in the unit
-  `quantity` is shown in, such as W for [`POWER`](@ref), or plain numbers where it is
-  `nothing`. Names of any kind are compared as `string` writes them. A link whose weight is
-  zero is not drawn.
+- `sources[k]` flows into `targets[k]` with `weights[k]`, one entry per link, in the
+  figure's `units` of `quantity`, as [`Quantity`](@ref) says, `:plot`, the default, or
+  `:engine`, such as W for [`POWER`](@ref) in either; or plain numbers where it is
+  `nothing`. The names and the hover write the weights in that unit. Names of any kind are
+  compared as `string` writes them. A link whose weight is zero is not drawn.
 - **The columns** follow the links: a name nothing flows into is in the first, and any other
   one column right of the furthest name flowing into it. A link that crosses a column
   without stopping goes through a gap kept for it there, never over a bar.
@@ -46,8 +47,9 @@ one's column, from 0.
 
 - `DimensionMismatch` for `targets` or `weights` with not one per source.
 - `ArgumentError` for a weight that is negative or not finite, for links that go round in a cycle, for an `order`
-  other than `:given` or `:fewer_crossings`, and for a `quantity` that is not a
-  [`Quantity`](@ref) or does not add up, such as a temperature.
+  other than `:given` or `:fewer_crossings`, for a `quantity` that is not a
+  [`Quantity`](@ref) or does not add up, such as a temperature, and for `units` neither
+  `:plot` nor `:engine`.
 
 # Examples
 ```jldoctest
@@ -66,6 +68,8 @@ julia> plot.names[], plot.columns[]
 Makie.@recipe SankeyPlot (sources, targets, weights) begin
     "The `Quantity` of the weights, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the weights are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "The order of the bars in a column: `:given` or `:fewer_crossings`."
     order = :given
     "The size of the names written."
@@ -78,8 +82,8 @@ end
 Draw a [`sankeyplot`](@ref): each ribbon, then each bar, then each name.
 """
 function Makie.plot!(plot::SankeyPlot)
-    quantity = Makie.to_value(plot.quantity)
-    _check_sankey_quantity(quantity)
+    _check_sankey_quantity(Makie.to_value(plot.quantity))
+    quantity = _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
     style = _STYLE.sankeyplot
     layout = _sankey_layout(
         plot[1][], plot[2][], plot[3][]; order=Makie.to_value(plot.order), gaps=style.gaps
@@ -91,8 +95,9 @@ function Makie.plot!(plot::SankeyPlot)
     Makie.add_constant!(plot.attributes, :names, names)
     Makie.add_constant!(plot.attributes, :columns, columns[bars])
 
-    unit = quantity === nothing ? "" : " $(quantity.unit)"
-    amount(value) = "$(_short_number(value))$unit"
+    # Written short beside a bar, and long where a reader hovers it.
+    written(value) = _value_text(value, quantity, :short)
+    hovered(value) = _value_text(value, quantity, :long)
     palette = _group_colors()
     # The place of each of the first column's bars, by name number: its group colour.
     place = Dict(name => k for (k, name) in enumerate(findall(iszero, columns)))
@@ -103,7 +108,7 @@ function Makie.plot!(plot::SankeyPlot)
     # assumes the flows mix there.
     bar_color(name) =
         if haskey(place, name)
-            palette[mod1(place[name], length(palette))]
+            _group_color(palette, place[name])
         else
             Makie.to_color(style.bar_color)
         end
@@ -125,7 +130,8 @@ function Makie.plot!(plot::SankeyPlot)
         x1 = columns[ribbon.target] - edge(ribbon.target)
         xs = @. x0 + (x1 - x0) * steps
         upper = @. ribbon.from + (ribbon.to - ribbon.from) * rise
-        label = "$(names[ribbon.origin]) → $(names[ribbon.ending]): $(amount(ribbon.weight))"
+        link = "$(names[ribbon.origin]) → $(names[ribbon.ending])"
+        label = "$link: $(hovered(ribbon.weight))"
         Makie.band!(
             plot,
             Makie.Point2f.(xs, upper),
@@ -151,7 +157,11 @@ function Makie.plot!(plot::SankeyPlot)
             rectangles;
             color=bar_color(name),
             inspector_label=(_, _, _) -> join(
-                (names[name], "in $(amount(inflow[name]))", "out $(amount(outflow[name]))"),
+                (
+                    names[name],
+                    "in $(hovered(inflow[name]))",
+                    "out $(hovered(outflow[name]))",
+                ),
                 '\n',
             ),
         )
@@ -160,11 +170,13 @@ function Makie.plot!(plot::SankeyPlot)
     last_column = maximum(columns[bars]; init=0)
     labels = map(bars) do name
         balanced(name) &&
-            return "$(names[name])  $(amount(max(inflow[name], outflow[name])))"
+            return "$(names[name])  $(written(max(inflow[name], outflow[name])))"
         # As many digits as tell the two apart, so that the name says what the half-bars
         # show: in 100 W, out 100.4 W, not both 100 W.
-        written_in, written_out = _distinct_numbers(inflow[name], outflow[name])
-        return "$(names[name])  in $written_in$unit, out $written_out$unit"
+        written_in, written_out = _distinct_value_texts(
+            inflow[name], outflow[name], quantity, :short
+        )
+        return "$(names[name])  in $written_in, out $written_out"
     end
     Makie.add_constant!(plot.attributes, :labels, labels)
     for right in (false, true)

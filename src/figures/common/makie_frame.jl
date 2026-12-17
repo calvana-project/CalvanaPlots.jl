@@ -63,6 +63,16 @@ function _label_if_empty!(axis, name::Symbol, label)
 end
 
 """
+    _shown_quantity(plot) -> Union{Quantity,Nothing}
+
+Return the quantity `plot`'s values are, in the units it works in, as [`_in_units`](@ref)
+gives it from its `quantity` and `units`.
+"""
+function _shown_quantity(plot)
+    return _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
+end
+
+"""
     _drawn_time_unit(plot) -> Union{String,Nothing}
 
 Return the name of the unit `plot` draws time in, and `nothing` where it draws no time. A

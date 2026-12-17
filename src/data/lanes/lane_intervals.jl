@@ -103,12 +103,16 @@ Return `values`, one row per lane and one column per *Step* held from `edges[k]`
 `edges[k + 1]`, reduced to `columns` equal slices of their span where they have more
 *Steps* than that: each slice's worst value of each lane, the lowest where `worse` is
 `:lower` and the highest otherwise, `NaN` where it holds none that is finite. Fewer *Steps*
-are returned as they are. A *Step* counts in every slice it overlaps.
+are returned as they are, but for a value that is not finite, which becomes `NaN`. A *Step*
+counts in every slice it overlaps.
 """
 function _column_worst(
     edges::AbstractVector, values::AbstractMatrix, columns::Integer, worse::Symbol
 )
-    size(values, 2) <= columns && return (; edges=Float64.(edges), values=Float64.(values))
+    if size(values, 2) <= columns
+        kept = [isfinite(value) ? Float64(value) : NaN for value in values]
+        return (; edges=Float64.(edges), values=kept)
+    end
     first_time, last_time = Float64(first(edges)), Float64(last(edges))
     width = (last_time - first_time) / columns
     column_edges = [first_time + column * width for column in 0:columns]
@@ -140,9 +144,9 @@ end
 
 Return the groups of `run` that `selection` names, or the *Nodes* that part the chip, with
 their names and paths, and each group's line over the run's *Steps*, reduced as a
-`groupplot` reduces it, the run's start left out, in the unit `quantity` is shown in: one
-row per group and one column per *Step*, each held from `edges[k]` to `edges[k + 1]`, in
-seconds.
+`groupplot` reduces it, the run's start left out, in the unit `quantity` is shown in, as
+[`_run_group_series`](@ref) converts it: one row per group and one column per *Step*, each
+held from `edges[k]` to `edges[k + 1]`, in seconds.
 """
 function _run_lane_lines(run::ChipRun, selection, quantity::Quantity, reduction)
     (; members, names, paths) = _run_groups(run, selection)
@@ -151,7 +155,6 @@ function _run_lane_lines(run::ChipRun, selection, quantity::Quantity, reduction)
     # A temperature starts with the run's start, at time 0, which is no Step; a power
     # starts with its first Step, which begins at time 0.
     values = series.values[:, (series.from_start ? 2 : 1):end]
-    _to_shown_unit!(vec(values), quantity)
     edges = series.from_start ? series.times : [0.0; series.times]
     return (; names, paths, edges, values)
 end

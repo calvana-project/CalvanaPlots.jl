@@ -16,8 +16,8 @@
 Return each *Layer*'s value in a column, by position in `stack`: the mean of `values`, one
 per *Tile*, over the *Tiles* of the *Layer* that `region` crosses, each weighted by the
 *Area* it shares with `region`. `region` `nothing` takes the whole *Layer*, each *Tile*
-weighted by its *Area*. A *Tile* whose value is `NaN` is left out; a *Layer* with nothing
-left gets `NaN`.
+weighted by its *Area*. A *Tile* whose value is not finite is left out; a *Layer* with
+nothing left gets `NaN`.
 """
 function _column_values(
     stack::AbstractVector{LayerGeometry},
@@ -28,11 +28,9 @@ function _column_values(
         total, weight = 0.0, 0.0
         for (rect, tile) in zip(geometry.rects, geometry.tiles)
             value = values[tile]
-            isnan(value) && continue
+            isfinite(value) || continue
             shared =
                 region === nothing ? area(rect) : area(intersect(AARegion(rect), region))
-            # A Tile the region misses takes no part, even with an infinite value, which
-            # would make its zero weight a NaN.
             iszero(shared) && continue
             total += shared * value
             weight += shared
@@ -60,8 +58,8 @@ end
     _hottest_tile(stack::AbstractVector{LayerGeometry}, values::AbstractVector{<:Real})
         -> Int
 
-Return the *Tile* of largest value among those not held at a fixed temperature, `NaN`
-values left out; of several with that value, the first in `stack`'s order.
+Return the *Tile* of largest value among those not held at a fixed temperature, values
+that are not finite left out; of several with that value, the first in `stack`'s order.
 
 Throws `ArgumentError` where no such *Tile* has a value.
 """
@@ -71,7 +69,7 @@ function _hottest_tile(stack::AbstractVector{LayerGeometry}, values::AbstractVec
         geometry.fixed && continue
         for tile in geometry.tiles
             value = values[tile]
-            if !isnan(value) && value > largest
+            if isfinite(value) && value > largest
                 hottest, largest = tile, value
             end
         end

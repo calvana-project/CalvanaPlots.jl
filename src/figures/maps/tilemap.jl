@@ -7,7 +7,7 @@
     tilemap(layers::AbstractVector{LayerGeometry}, layer::Symbol; <keyword arguments>)
     tilemap(chip::CompiledChip, catalog::CompiledCatalog, layer::Symbol; <keyword arguments>)
     tilemap(run::ChipRun, chip::CompiledChip, layer::Symbol; moment=nothing, time=nothing,
-            quantity=TEMPERATURE, <keyword arguments>)
+            quantity=TEMPERATURE, units=:plot, <keyword arguments>)
     tilemap(position::GridPosition, args...; <keyword arguments>)
     tilemap!(axis, args...; <keyword arguments>)
 
@@ -30,6 +30,10 @@ beside an axis of the caller's. A *Layer* with no *Tile* draws an empty map.
   two equally near. The run's start is not one of its *Steps*. `chip` is the one the run
   was built on. The quantity is [`TEMPERATURE`](@ref), [`POWER`](@ref)
   or [`POWER_DENSITY`](@ref); other values are given with `color` and their `quantity`.
+- `units` is the system of units the map works in, as [`Quantity`](@ref) says: `:plot`,
+  the default, or `:engine`. The values given in `color`, a `colorrange` and the values
+  kept on the plot are in its unit of `quantity`, a temperature in °C or in K, and the
+  colour bar and the hover show it; a run's values are converted into it.
 
 # Colouring
 
@@ -39,6 +43,7 @@ package's style gives `quantity`, as [`stackplot3d`](@ref) does, with a colour b
 vector of categories, one per *Tile*, such as names, domains or `true` and `false`,
 `nothing` for a *Tile* in none, each taking a group colour in turn, sorted by name unless
 `categories` gives their order. A *Tile* with no value, or in no category, is light grey.
+Maps compared side by side take one range with [`linkcolors!`](@ref).
 
 The legend of categories is shown for as many as the package's style allows a legend,
 ten, and left out past them; `legend` set to `true` or `false` decides instead, and a
@@ -79,7 +84,7 @@ julia> stack = stack_geometry(
            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
        );
 
-julia> figure, axis, plot = tilemap(stack, :DIE; color=[318.15, 358.15],
+julia> figure, axis, plot = tilemap(stack, :DIE; color=[45.0, 85.0],  # in °C
                                    quantity=CalvanaPlots.TEMPERATURE);
 
 julia> plot.tile_colorrange[]  # the style's fixed range, in °C
@@ -95,8 +100,12 @@ Makie.@recipe TileMap (layers, layer) begin
     colorrange = Makie.automatic
     "The `Quantity` the values are, such as `TEMPERATURE`, or `nothing` for plain numbers."
     quantity = nothing
+    "The units the values are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    units = :plot
     "Whether the colours span the range of the values of the *Tiles* drawn."
     relative = false
+    "The lowest and highest values of the plots linked by `linkcolors!`, or `nothing`."
+    linked_span = nothing
     "The order categories take colours in; left out, sorted by name."
     categories = nothing
     "Whether the legend of categories is shown; left out, where they are few enough."
@@ -135,50 +144,19 @@ function Makie.plot!(plot::TileMap)
     stack, name = plot[1][], plot[2][]
     geometry = _named_layer(stack, name)
     counts = _tile_counts(stack)
-    color = Makie.to_value(plot.color)
-    kind = _color_kind(color)
     # The compute graph is lazy and wraps what it throws in an exception of its own, so the
     # values given are checked here first, to fail in the call that gave them.
     _check_quantity(Makie.to_value(plot.quantity))
-    kind === :values && _tile_values(color, counts)
-    kind === :categories && _check_categories(color, counts)
+    _check_units(Makie.to_value(plot.units))
+    _check_tile_color(Makie.to_value(plot.color), counts)
     _group_members(Makie.to_value(plot.groups), counts.ntiles)
     scale = _map_scale(geometry, Makie.to_value(plot.metres_per_unit)).factor
-    map!(plot.attributes, [:color, :quantity], :tile_values) do color, quantity
-        _color_kind(color) === kind || throw(
-            ArgumentError("`color` changed kind after the plot was made; make a new plot"),
-        )
-        kind === :values || return nothing
-        _check_quantity(quantity)
-        return _to_shown_unit!(_tile_values(color, counts), quantity)
-    end
-    map!(
-        plot.attributes, [:tile_values, :colorrange, :quantity, :relative], :tile_colorrange
-    ) do values, given, quantity, relative
-        values === nothing && return (0.0, 1.0)
-        given = given isa Makie.Automatic ? nothing : given
-        return _color_range(values, unique(geometry.tiles), given, quantity, relative)
-    end
-    map!(plot.attributes, [:colormap, :quantity], :tile_colormap) do colormap, quantity
-        return something(colormap, _look(quantity).colormap)
-    end
-    map!(
-        plot.attributes, [:color, :tile_values, :categories, :nan_color], :vertex_colors
-    ) do color, values, order, nan_color
-        per_rect = if kind === :values
-            values[geometry.tiles]
-        elseif kind === :categories
-            _check_categories(color, counts)
-            (; indices) = _category_order(color, order)
-            palette = _group_colors()
-            [
-                k == 0 ? Makie.to_color(nan_color) : palette[mod1(k, length(palette))]
-                for k in indices[geometry.tiles]
-            ]
-        else
-            fill(Makie.to_color(color), length(geometry.rects))
-        end
-        return repeat(per_rect; inner=4)
+    # The colour range spans the Tiles of this Layer alone.
+    Makie.add_constant!(plot.attributes, :map_tiles, unique(geometry.tiles))
+    _color_tiles!(plot, counts, :map_tiles)
+    map!(plot.attributes, [:tile_colors], :vertex_colors) do colors
+        colors isa AbstractVector || return fill(colors, 4 * length(geometry.rects))
+        return repeat(colors[geometry.tiles]; inner=4)
     end
     isempty(geometry.rects) && return plot
     Makie.mesh!(
@@ -190,26 +168,10 @@ function Makie.plot!(plot::TileMap)
         colorrange=plot.tile_colorrange,
         nan_color=plot.nan_color,
         shading=Makie.NoShading,
-        inspector_label=(_, vertex, _) -> _map_label(plot, geometry, (vertex - 1) ÷ 4 + 1),
+        inspector_label=(_, vertex, _) -> _tile_hover(plot, geometry, (vertex - 1) ÷ 4 + 1),
     )
     _plot_map_outlines!(plot, geometry, scale, counts.ntiles)
     return plot
-end
-
-"""
-    _map_label(plot::TileMap, geometry::LayerGeometry, rect::Integer) -> String
-
-Return what hovering the `rect`-th rectangle of a map shows: its *Tile*, its *Layer*, its
-*Leaf*, and its value or its category.
-"""
-function _map_label(plot, geometry::LayerGeometry, rect::Integer)
-    color = Makie.to_value(plot.color)
-    _color_kind(color) === :categories || return _tile_label(
-        geometry, rect, Makie.to_value(plot.tile_values), Makie.to_value(plot.quantity)
-    )
-    category = color[geometry.tiles[rect]]
-    name = category === nothing ? "none" : _category_name(category)
-    return _tile_label(geometry, rect, nothing, nothing) * "\ncategory " * name
 end
 
 """
@@ -224,32 +186,6 @@ function _named_layer(stack::AbstractVector{LayerGeometry}, name::Symbol)
     names = join((repr(geometry.name) for geometry in stack), ", ")
     return throw(
         ArgumentError("the chip has no Layer $(repr(name)); its Layers are $names")
-    )
-end
-
-"""
-    _color_kind(color) -> Symbol
-
-Return how `color` colours a map: `:values` for a vector of numbers, `:categories` for any
-other vector, `true` and `false` among them, `:one` for one colour.
-"""
-_color_kind(::AbstractVector{Bool}) = :categories
-_color_kind(::AbstractVector{<:Real}) = :values
-_color_kind(::AbstractVector) = :categories
-_color_kind(_) = :one
-
-"""
-    _check_categories(categories::AbstractVector, counts)
-
-Throw `DimensionMismatch` for `categories` with not one per *Tile* of the chip.
-"""
-function _check_categories(categories::AbstractVector, counts::NamedTuple)
-    length(categories) == counts.ntiles && return nothing
-    return throw(
-        DimensionMismatch(
-            "$(length(categories)) categories for a chip of $(counts.ntiles) Tiles; " *
-            "expected one per Tile, `nothing` for a Tile in none",
-        ),
     )
 end
 
@@ -516,11 +452,14 @@ function _map_arguments(
     moment=nothing,
     time=nothing,
     quantity::Quantity=TEMPERATURE,
+    units=:plot,
     kwargs...,
 )
     moment = _resolve_moment(moment, time, Simulation.times(run))
-    color = _map_values(run, chip, quantity, moment)
-    return _map_arguments(chip, run.catalog, layer; color, quantity, kwargs...)
+    color = _to_shown_unit!(
+        _map_values(run, chip, quantity, moment), _in_units(quantity, units)
+    )
+    return _map_arguments(chip, run.catalog, layer; color, quantity, units, kwargs...)
 end
 
 """
@@ -556,16 +495,14 @@ function _add_to_key!(parts, plot::TileMap, axis)
     color = Makie.to_value(plot.color)
     kind = _color_kind(color)
     if kind === :values
-        label = _axis_label(Makie.to_value(plot.quantity))
+        label = _axis_label(_shown_quantity(plot))
         parts.colorbar[] === nothing && (parts.colorbar[] = (; plot, label))
     elseif kind === :categories
         (; names) = _category_order(color, Makie.to_value(plot.categories))
         _shows_legend(Makie.to_value(plot.legend), length(names)) || return nothing
         palette = _group_colors()
         for (k, name) in enumerate(names)
-            push!(
-                parts.elements, Makie.PolyElement(; color=palette[mod1(k, length(palette))])
-            )
+            push!(parts.elements, Makie.PolyElement(; color=_group_color(palette, k)))
             push!(parts.labels, name)
         end
     end
