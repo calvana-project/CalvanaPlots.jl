@@ -152,3 +152,22 @@ end
     @test label([NaN, 3.0]) == "Tile 1, DIE\nno Leaf\nTemperature none"
     @test label([85.04, 3.0]) == "Tile 1, DIE\nno Leaf\nTemperature 85.04 °C"
 end
+
+@testset "a value not finite beside a finite one, in decimals, is written, not thrown" begin
+    # The cap on decimals took the logarithm of an infinite value: an InexactError.
+    @test _distinct_value_texts(NaN, 1.0, nothing; digits=(; digits=0)) == ("NaN", "1")
+    @test _distinct_value_texts(Inf, 2.0, CalvanaPlots.POWER; digits=(; digits=0)) ==
+        ("Inf W", "2 W")
+    @test _distinct_value_texts(Inf, 1.0, nothing) == ("Inf", "1")
+    @test _distinct_value_texts(Inf, Inf, nothing) == ("Inf", "Inf")
+end
+
+@testset "decimals stop at 8 significant digits of the larger, as it is shown" begin
+    # Nine would tell these two apart: 1.00000000 and 1.00000002.
+    @test _distinct_value_texts(1.0, 1.00000002, nothing; digits=(; digits=0)) ==
+        ("1.0000000", "1.0000000")
+    # Counted on the raw value, 2e-5, it would be 12 decimals, not 6 of 20 µW.
+    @test _distinct_value_texts(
+        2e-5, 2.000000032e-5, CalvanaPlots.POWER; digits=(; digits=0)
+    ) == ("20.000000 µW", "20.000000 µW")
+end
