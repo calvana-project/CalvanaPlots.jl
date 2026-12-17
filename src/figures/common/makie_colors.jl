@@ -37,6 +37,8 @@ range spans. The outputs:
   colour in the order [`_category_order`](@ref) gives, and `nan_color` for a *Tile* in
   none; or the one colour given.
 
+It gives `plot` its link group too, as [`_keep_link_group!`](@ref) does.
+
 `color` keeps the kind it had when the plot was made: a later `color` of another kind
 throws `ArgumentError` naming both, where the graph resolves it.
 """
@@ -92,6 +94,7 @@ function _color_tiles!(plot, counts, drawn::Symbol)
         none = Makie.to_color(nan_color)
         return [k == 0 ? none : _group_color(palette, k) for k in indices]
     end
+    _keep_link_group!(plot)
     return nothing
 end
 
@@ -142,11 +145,65 @@ end
 """
     _LINKED_ATTRIBUTES
 
-The attributes a plot keeps for [`linkcolors!`](@ref) to link its colours: `value_span`,
-the span of the values it colours, an output; `linked_span`, the span it colours over once
-linked, which it takes; and `quantity` and `units`, what its values are.
+The attributes a plot keeps for [`linkcolors!`](@ref) to link its colours: `link_group`,
+the cell holding the plots it is linked with, as [`_keep_link_group!`](@ref) gives it;
+`value_span`, the span of the values it colours, an output; `linked_span`, the span it
+colours over once linked, which it takes; and `quantity` and `units`, what its values are.
 """
-const _LINKED_ATTRIBUTES = (:value_span, :linked_span, :quantity, :units)
+const _LINKED_ATTRIBUTES = (:link_group, :value_span, :linked_span, :quantity, :units)
+
+"""
+    _LinkCell
+
+The changeable cell a plot keeps its link group in, as its constant attribute
+`link_group`: `group`, the plots it is linked with, held weakly, so that a plot deleted from
+its figure leaves no reference behind in the plots linked with it; and `listened`, whether
+[`linkcolors!`](@ref) listens to the plot already.
+"""
+mutable struct _LinkCell
+    "The plots linked together, this one included, each held weakly."
+    group::Vector{WeakRef}
+    "Whether the plot's `value_span` is listened to, which it is once linked."
+    listened::Bool
+end
+
+"""
+    _keep_link_group!(plot)
+
+Give `plot`, which keeps `value_span` and `linked_span`, what [`linkcolors!`](@ref) links
+it by, from when it is made: a constant attribute `link_group`, a [`_LinkCell`](@ref)
+holding its link group, the plots it is linked with, at first itself alone.
+"""
+function _keep_link_group!(plot)
+    Makie.add_constant!(plot.attributes, :link_group, _LinkCell([WeakRef(plot)], false))
+    return nothing
+end
+
+"""
+    _listen_for_link!(plot)
+
+Listen to `plot`'s `value_span`, once whatever the number of calls: when its values change,
+the listener works the range of its link group out again, finding the group through the
+plot's cell when it fires, so that a group merged later is the one it finds.
+"""
+function _listen_for_link!(plot)
+    cell = _link_cell(plot)
+    cell.listened && return nothing
+    # Listened only once linked: a listener makes the plot's colours resolve at every
+    # change, where an unlinked plot resolves them when they are read.
+    listener = Makie.on(_ -> _relink!(cell.group), plot.attributes[:value_span])
+    push!(plot.deregister_callbacks, listener)
+    cell.listened = true
+    return nothing
+end
+
+"""
+    _Linkable
+
+What [`linkcolors!`](@ref) takes: a plot, or what a figure returns, a figure with its
+axis and plot or an axis with its plot.
+"""
+const _Linkable = Union{Makie.AbstractPlot,Makie.FigureAxisPlot,Makie.AxisPlot}
 
 """
     linkcolors!(plot, plots...)
@@ -154,23 +211,28 @@ const _LINKED_ATTRIBUTES = (:value_span, :linked_span, :quantity, :units)
 Link the colour ranges of `plot` and `plots`, as Makie's `linkaxes!` links axes: each then
 spans the values of them all, and keeps doing so as any of them changes, so that one colour
 is one value in every plot and their colour bars agree. Use it for maps compared side by
-side, or a dashboard's views of one quantity.
+side, or a dashboard's views of one quantity. Each is a plot, or what a figure returns,
+whose plot is linked.
 
-It links any plot that colours by value through a range and keeps the attributes it reads
-for it, as [`tilemap`](@ref), [`stackplot3d`](@ref) and [`laneplot`](@ref) do: the span of
-its values, as an output `value_span`; the span it colours over once linked, as an
+It links the plots of [`tilemap`](@ref), [`stackplot3d`](@ref) and [`laneplot`](@ref), and
+any plot that keeps what it reads, as they do: a link group, from when it is made; the span
+of its values, as an output `value_span`; the span it colours over once linked, as an
 attribute `linked_span`; and its `quantity` and `units`.
 
+- **Linking is transitive**: a plot linked with `b` and then `b` with `c` gives the three
+  one range, and linking a plot of one group with a plot of another joins both groups.
 - The range spanned is each plot's own rule, over the values of them all: symmetric about
   zero for a margin or a difference, and the style's fixed range, unchanged, for a
   quantity that has one, such as a temperature, unless `relative` is set.
 - A plot given a `colorrange` keeps it; its values still count in the others' range.
 - A plot coloured by categories or in one colour, and lanes with no value behind them, add
   no values.
+- A plot deleted from its figure adds none either, and the others no longer change it.
 
-Throws `ArgumentError` for a plot that keeps none of those attributes, naming the plot and
-what it lacks, and for plots whose values are not of one quantity in one system of units,
-as each is when linked.
+Throws `ArgumentError` for a plot that does not keep those attributes, such as Makie's own
+`heatmap`, naming the plots that can be linked and what it lacks, and for plots whose
+values are not of one quantity in one system of units, as each is when linked, the plots
+already linked with them included.
 
 # Examples
 ```jldoctest
@@ -194,25 +256,90 @@ julia> before.tile_colorrange[], after.tile_colorrange[]  # one range, 1 to 6 W
 ((1.0, 6.0), (1.0, 6.0))
 ```
 """
-function linkcolors!(plot::Makie.AbstractPlot, plots::Makie.AbstractPlot...)
-    every = (plot, plots...)
-    foreach(_check_linkable, every)
-    shown = [_shown_quantity(each) for each in every]
+function linkcolors!(plot::_Linkable, plots::_Linkable...)
+    given = map(_linked_plot, (plot, plots...))
+    foreach(_check_linkable, given)
+    group = _merged_group(given)
+    shown = [_shown_quantity(each) for each in _drawn_members(group)]
     all(==(first(shown)), shown) || throw(
         ArgumentError(
             "linked plots show one quantity in one system of units; these show " *
             join(unique(_quantity_name.(shown)), ", ", " and "),
         ),
     )
-    function link()
-        (; low, high) = _joined_span(_spans(every))
-        foreach(each -> (each.linked_span = (low, high)), every)
-        return nothing
+    for each in _drawn_members(group)
+        _link_cell(each).group = group
+        _listen_for_link!(each)
     end
-    for each in every
-        Makie.on(_ -> link(), each.attributes[:value_span])
+    _relink!(group)
+    return nothing
+end
+
+"""
+    _linked_plot(given) -> Makie.AbstractPlot
+
+Return the plot [`linkcolors!`](@ref) links for `given`: a plot itself, and the plot of
+what a figure returns.
+"""
+_linked_plot(plot::Makie.AbstractPlot) = plot
+_linked_plot(drawn::Union{Makie.FigureAxisPlot,Makie.AxisPlot}) = drawn.plot
+
+"""
+    _link_cell(plot) -> _LinkCell
+
+Return the cell holding `plot`'s link group, as [`_keep_link_group!`](@ref) gave it.
+"""
+_link_cell(plot) = Makie.to_value(plot.link_group)
+
+"""
+    _merged_group(plots) -> Vector{WeakRef}
+
+Return one link group holding every plot of the groups of `plots`, each once, in the order
+met, and none deleted from its figure.
+"""
+function _merged_group(plots)
+    merged = WeakRef[]
+    for plot in plots, member in _drawn_members(_link_cell(plot).group)
+        any(ref -> ref.value === member, merged) || push!(merged, WeakRef(member))
     end
-    link()
+    return merged
+end
+
+"""
+    _drawn_members(group::Vector{WeakRef}) -> Vector{Any}
+
+Return the plots of the link group `group` still drawn in a figure, as
+[`_in_figure`](@ref) tells, in its order: a plot deleted, or gone, is left out.
+"""
+function _drawn_members(group::Vector{WeakRef})
+    return Any[ref.value for ref in group if ref.value !== nothing && _in_figure(ref.value)]
+end
+
+"""
+    _in_figure(plot) -> Bool
+
+Return whether `plot` is still drawn: held by the scene or the plot it was drawn into, and
+that one in turn, up to a scene. A plot deleted from its axis is not.
+"""
+function _in_figure(plot)
+    parent = plot.parent
+    holds = parent isa Makie.Scene || parent isa Makie.AbstractPlot
+    holds && any(child -> child === plot, parent.plots) || return false
+    return parent isa Makie.Scene || _in_figure(parent)
+end
+
+"""
+    _relink!(group::Vector{WeakRef})
+
+Give every plot of the link group `group` still drawn the span of all their values as the
+span it colours over, its `linked_span`; nothing for a plot alone in its group.
+"""
+function _relink!(group::Vector{WeakRef})
+    length(group) > 1 || return nothing
+    drawn = _drawn_members(group)
+    isempty(drawn) && return nothing
+    (; low, high) = _joined_span(_spans(drawn))
+    foreach(each -> (each.linked_span = (low, high)), drawn)
     return nothing
 end
 
@@ -220,8 +347,8 @@ end
     _check_linkable(plot)
 
 Throw `ArgumentError` for a `plot` that lacks one of the attributes
-[`linkcolors!`](@ref) reads and sets, [`_LINKED_ATTRIBUTES`](@ref), naming the plot's
-function and the attributes it lacks.
+[`linkcolors!`](@ref) reads and sets, [`_LINKED_ATTRIBUTES`](@ref), naming the plots that
+keep them, the plot's function and the attributes it lacks.
 """
 function _check_linkable(plot)
     lacking = [name for name in _LINKED_ATTRIBUTES if !haskey(plot, name)]
@@ -230,7 +357,8 @@ function _check_linkable(plot)
         ArgumentError(
             "linkcolors! links plots that colour by value and keep " *
             join(_LINKED_ATTRIBUTES, ", ", " and ") *
-            "; $(Makie.plotfunc(plot)) keeps no " *
+            ", as those of tilemap, stackplot3d and laneplot do; " *
+            "$(Makie.plotfunc(plot)) keeps no " *
             join(lacking, ", ", " or "),
         ),
     )

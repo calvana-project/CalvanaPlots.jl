@@ -93,17 +93,21 @@ end
     end
 end
 
-@testset "a plot keeping no span of its values is refused, by ArgumentError" begin
+@testset "a plot keeping no link group is refused, by ArgumentError" begin
     # It was a MethodError: only three figures, listed by type, were linked.
     message =
-        "linkcolors! links plots that colour by value and keep value_span, " *
-        "linked_span, quantity and units; timeplot keeps no value_span or linked_span"
+        "linkcolors! links plots that colour by value and keep link_group, value_span, " *
+        "linked_span, quantity and units, as those of tilemap, stackplot3d and laneplot " *
+        "do; timeplot keeps no link_group, value_span or linked_span"
     @test_throws message linkcolors!(
         map_of([1.0, 2.0]), timeplot([0.0, 1.0], [1.0, 2.0]).plot
     )
-    @test_throws "lines keeps no value_span, linked_span, quantity or units" linkcolors!(
-        Makie.lines([0.0, 1.0], [1.0, 2.0]).plot
-    )
+    lacking = "lines keeps no link_group, value_span, linked_span, quantity or units"
+    @test_throws lacking linkcolors!(Makie.lines([0.0, 1.0], [1.0, 2.0]).plot)
+    @testset "Makie's own heatmap, though it colours by value" begin
+        heatmap = Makie.heatmap([1.0 2.0; 3.0 4.0]).plot
+        @test_throws "heatmap keeps no link_group" linkcolors!(map_of([1.0, 2.0]), heatmap)
+    end
 end
 
 # A plot of no figure of the package's that keeps the attributes linkcolors! reads.
@@ -114,6 +118,7 @@ Makie.@recipe SpanKeeper (values,) begin
 end
 function Makie.plot!(plot::SpanKeeper)
     map!(CalvanaPlots._value_span, plot.attributes, [:values], :value_span)
+    CalvanaPlots._keep_link_group!(plot)
     return plot
 end
 
@@ -126,4 +131,61 @@ end
     linkcolors!(a, kept)
     @test a.tile_colorrange[] == (1.0, 40.0)
     @test kept.linked_span[] == (1.0, 40.0)
+end
+
+@testset "linking is transitive: a with b, then b with c, gives the three one range" begin
+    a, b, c = map_of([1.0, 2.0]), map_of([10.0, 20.0]), map_of([100.0, 200.0])
+    linkcolors!(a, b)
+    linkcolors!(b, c)
+    # The first link was lost to the second: a kept (1, 20), b and c (10, 200).
+    @test a.tile_colorrange[] == b.tile_colorrange[] == c.tile_colorrange[] == (1.0, 200.0)
+    c.color = [100.0, 300.0]
+    @test a.tile_colorrange[] == (1.0, 300.0)
+    @testset "linking a plot of one group with one of another joins both groups" begin
+        d, e = map_of([0.5, 1.0]), map_of([2.0, 3.0])
+        linkcolors!(d, e)
+        linkcolors!(e, a)
+        @test d.tile_colorrange[] == c.tile_colorrange[] == (0.5, 300.0)
+        e.color = [2.0, 400.0]
+        @test b.tile_colorrange[] == (0.5, 400.0)
+    end
+end
+
+@testset "a plot deleted from its figure adds no values to its group" begin
+    a, b = map_of([1.0, 2.0]), map_of([10.0, 20.0])
+    figure, axis, c = tilemap(LINK_STACK, :DIE; color=[100.0, 200.0])
+    linkcolors!(a, b, c)
+    @test a.tile_colorrange[] == (1.0, 200.0)
+    delete!(axis, c)
+    a.color = [1.0, 3.0]
+    @test a.tile_colorrange[] == b.tile_colorrange[] == (1.0, 20.0)
+end
+
+"""
+    linked_and_dropped(a) -> WeakRef
+
+Link `a` with a map made here, drop that map's figure, and return a weak reference to the
+map, to see whether anything of `a`'s keeps it.
+"""
+@noinline function linked_and_dropped(a)
+    dropped = map_of([5.0, 6.0])
+    linkcolors!(a, dropped)
+    return WeakRef(dropped)
+end
+
+@testset "a plot linked and then dropped is let go by the plots linked with it" begin
+    # Every plot's listener held every plot it was linked with.
+    a = map_of([1.0, 2.0])
+    dropped = linked_and_dropped(a)
+    Makie.current_figure!(nothing)
+    GC.gc(true)
+    @test dropped.value === nothing
+end
+
+@testset "what a figure returns is linked as its plot" begin
+    a = tilemap(LINK_STACK, :DIE; color=[1.0, 2.0])
+    b = tilemap(Makie.Figure()[1, 1], LINK_STACK, :DIE; color=[3.0, 6.0])
+    @test a isa Makie.FigureAxisPlot && b isa Makie.AxisPlot
+    linkcolors!(a, b)
+    @test a.plot.tile_colorrange[] == b.plot.tile_colorrange[] == (1.0, 6.0)
 end

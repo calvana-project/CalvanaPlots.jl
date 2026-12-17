@@ -277,7 +277,8 @@ temperature in decimals, `85 °C`, a difference in significant digits, `0.14 K`,
 after its prefix, `86 mW`.
 
 Maps or other plots compared by colour take one colour range with [`linkcolors!`](@ref), as
-Makie's `linkaxes!` gives axes one span.
+Makie's `linkaxes!` gives axes one span. Linking is transitive: maps `a` and `b` linked,
+then `b` and `c`, take one range, the three of them.
 
 ## One look for every figure
 
