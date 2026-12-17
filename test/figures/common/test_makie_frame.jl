@@ -132,3 +132,34 @@ end
         @test !CalvanaPlots._keyed(own)
     end
 end
+
+@testset "a ! form makes no key beside the caller's axis: sectionplot!" begin
+    figure = Makie.Figure()
+    own = Makie.Axis(figure[1, 1])
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1))],
+        [1],
+        [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+    )
+    sectionplot!(own, stack; profiles=["a" => [300.0]])
+    @test !CalvanaPlots._keyed(own)
+    @test !any(block -> block isa Makie.Legend, figure.content)
+end
+
+@testset "every ! form refuses a wrong legend before drawing, in any axis" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1))],
+        [1],
+        [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+    )
+    message = "legend is :yes; expected true, false or nothing"
+    for draw! in (
+        axis -> sweepplot!(axis, [1.0, 2.0], [5.0, 6.0]; legend=:yes),
+        axis -> sectionplot!(axis, stack; legend=:yes),
+        axis -> tilemap!(axis, stack, :DIE; color=[1.0], legend=:yes),
+    )
+        axis = Makie.Axis(Makie.Figure()[1, 1])
+        @test_throws message draw!(axis)
+        @test isempty(axis.scene.plots)
+    end
+end

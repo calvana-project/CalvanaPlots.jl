@@ -719,35 +719,36 @@ end
 """
     _add_to_key!(parts, plot::LanePlot, axis)
 
-Add to the key of `axis` the parts of every set of lanes in it, once, where `plot` is the
-first of them: a colour bar of the value behind the lanes, labelled by its quantity, read
-from the first set that draws one, where the key has none yet; and the categories drawn,
-each once, by a bar of its colour, outlined where the bars are, of each set whose `legend`
-asks for them, as [`_shows_legend`](@ref) decides for its own categories.
+Add to the key of `axis` the parts of `plot`: a colour bar of the value behind its lanes,
+labelled by its quantity, where it draws one and the key has none yet; and its categories,
+each by a bar of its colour, outlined where the bars are, where its `legend` asks for them,
+as [`_shows_legend`](@ref) decides, a category an earlier set of lanes in the axis named
+already being left out.
 """
 function _add_to_key!(parts, plot::LanePlot, axis)
-    every = [each for each in axis.scene.plots if each isa LanePlot]
-    plot === first(every) || return nothing
-    behind = findfirst(each -> Makie.to_value(each.background_values) !== nothing, every)
-    if behind !== nothing && parts.colorbar[] === nothing
-        shown = every[behind]
+    if Makie.to_value(plot.background_values) !== nothing && parts.colorbar[] === nothing
         parts.colorbar[] = (;
-            colormap=Makie.to_value(shown.colormap),
-            limits=Makie.to_value(shown.colorrange),
-            label=_axis_label(Makie.to_value(shown.quantity)),
+            colormap=Makie.to_value(plot.colormap),
+            limits=Makie.to_value(plot.colorrange),
+            label=_axis_label(Makie.to_value(plot.quantity)),
         )
     end
-    seen = String[]
-    for each in every
-        named = Makie.to_value(each.legend_labels)
-        _shows_legend(Makie.to_value(each.legend), length(named)) || continue
-        outlined = Makie.to_value(each.outlined)
-        for ((_, color), label) in zip(Makie.to_value(each.legend_colors), named)
-            label in seen && continue
-            push!(seen, label)
-            push!(parts.labels, label)
-            push!(parts.elements, _lane_element(color, outlined))
-        end
+    named = Makie.to_value(plot.legend_labels)
+    _shows_legend(Makie.to_value(plot.legend), length(named)) || return nothing
+    earlier = [
+        label for each in axis.scene.plots if each isa LanePlot &&
+            each !== plot &&
+            _DRAWN[each] < _DRAWN[plot] &&
+            _shows_legend(
+                Makie.to_value(each.legend), length(Makie.to_value(each.legend_labels))
+            ) for label in Makie.to_value(each.legend_labels)
+    ]
+    outlined = Makie.to_value(plot.outlined)
+    for ((_, color), label) in zip(Makie.to_value(plot.legend_colors), named)
+        label in earlier && continue
+        push!(earlier, label)
+        push!(parts.labels, label)
+        push!(parts.elements, _lane_element(color, outlined))
     end
     return nothing
 end

@@ -207,7 +207,20 @@ end
         labels = [
             entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
         ]
-        @test labels[1:2] == ["average", "peak"]
+        # The first ranking's dots and limits, then each run compared against, once, in the
+        # order drawn above: four unnamed, the one named, and this one.
+        @test labels == [
+            "average",
+            "peak",
+            "average limit",
+            "peak limit",
+            "previous run",
+            "previous run",
+            "previous run",
+            "previous run",
+            "before the fix",
+            "previous run",
+        ]
     end
     @testset "a row the first does not have is left out, with a warning" begin
         @test_logs (:warn, r"NPU") rankplot!(

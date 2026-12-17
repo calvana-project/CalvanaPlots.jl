@@ -489,15 +489,44 @@ end
 """
     _add_to_key!(parts, plot::RankPlot, axis)
 
-Add to the key of `axis` the entries of the rankings in it, once, where `plot` is the first
-of them and its `legend` asks for them, as [`_shows_legend`](@ref) decides for their count:
-each dot of the first by its marker, each limit it draws by its dotted mark and its dot's
-marker, its reference, where it draws one, by a dotted line named by its `reference_label`,
-and each run compared against by its translucent dot and dashed line, named by its `label`.
+Add to the key of `axis` the entries of `plot`, where the first ranking in the axis shows
+its legend, as [`_shows_legend`](@ref) decides for the entries of every ranking there: for
+the first, each dot by its marker, each limit it draws by its dotted mark and its dot's
+marker, and its reference, where it draws one, by a dotted line named by its
+`reference_label`; for a run compared against, its translucent dot and dashed line, named
+by its `label`.
 """
 function _add_to_key!(parts, plot::RankPlot, axis)
     rankings = [each for each in axis.scene.plots if each isa RankPlot]
-    plot === first(rankings) || return nothing
+    leader = first(rankings)
+    own = _ranking_entries(leader)
+    count = length(own.labels) + length(rankings) - 1
+    _shows_legend(Makie.to_value(leader.legend), count) || return nothing
+    if plot === leader
+        append!(parts.elements, own.elements)
+        append!(parts.labels, own.labels)
+    else
+        faint = _faint(_ranking_color(leader))
+        push!(
+            parts.elements,
+            [
+                Makie.LineElement(; color=faint, linestyle=_STYLE.compared_linestyle),
+                Makie.MarkerElement(; marker=:circle, color=faint),
+            ],
+        )
+        push!(parts.labels, Makie.to_value(plot.label))
+    end
+    return nothing
+end
+
+"""
+    _ranking_entries(plot::RankPlot) -> @NamedTuple{elements::Vector{Any}, labels::Vector{String}}
+
+Return the legend entries of a ranking drawn first in its axis: each dot by its marker, each
+limit it draws by its dotted mark and its dot's marker, and its reference, where it draws
+one, by a dotted line named by its `reference_label`.
+"""
+function _ranking_entries(plot)
     color = _ranking_color(plot)
     dots = Makie.to_value(plot.dots)
     elements, labels = Any[], String[]
@@ -535,19 +564,5 @@ function _add_to_key!(parts, plot::RankPlot, axis)
         push!(elements, Makie.LineElement(; color, linestyle=_STYLE.reference_linestyle))
         push!(labels, Makie.to_value(plot.reference_label))
     end
-    for compared in Iterators.drop(rankings, 1)
-        faint = _faint(color)
-        push!(
-            elements,
-            [
-                Makie.LineElement(; color=faint, linestyle=_STYLE.compared_linestyle),
-                Makie.MarkerElement(; marker=:circle, color=faint),
-            ],
-        )
-        push!(labels, Makie.to_value(compared.label))
-    end
-    _shows_legend(Makie.to_value(plot.legend), length(labels)) || return nothing
-    append!(parts.elements, elements)
-    append!(parts.labels, labels)
-    return nothing
+    return (; elements, labels)
 end

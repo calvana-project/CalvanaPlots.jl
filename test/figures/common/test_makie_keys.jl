@@ -95,6 +95,8 @@ end
     labels_bottom = drawn_area(axis).origin[2] - axis.layoutobservables.protrusions[].bottom
     @test legend_top <= labels_bottom
     @test drawn_area(legend).widths[1] <= drawn_area(axis).widths[1]
+    layouts = filter(block -> block isa Makie.GridLayout, Makie.contents(figure.layout))
+    @test length(layouts) == 1  # the key below the axis, none beside it
     @testset "at exactly the limit, it stands beside the axis" begin
         limit = CalvanaPlots._STYLE.legend_max_entries
         beside = timeplot([1.0, 2.0], rand(limit, 2); legend=true).axis
@@ -182,4 +184,80 @@ end
         ] == ["fft", "power"]
         @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
     end
+end
+
+@testset "the shared key follows the order the figures were drawn in" begin
+    figure, axis, _ = timeplot([0.0, 2.0], [1.0 2.0]; names=["T1"])
+    laneplot!(axis, ["c"], [0.0], [1.0], ["L1"])
+    timeplot!(axis, [0.0, 2.0], [1.0 2.0]; names=["T2"])
+    laneplot!(axis, ["d"], [0.0], [1.0], ["L2"])
+    labels() =
+        [entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]]
+    @test labels() == ["T1", "L1", "T2", "L2"]
+    @testset "across a second value axis" begin
+        figure, axis, _ = timeplot(
+            [0.0, 2.0], [300.0 310.0]; names=["T1"], quantity=CalvanaPlots.TEMPERATURE
+        )
+        timeplot!(axis, [0.0, 2.0], [1.0 2.0]; names=["P"], quantity=CalvanaPlots.POWER)
+        timeplot!(
+            axis, [0.0, 2.0], [305.0 315.0]; names=["T2"], quantity=CalvanaPlots.TEMPERATURE
+        )
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["T1", "P", "T2"]
+    end
+end
+
+@testset "the shared key keeps the first colour bar, and a lane category once" begin
+    temperature = ([0.0, 1.0, 2.0], [40.0 60.0])
+    figure, axis, _ = laneplot(
+        ["c"],
+        [0.0],
+        [1.0],
+        ["fft"];
+        background=temperature,
+        quantity=CalvanaPlots.TEMPERATURE,
+    )
+    laneplot!(
+        axis,
+        ["d"],
+        [0.0],
+        [1.0],
+        ["fft"];
+        background=([0.0, 1.0, 2.0], [0.0 1.0]),
+        quantity=CalvanaPlots.POWER,
+    )
+    @test CalvanaPlots._key_piece(axis, Makie.Colorbar).label[] == "Temperature (°C)"
+    @test [entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]] == ["fft"]
+    @testset "and a map's" begin
+        stack = stack_geometry(
+            [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(1, 0, 2, 1))],
+            [1, 1],
+            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+        )
+        figure, axis, _ = tilemap(
+            stack, :DIE; color=[318.15, 358.15], quantity=CalvanaPlots.TEMPERATURE
+        )
+        tilemap!(axis, stack, :DIE; color=[400.0, 900.0], quantity=CalvanaPlots.POWER)
+        @test CalvanaPlots._key_piece(axis, Makie.Colorbar).label[] == "Temperature (°C)"
+    end
+end
+
+@testset "the key stands off a second axis's labels when only they widen" begin
+    figure, axis, _ = timeplot(
+        [0.0, 1.0],
+        [300.0 310.0];
+        quantity=CalvanaPlots.TEMPERATURE,
+        names=["a name long enough to make the key wider than any tick label"],
+    )
+    timeplot!(axis, [0.0, 1.0], [1.0 2.0]; quantity=CalvanaPlots.POWER, names=["p"])
+    laid_out(figure)
+    right = only(filter(ax -> ax !== axis, CalvanaPlots._axes_in_cell(axis)))
+    Makie.ylims!(right, 0, 123_456_789)
+    laid_out(figure)
+    labels_end =
+        drawn_area(right).origin[1] +
+        drawn_area(right).widths[1] +
+        right.layoutobservables.protrusions[].right
+    @test drawn_area(CalvanaPlots._legend_of(axis)).origin[1] >= labels_end
 end

@@ -244,3 +244,9 @@ end
     Makie.reset_limits!(axis)
     @test all(isfinite, axis.finallimits[].widths)
 end
+
+@testset "sectionplot: a wrong legend is refused with no profile too" begin
+    @test_throws "legend is :yes; expected true, false or nothing" sectionplot(
+        PLOT_STACK; legend=:yes
+    )
+end

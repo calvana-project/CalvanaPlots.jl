@@ -464,6 +464,7 @@ end
 function tilemap!(
     axis::Makie.Axis, layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...
 )
+    _check_legend(get(kwargs, :legend, nothing))
     plot = Makie.plot!(axis, TileMap((layers, layer), Dict{Symbol,Any}(kwargs)))
     _keyed(axis) && _refresh_key!(axis)
     return plot

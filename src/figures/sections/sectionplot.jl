@@ -350,6 +350,7 @@ function sectionplot(position::Makie.GridPosition, args...; kwargs...)
 end
 
 function sectionplot!(axis::Makie.Axis, layers::AbstractVector{LayerGeometry}; kwargs...)
+    _check_legend(get(kwargs, :legend, nothing))
     plot = Makie.plot!(axis, SectionPlot((layers,), Dict{Symbol,Any}(kwargs)))
     _keyed(axis) && _refresh_key!(axis)
     return plot

@@ -242,6 +242,7 @@ function sweepplot!(
     answers::AbstractVecOrMat{<:Real};
     kwargs...,
 )
+    _check_legend(get(kwargs, :legend, nothing))
     plot = Makie.plot!(axis, SweepPlot((settings, answers), Dict{Symbol,Any}(kwargs)))
     _keyed(axis) && _refresh_key!(axis)
     return plot

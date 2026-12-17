@@ -228,12 +228,37 @@ that draws one.
 """
 function _refresh_key!(axis)
     parts = (; colorbar=Ref{Any}(nothing), elements=Any[], labels=Any[], unnamed=Ref(0))
-    for ax in _axes_in_cell(axis), plot in ax.scene.plots
+    for plot in _drawn_in_order(axis)
         _add_to_key!(parts, plot, axis)
     end
     legend = (; elements=parts.elements, labels=parts.labels)
     _set_key!(axis; colorbar=parts.colorbar[], legend)
     return nothing
+end
+
+"""
+    _DRAWN
+
+The order each plot of a keyed axis was drawn in, a number from one count, so that the key
+follows it across the axes of a cell, a second value axis's plots among them.
+"""
+const _DRAWN = WeakKeyDict{Makie.Plot,Int}()
+# A plot is numbered at the first key made after it is drawn, which every figure makes
+# straight after drawing into a keyed axis: the order of numbering is the order of drawing.
+
+"""
+    _drawn_in_order(axis) -> Vector{Makie.Plot}
+
+Return the plots drawn in `axis` and in the axes sharing its cell, in the order they were
+drawn, numbering in `_DRAWN` those drawn since the last key was made.
+"""
+function _drawn_in_order(axis)
+    plots = [plot for ax in _axes_in_cell(axis) for plot in ax.scene.plots]
+    next = maximum(values(_DRAWN); init=0)
+    for plot in plots
+        haskey(_DRAWN, plot) || (_DRAWN[plot] = (next += 1))
+    end
+    return sort(plots; by=plot -> _DRAWN[plot])
 end
 
 """
@@ -283,7 +308,10 @@ function _fit_key!(axis)
         content = Makie.GridLayoutBase.gridcontent(layout)
         content === nothing && continue
         alignment = _key_alignment(axis, content.side)
-        layout.alignmode[] == alignment || (layout.alignmode[] = alignment)
+        layout.alignmode[] == alignment && continue
+        layout.alignmode[] = alignment
+        # A layout does not listen to its own alignment: it is laid out anew only when told.
+        Makie.GridLayoutBase.update!(layout)
     end
     for legend in pieces
         legend isa Makie.Legend && legend.orientation[] === :horizontal || continue
