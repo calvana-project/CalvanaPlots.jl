@@ -477,7 +477,10 @@ end
         @test given.plot.lane_colorrange[] == (1.0, 9.0)
     end
     @testset "and none where nothing is behind" begin
-        plain = laneplot(["core0"], [0.0], [2.0], ["fft"]).axis
-        @test CalvanaPlots._key_piece(plain, Makie.Colorbar) === nothing
+        plain = laneplot(["core0"], [0.0], [2.0], ["fft"])
+        @test CalvanaPlots._key_piece(plain.axis, Makie.Colorbar) === nothing
+        @testset "a colormap of none, where reading it threw" begin
+            @test Makie.extract_colormap(plain.plot) === nothing
+        end
     end
 end

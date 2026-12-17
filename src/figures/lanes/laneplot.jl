@@ -811,8 +811,10 @@ _drawn_time_unit(plot::LanePlot) = Makie.to_value(plot.time_unit)
 """
     Makie.extract_colormap(plot::LanePlot)
 
-Let a colour bar show the colours of the value behind a [`laneplot`](@ref)'s lanes.
+Let a colour bar show the colours of the value behind a [`laneplot`](@ref)'s lanes;
+`nothing`, as Makie returns for a plot of no colormap, for lanes with no value behind them.
 """
 function Makie.extract_colormap(plot::LanePlot)
-    return Makie.extract_colormap(only(p for p in plot.plots if p isa Makie.Heatmap))
+    index = findfirst(child -> child isa Makie.Heatmap, plot.plots)
+    return index === nothing ? nothing : Makie.extract_colormap(plot.plots[index])
 end
