@@ -121,11 +121,22 @@ end
         @test _distinct_value_texts(3.0, 3.0, nothing; digits=(; digits=1)) ==
             ("3.0", "3.0")
     end
-    @testset "up to 17 more, past which two values are written alike" begin
-        # Both round to zero at every number of decimals up to 17 more than none.
-        zeros17 = "0." * "0"^17
-        @test _distinct_value_texts(1e-20, 2e-20, nothing; digits=(; digits=0)) ==
-            (zeros17, zeros17)
+    @testset "with no more than 8 significant digits, the tolerance's" begin
+        @test _distinct_value_texts(1.0, 1.0000002, nothing) == ("1", "1.0000002")
+        # Apart by more than the tolerance, but alike at 8 digits: it wrote 1.00000002.
+        @test _distinct_value_texts(1.0, 1.00000002, nothing) == ("1", "1")
+        @testset "decimals up to 8 significant digits of the larger" begin
+            tiny = _distinct_value_texts(1e-20, 2e-20, nothing; digits=(; digits=0))
+            @test tiny == ("0.00000000000000000001", "0.00000000000000000002")
+        end
+    end
+    @testset "two values the same within the tolerance are written alike" begin
+        @test _distinct_value_texts(100.0, 100.000001, CalvanaPlots.POWER) ==
+            ("100 W", "100 W")
+        # Either side of a rounding edge, at no decimals 1 and 2.
+        @test _distinct_value_texts(
+            1.4999999995, 1.5000000005, nothing; digits=(; digits=0)
+        ) == ("1", "1")
     end
 end
 

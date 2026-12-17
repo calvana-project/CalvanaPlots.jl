@@ -79,7 +79,7 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
     width = (last_time - first_time) / columns
     (width > 0 && !isempty(lane)) || return intervals
     # Times this close are the same time: durations and edges are sums of rounded values.
-    tolerance = 1e-9 * width
+    tolerance = _EQUIVALENCE * width
     column_of(time) = clamp(floor(Int, (time - first_time) / width), 0, columns - 1)
     left(column) = first_time + column * width
     T = eltype(category)
@@ -93,7 +93,7 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
             later - earlier < width || continue
             push!(reduced, column_of(earlier))
             # The column a change at a column's left edge closes is the one before it.
-            on_edge = isapprox(later, left(column_of(later)); atol=tolerance)
+            on_edge = _equivalent(later, left(column_of(later)); scale=width)
             push!(reduced, max(column_of(later) - on_edge, 0))
         end
         # Each reduced column's pieces of interval, in time: where each starts and stops in
@@ -137,7 +137,7 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
                 last(binned.lane) == this_lane &&
                 isequal(last(binned.category), piece_category) &&
                 (from_reduction || joined_from_reduction) &&
-                isapprox(last(binned.stop), piece_start; atol=tolerance)
+                _equivalent(last(binned.stop), piece_start; scale=width)
             if joins
                 binned.stop[end] = piece_stop
             else

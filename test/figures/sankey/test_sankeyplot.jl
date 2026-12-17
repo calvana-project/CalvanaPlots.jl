@@ -54,6 +54,12 @@ end
         (; plot) = sankeyplot(["A", "B"], ["B", "C"], [1.5, 1.5 - 1e-12])
         @test length(children(plot, Makie.Poly)[2][1][]) == 1
         @test texts(plot)[2] == "B  1.5"
+        @testset "the plots' tolerance: within √eps balanced, past it not" begin
+            within = sankeyplot(["A", "B"], ["B", "C"], [1.0, 1.0 + 1e-8]).plot
+            @test length(children(within, Makie.Poly)[2][1][]) == 1
+            past = sankeyplot(["A", "B"], ["B", "C"], [1.0, 1.0 + 1e-7]).plot
+            @test texts(past)[2] == "B  in 1, out 1.0000001"
+        end
     end
     @testset "in and out written with as many digits as tell them apart" begin
         (; plot) = sankeyplot(["A", "B"], ["B", "C"], [100.0, 100.4])

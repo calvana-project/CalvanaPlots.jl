@@ -119,7 +119,7 @@ function Makie.plot!(plot::SankeyPlot)
     end
     half = style.bar_width / 2
     balanced(name) =
-        inflow[name] == 0 || outflow[name] == 0 || isapprox(inflow[name], outflow[name])
+        inflow[name] == 0 || outflow[name] == 0 || _equivalent(inflow[name], outflow[name])
     # A ribbon meets a bar at its edge, and goes through a pass at the column's middle.
     edge(node) = node in bars ? half : 0.0
 

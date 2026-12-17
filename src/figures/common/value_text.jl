@@ -115,10 +115,13 @@ end
 
 Return `a` and `b` written as [`_value_text`](@ref) writes them, each with its own prefix,
 with `digits`, or with as many more significant digits or decimals as it takes for two
-values that differ to be written apart, up to 17 more: `100 W` and `100.4 W`, not both
-`100 W`. Seventeen more significant digits tell any two `Float64`s apart; two values that
-differ only past 17 more decimals, `1e-20` and `2e-20` at no decimals, are written alike.
-Equal values are written with `digits`.
+values that differ to be written apart: `100 W` and `100.4 W`, not both `100 W`.
+
+- **At most [`_EQUIVALENT_DIGITS`](@ref), 8, significant digits**: two values written alike
+  with them are written so, `1` and `1` for `1.0` and `1.00000002`.
+- **Two values the same within [`_EQUIVALENCE`](@ref)**, equal ones included, are written
+  alike, both as `a` is with `digits`.
+- A value that is not finite is written with `digits`, as is the other.
 """
 function _distinct_value_texts(
     a::Real,
@@ -127,17 +130,37 @@ function _distinct_value_texts(
     precision::Symbol=:short;
     digits::NamedTuple=_digits(quantity, precision),
 )
-    function written(extra)
-        more = map(n -> n + extra, digits)
-        return (
-            _value_text(a, quantity; digits=more), _value_text(b, quantity; digits=more)
-        )
+    written(value, with) = _value_text(value, quantity; digits=with)
+    if _equivalent(a, b)
+        text = written(a, digits)
+        return (text, text)
     end
-    for extra in 0:16
-        texts = written(extra)
-        (a == b || texts[1] != texts[2]) && return texts
+    (isfinite(a) && isfinite(b)) || return (written(a, digits), written(b, digits))
+    texts = (written(a, digits), written(b, digits))
+    for more in _more_digits(a, b, quantity, digits)
+        texts = (written(a, more), written(b, more))
+        texts[1] != texts[2] && return texts
     end
-    return written(17)
+    return texts
+end
+
+"""
+    _more_digits(a::Real, b::Real, quantity, digits::NamedTuple) -> Vector{NamedTuple}
+
+Return the digits [`_distinct_value_texts`](@ref) tries in turn to write `a` and `b`
+apart, finite and not both zero: `digits`, then one more significant digit or decimal at a
+time, up to [`_EQUIVALENT_DIGITS`](@ref) significant digits of the larger of the two as
+written, or `digits` where it has as many already.
+"""
+function _more_digits(a::Real, b::Real, quantity, digits::NamedTuple)
+    haskey(digits, :sigdigits) && return [
+        (; sigdigits=n) for n in digits.sigdigits:max(digits.sigdigits, _EQUIVALENT_DIGITS)
+    ]
+    # Decimals: as many as give the larger number written that many significant digits.
+    unit = _shown_unit(quantity)
+    largest = maximum(abs(_shown_number(x, quantity, unit, digits).number) for x in (a, b))
+    most = _EQUIVALENT_DIGITS - 1 - floor(Int, log10(largest))
+    return [(; digits=n) for n in digits.digits:max(digits.digits, most)]
 end
 
 """
