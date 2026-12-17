@@ -4,7 +4,8 @@
 # How figures colour by value in Makie's terms, shared across subjects: a Tile's colour, for
 # the map and the 3D view, by value through a colormap and a range, by category in the
 # group colours, or in one colour, registered in a plot's compute graph, with what hovering
-# a Tile says of it; and one colour range over several plots, linked.
+# a Tile says of it; and one colour range over several plots, linked through attributes
+# each plot keeps, with no figure named.
 
 """
     _KIND_NAMES
@@ -112,20 +113,26 @@ function _tile_hover(plot, geometry::LayerGeometry, rect::Integer)
 end
 
 """
-    _ColorLinked
+    _LINKED_ATTRIBUTES
 
-The plots [`linkcolors!`](@ref) links: those that colour by value through a range.
+The attributes a plot keeps for [`linkcolors!`](@ref) to link its colours: `value_span`,
+the span of the values it colours, an output; `linked_span`, the span it colours over once
+linked, which it takes; and `quantity` and `units`, what its values are.
 """
-const _ColorLinked = Union{TileMap,StackPlot3D,LanePlot}
+const _LINKED_ATTRIBUTES = (:value_span, :linked_span, :quantity, :units)
 
 """
     linkcolors!(plot, plots...)
 
-Link the colour ranges of `plot` and `plots`, each a [`tilemap`](@ref), a
-[`stackplot3d`](@ref) or a [`laneplot`](@ref), as Makie's `linkaxes!` links axes: each
-then spans the values of them all, and keeps doing so as any of them changes, so that one
-colour is one value in every plot and their colour bars agree. Use it for maps compared
-side by side, or a dashboard's views of one quantity.
+Link the colour ranges of `plot` and `plots`, as Makie's `linkaxes!` links axes: each then
+spans the values of them all, and keeps doing so as any of them changes, so that one colour
+is one value in every plot and their colour bars agree. Use it for maps compared side by
+side, or a dashboard's views of one quantity.
+
+It links any plot that colours by value through a range and keeps the attributes it reads
+for it, as [`tilemap`](@ref), [`stackplot3d`](@ref) and [`laneplot`](@ref) do: the span of
+its values, as an output `value_span`; the span it colours over once linked, as an
+attribute `linked_span`; and its `quantity` and `units`.
 
 - The range spanned is each plot's own rule, over the values of them all: symmetric about
   zero for a margin or a difference, and the style's fixed range, unchanged, for a
@@ -134,8 +141,9 @@ side by side, or a dashboard's views of one quantity.
 - A plot coloured by categories or in one colour, and lanes with no value behind them, add
   no values.
 
-Throws `ArgumentError` for plots whose values are not of one quantity in one system of
-units, as each is when linked; a plot of another kind is a `MethodError`.
+Throws `ArgumentError` for a plot that keeps none of those attributes, naming the plot and
+what it lacks, and for plots whose values are not of one quantity in one system of units,
+as each is when linked.
 
 # Examples
 ```jldoctest
@@ -159,8 +167,9 @@ julia> before.tile_colorrange[], after.tile_colorrange[]  # one range, 1 to 6 W
 ((1.0, 6.0), (1.0, 6.0))
 ```
 """
-function linkcolors!(plot::_ColorLinked, plots::_ColorLinked...)
+function linkcolors!(plot::Makie.AbstractPlot, plots::Makie.AbstractPlot...)
     every = (plot, plots...)
+    foreach(_check_linkable, every)
     shown = [_shown_quantity(each) for each in every]
     all(==(first(shown)), shown) || throw(
         ArgumentError(
@@ -178,6 +187,26 @@ function linkcolors!(plot::_ColorLinked, plots::_ColorLinked...)
     end
     link()
     return nothing
+end
+
+"""
+    _check_linkable(plot)
+
+Throw `ArgumentError` for a `plot` that lacks one of the attributes
+[`linkcolors!`](@ref) reads and sets, [`_LINKED_ATTRIBUTES`](@ref), naming the plot's
+function and the attributes it lacks.
+"""
+function _check_linkable(plot)
+    lacking = [name for name in _LINKED_ATTRIBUTES if !haskey(plot, name)]
+    isempty(lacking) && return nothing
+    return throw(
+        ArgumentError(
+            "linkcolors! links plots that colour by value and keep " *
+            join(_LINKED_ATTRIBUTES, ", ", " and ") *
+            "; $(Makie.plotfunc(plot)) keeps no " *
+            join(lacking, ", ", " or "),
+        ),
+    )
 end
 
 """

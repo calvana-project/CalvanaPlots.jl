@@ -79,5 +79,37 @@ end
         map_of([1.0, 2.0]; quantity=TEMPERATURE),
         map_of([300.0, 310.0]; quantity=TEMPERATURE, units=:engine),
     )
-    @test_throws MethodError linkcolors!(timeplot([0.0, 1.0], [1.0, 2.0]).plot)
+end
+
+@testset "a plot keeping no span of its values is refused, by ArgumentError" begin
+    # It was a MethodError: only three figures, listed by type, were linked.
+    @test_throws "linkcolors! links plots that colour by value and keep value_span, " *
+        "linked_span, quantity and units; timeplot keeps no value_span or linked_span" linkcolors!(
+        map_of([1.0, 2.0]), timeplot([0.0, 1.0], [1.0, 2.0]).plot
+    )
+    @test_throws "lines keeps no value_span, linked_span, quantity or units" linkcolors!(
+        Makie.lines([0.0, 1.0], [1.0, 2.0]).plot
+    )
+end
+
+# A plot of no figure of the package's that keeps the attributes linkcolors! reads.
+Makie.@recipe SpanKeeper (values,) begin
+    quantity = nothing
+    units = :plot
+    linked_span = nothing
+end
+function Makie.plot!(plot::SpanKeeper)
+    map!(CalvanaPlots._value_span, plot.attributes, [:values], :value_span)
+    return plot
+end
+
+@testset "any plot keeping the attributes is linked, whatever its figure" begin
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    kept = Makie.plot!(
+        axis, SpanKeeper(([5.0, 40.0],), Dict{Symbol,Any}(:quantity => POWER))
+    )
+    a = map_of([1.0, 2.0]; quantity=POWER)
+    linkcolors!(a, kept)
+    @test a.tile_colorrange[] == (1.0, 40.0)
+    @test kept.linked_span[] == (1.0, 40.0)
 end

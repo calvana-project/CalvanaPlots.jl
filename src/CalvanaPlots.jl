@@ -70,6 +70,7 @@ include("figures/common/makie_style.jl")
 include("figures/common/makie_keys.jl")
 include("figures/common/makie_frame.jl")
 include("figures/common/colors.jl")
+include("figures/common/makie_colors.jl")
 include("figures/common/value_text.jl")
 include("figures/common/outlines.jl")
 include("figures/common/group_centres.jl")
@@ -92,8 +93,6 @@ include("figures/sweeps/sweepplot.jl")
 include("figures/pareto/paretoplot.jl")
 include("figures/links/linkplot.jl")
 include("figures/sankey/sankeyplot.jl")
-# After the figures: it links plots of their types.
-include("figures/common/makie_colors.jl")
 
 # --- apps: interactive applications with controls ---------------------------------------
 include("apps/chipviewer/interaction.jl")
