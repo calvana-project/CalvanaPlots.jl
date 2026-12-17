@@ -35,6 +35,11 @@ end
     @test 250 in kept && !(260 in kept)
     lines = CalvanaPlots._series_lines(1:4, [1.0 Inf 3.0 -Inf], [1], 1.0, 10)
     @test isequal(lines.y, [1.0, NaN, 3.0, NaN, NaN])  # was drawn to infinity
+    @testset "a slice keeps its finite extremes beside the gap" begin
+        # An infinite value taken as the slice's largest lost the finite peak, index 2.
+        y = [1.0, 5.0, Inf, 2.0, 1.0, 1.0, 1.0, 1.0]
+        @test CalvanaPlots._m4_indices(1:8, y, 1) == [1, 2, 3, 8]
+    end
 end
 
 @testset "a series spanning no time is kept whole" begin

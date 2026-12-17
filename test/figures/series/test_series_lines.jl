@@ -14,6 +14,11 @@
     end
 end
 
+@testset "an infinite value is drawn as a gap" begin
+    lines = CalvanaPlots._series_lines([0.0, 1.0, 2.0], [1.0 Inf 3.0], [1], 1.0, 1000)
+    @test isequal(lines.y, [1.0, NaN, 3.0, NaN])
+end
+
 @testset "a long series is downsampled, its peak kept" begin
     times = collect(1.0:10_000.0)
     values = zeros(1, 10_000)

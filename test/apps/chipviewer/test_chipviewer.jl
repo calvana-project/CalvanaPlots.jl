@@ -70,6 +70,19 @@ tree:
         # The bar holds the range in single precision.
         @test all(isapprox.(Tuple(bar.limits[]), (273.15, 393.15); atol=1e-4))
         @test_throws "units is :si" chipviewer(chip, catalog; units=:si)
+        @testset "a metric chosen from the menu is labelled in K too" begin
+            # Named apart from the viewer the later testsets read.
+            menu = chipviewer(
+                chip,
+                catalog;
+                metrics=(power=[1.0, 2.0], temperature=[333.15, 363.15]),
+                units=:engine,
+            )
+            menu_bar = only(filter(block -> block isa Makie.Colorbar, menu.figure.content))
+            @test menu_bar.label[] == "Power (W)"
+            menu.controls.metric.i_selected[] = 3  # temperature
+            @test menu_bar.label[] == "Temperature (K)"
+        end
     end
     @testset "the hint and the titles take the style's look" begin
         labels = filter(block -> block isa Makie.Label, figure.content)

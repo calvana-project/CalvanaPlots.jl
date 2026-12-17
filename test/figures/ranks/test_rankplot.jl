@@ -252,6 +252,11 @@ end
     @test rankplot(run; axis=(xlabel="mine",)).axis.xlabel[] == "mine"
 end
 
+@testset "in the engine's units, the axis titled in the engine's unit" begin
+    (; axis) = rankplot(["a"], [300.0]; quantity=CalvanaPlots.TEMPERATURE, units=:engine)
+    @test axis.xlabel[] == "Temperature (K)"
+end
+
 @testset "a reference, one dotted line across the rows, named in the legend" begin
     figure, axis, plot = rankplot(
         RANK_NAMES,

@@ -32,6 +32,8 @@ end
     @test _value_text(0.1432, difference, :nominal) == "0.143 K"
     @test _value_text(0.1432, difference, :long) == "0.1432 K"
     @test _value_text(-3.456, CalvanaPlots.MARGIN, :short) == "-3.5 K"
+    @test _value_text(0.1432, CalvanaPlots.MARGIN, :nominal) == "0.143 K"
+    @test _value_text(0.1432, CalvanaPlots.MARGIN, :long) == "0.1432 K"
     @testset "with no prefix, 0.0014 K and not 1.4 mK" begin
         @test _value_text(0.0014, difference, :short) == "0.0014 K"
     end
@@ -47,9 +49,19 @@ end
     @test _value_text(0.0025, CalvanaPlots.POWER_DENSITY, :short) == "2.5 mW/mm²"
     @test _value_text(0.0025, CalvanaPlots.HEAT_FLUX, :short) == "2.5 mW/mm²"
     @test _value_text(0.0, CalvanaPlots.POWER, :short) == "0 W"
+    @testset "energy, power density and heat flux, nominal and long, as a power" begin
+        @test _value_text(1234.4, CalvanaPlots.ENERGY, :nominal) == "1.23 kJ"
+        @test _value_text(1234.4, CalvanaPlots.ENERGY, :long) == "1.234 kJ"
+        @test _value_text(0.0025432, CalvanaPlots.POWER_DENSITY, :nominal) == "2.54 mW/mm²"
+        @test _value_text(0.0025432, CalvanaPlots.POWER_DENSITY, :long) == "2.543 mW/mm²"
+        @test _value_text(0.0025432, CalvanaPlots.HEAT_FLUX, :nominal) == "2.54 mW/mm²"
+        @test _value_text(0.0025432, CalvanaPlots.HEAT_FLUX, :long) == "2.543 mW/mm²"
+    end
     @testset "a length, such as a Layer's thickness, in metres" begin
         @test _value_text(7.0e-4, CalvanaPlots._LENGTH) == "700 µm"
         @test _value_text(5.04e-5, CalvanaPlots._LENGTH) == "50 µm"
+        @test _value_text(7.0432e-4, CalvanaPlots._LENGTH, :nominal) == "704 µm"
+        @test _value_text(7.0432e-4, CalvanaPlots._LENGTH, :long) == "704.3 µm"
         @testset "a length in the chip's own unit, which has no name, takes none" begin
             @test _value_text(0.002, CalvanaPlots._length_quantity(nothing)) == "0.002"
         end
@@ -109,4 +121,23 @@ end
         @test _distinct_value_texts(3.0, 3.0, nothing; digits=(; digits=1)) ==
             ("3.0", "3.0")
     end
+    @testset "up to 17 more, past which two values are written alike" begin
+        # Both round to zero at every number of decimals up to 17 more than none.
+        zeros17 = "0." * "0"^17
+        @test _distinct_value_texts(1e-20, 2e-20, nothing; digits=(; digits=0)) ==
+            (zeros17, zeros17)
+    end
+end
+
+@testset "a hover writes none for a value that is not finite, infinite included" begin
+    stack = stack_geometry(
+        [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(1, 0, 2, 1))],
+        [1, 1],
+        [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+    )
+    label(values) =
+        CalvanaPlots._tile_label(first(stack), 1, values, CalvanaPlots.TEMPERATURE)
+    @test label([Inf, 3.0]) == "Tile 1, DIE\nno Leaf\nTemperature none"
+    @test label([NaN, 3.0]) == "Tile 1, DIE\nno Leaf\nTemperature none"
+    @test label([85.04, 3.0]) == "Tile 1, DIE\nno Leaf\nTemperature 85.04 °C"
 end

@@ -105,9 +105,10 @@ end
 
 Return `a` and `b` written as [`_value_text`](@ref) writes them, each with its own prefix,
 with `digits`, or with as many more significant digits or decimals as it takes for two
-values that differ to be written apart, up to 17 more, past which any two `Float64`s are
-told apart: `100 W` and `100.4 W`, not both `100 W`. Equal values are written with
-`digits`.
+values that differ to be written apart, up to 17 more: `100 W` and `100.4 W`, not both
+`100 W`. Seventeen more significant digits tell any two `Float64`s apart; two values that
+differ only past 17 more decimals, `1e-20` and `2e-20` at no decimals, are written alike.
+Equal values are written with `digits`.
 """
 function _distinct_value_texts(
     a::Real,

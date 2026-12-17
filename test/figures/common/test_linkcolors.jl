@@ -64,6 +64,13 @@ end
     @test Tuple(bar.limits[]) == (0.5, 30.0)  # the lanes' colour bar follows the link
 end
 
+@testset "lanes with no value behind them add no values" begin
+    a = map_of([1.0, 2.0]; quantity=POWER)
+    lanes = laneplot(["core0"], [0.0], [2.0], ["fft"]; quantity=POWER)
+    linkcolors!(a, lanes.plot)
+    @test a.tile_colorrange[] == (1.0, 2.0)
+end
+
 @testset "a plot of categories adds no values" begin
     a, named = map_of([1.0, 2.0]), map_of([:x, :y])
     linkcolors!(a, named)
@@ -79,6 +86,11 @@ end
         map_of([1.0, 2.0]; quantity=TEMPERATURE),
         map_of([300.0, 310.0]; quantity=TEMPERATURE, units=:engine),
     )
+    @testset "plain numbers beside a quantity" begin
+        @test_throws "plain numbers and Power in W" linkcolors!(
+            map_of([1.0, 2.0]), map_of([1.0, 2.0]; quantity=POWER)
+        )
+    end
 end
 
 @testset "a plot keeping no span of its values is refused, by ArgumentError" begin

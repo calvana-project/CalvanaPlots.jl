@@ -126,6 +126,12 @@ end
         "VDD → /CORE: 3 W"
     @test children(plot, Makie.Poly)[3].inspector_label[](nothing, 1, nothing) ==
         "/MC\nin 2.5 W\nout 2 W"
+    @testset "a bar's name written short, a ribbon's hover long" begin
+        (; plot) = sankeyplot(["a"], ["b"], [0.08612]; quantity=CalvanaPlots.POWER)
+        @test "b  86 mW" in texts(plot)
+        ribbon = only(children(plot, Makie.Band))
+        @test ribbon.inspector_label[](nothing, 1, nothing) == "a → b: 86.12 mW"
+    end
 end
 
 @testset "the axis made wide enough for the names, and drawn into a cell" begin

@@ -109,6 +109,12 @@ end
     )
     @test axis.xlabel[] == "Sink heat transfer (W/K)"
     @test axis.ylabel[] == "Temperature (°C)"
+    @testset "in the engine's units, the answers' axis in the engine's unit" begin
+        (; axis) = sweepplot(
+            [1.0, 2.0], [300.0, 310.0]; quantity=CalvanaPlots.TEMPERATURE, units=:engine
+        )
+        @test axis.ylabel[] == "Temperature (K)"
+    end
 end
 
 @testset "sweepplot: a crossing's setting has its level quantity's unit and digits" begin

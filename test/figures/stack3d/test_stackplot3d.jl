@@ -436,6 +436,21 @@ blocks(figure, T) = filter(block -> block isa T, figure.content)
             @test isempty(blocks(figure, Makie.Legend))
         end
     end
+    @testset "a longer legend, shown, stands below the scene, across" begin
+        count = CalvanaPlots._STYLE.legend_max_entries + 2
+        row = stack_geometry(
+            [AARegion(AARect(k, 0, k + 1, 1)) for k in 1:count],
+            fill(1, count),
+            [(name=:DIE, bottom=0.0, thickness=0.1, fixed=false)],
+        )
+        figure, scene, _ = stackplot3d(row; color=Symbol.("c", 1:count), legend=true)
+        laid_out(figure)
+        legend = only(blocks(figure, Makie.Legend))
+        @test legend.orientation[] == :horizontal
+        legend_top = drawn_area(legend).origin[2] + drawn_area(legend).widths[2]
+        @test legend_top <= drawn_area(scene).origin[2]
+        @test drawn_area(legend).widths[1] <= drawn_area(scene).widths[1]
+    end
     @testset "one colour: no key" begin
         figure, _, _ = stackplot3d(stack)
         @test isempty(blocks(figure, Makie.Colorbar)) &&

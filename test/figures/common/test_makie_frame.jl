@@ -205,10 +205,30 @@ end
         end
     end
     @testset "a run's values are converted into the axis's units" begin
-        (; run) = small_run()
+        (; run, chip) = small_run()
         figure, axis, kelvin = rankplot(run; units=:engine)
         compared = rankplot!(axis, run)
         @test compared.units[] === :engine
         @test compared[2][] == kelvin[2][]  # in K, as the ranking it joins
+        @testset "a map's and a section's, as a ranking's" begin
+            _, axis, kelvin = tilemap(run, chip, :DIE; moment=:last, units=:engine)
+            compared = tilemap!(axis, run, chip, :DIE; moment=:last)
+            @test compared.units[] === :engine
+            shown = Makie.to_value(compared.tile_values)
+            @test isequal(shown, Makie.to_value(kelvin.tile_values))
+            @test all(>(273.15), filter(isfinite, shown))  # in K: the run starts at 318.15
+            _, axis, kelvin = sectionplot(
+                run, chip; columns=:average, moment=:last, units=:engine
+            )
+            compared = sectionplot!(axis, run, chip; columns=:average, moment=:last)
+            @test compared.units[] === :engine
+            @test compared.profiles[] == kelvin.profiles[]
+        end
+    end
+    @testset "the first plot's units, whatever the later plots named" begin
+        axis = Makie.Axis(Makie.Figure()[1, 1])
+        rankplot!(axis, ["a"], [300.0]; quantity=T, units=:engine)
+        rankplot!(axis, ["a"], [27.0]; quantity=T, units=:plot)
+        @test rankplot!(axis, ["a"], [300.0]; quantity=T).units[] === :engine
     end
 end
