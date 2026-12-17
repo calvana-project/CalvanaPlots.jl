@@ -105,8 +105,8 @@ function Makie.plot!(plot::ParetoPlot)
             "expected one of each per run",
         ),
     )
-    _check_quantity(Makie.to_value(plot.gain_quantity))
-    _check_quantity(Makie.to_value(plot.cost_quantity))
+    _check_quantity(Makie.to_value(plot.gain_quantity), :gain_quantity)
+    _check_quantity(Makie.to_value(plot.cost_quantity), :cost_quantity)
     units = Makie.to_value(plot.units)
     gain_quantity = _in_units(Makie.to_value(plot.gain_quantity), units)
     cost_quantity = _in_units(Makie.to_value(plot.cost_quantity), units)
@@ -295,8 +295,8 @@ of the front. Return the axis and the plot.
 """
 function _paretoplot_in!(position, gains, costs; axis=(;), attributes...)
     labels = (:gain_label, :cost_label)
-    _check_quantity(get(attributes, :gain_quantity, nothing))
-    _check_quantity(get(attributes, :cost_quantity, nothing))
+    _check_quantity(get(attributes, :gain_quantity, nothing), :gain_quantity)
+    _check_quantity(get(attributes, :cost_quantity, nothing), :cost_quantity)
     units = something(get(attributes, :units, nothing), :plot)
     gain_quantity = _in_units(get(attributes, :gain_quantity, nothing), units)
     cost_quantity = _in_units(get(attributes, :cost_quantity, nothing), units)

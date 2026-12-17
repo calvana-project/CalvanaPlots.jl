@@ -139,15 +139,14 @@ end
     @test_throws DimensionMismatch paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names=["A1"])
     @test_throws "a single name" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names="A1")
     @test_throws "front is :curve" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; front=:curve)
-    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
-    @test_throws ArgumentError paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
+    # A quantity that is not one is refused by its keyword; it was named "quantity".
+    cost = "ArgumentError: cost_quantity is :K; expected a Quantity"
+    gain = "ArgumentError: gain_quantity is :K; expected a Quantity"
+    @test_throws cost paretoplot(PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
+    @test_throws gain paretoplot(PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
     axis = Makie.Axis(Makie.Figure()[1, 1])
-    @test_throws ArgumentError paretoplot!(
-        axis, PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K
-    )
-    @test_throws ArgumentError paretoplot!(
-        axis, PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K
-    )
+    @test_throws cost paretoplot!(axis, PARETO_SPEEDS, PARETO_PEAKS; cost_quantity=:K)
+    @test_throws gain paretoplot!(axis, PARETO_SPEEDS, PARETO_PEAKS; gain_quantity=:K)
     @test_throws "one name per run" paretoplot(PARETO_SPEEDS, PARETO_PEAKS; names=["A1"])
 end
 

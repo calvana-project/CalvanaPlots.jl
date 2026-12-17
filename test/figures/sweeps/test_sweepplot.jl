@@ -142,9 +142,16 @@ end
         (; axis) = sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; label="Fan", level_quantity=fan)
         @test axis.xlabel[] == "Fan"
     end
-    @testset "a level quantity that is not a Quantity is refused" begin
-        @test_throws "quantity is :rpm; expected a Quantity" sweepplot(
-            SWEEP_SETTINGS, SWEEP_PEAKS; level_quantity=:rpm
+    @testset "a level quantity that is not a Quantity is refused, by its keyword" begin
+        # It was named "quantity", whichever of the two keywords was given.
+        message = "ArgumentError: level_quantity is :rpm; expected a Quantity"
+        @test_throws message sweepplot(SWEEP_SETTINGS, SWEEP_PEAKS; level_quantity=:rpm)
+        axis = Makie.Axis(Makie.Figure()[1, 1])
+        @test_throws message sweepplot!(
+            axis, SWEEP_SETTINGS, SWEEP_PEAKS; level_quantity=:rpm
+        )
+        @test_throws "ArgumentError: quantity is :K" sweepplot(
+            SWEEP_SETTINGS, SWEEP_PEAKS; quantity=:K
         )
     end
 end

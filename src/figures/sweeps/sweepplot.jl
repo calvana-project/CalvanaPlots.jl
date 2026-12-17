@@ -120,7 +120,7 @@ function Makie.plot!(plot::SweepPlot)
         ),
     )
     _check_quantity(Makie.to_value(plot.quantity))
-    _check_quantity(Makie.to_value(plot.level_quantity))
+    _check_quantity(Makie.to_value(plot.level_quantity), :level_quantity)
     quantity = _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
     level = _in_units(Makie.to_value(plot.level_quantity), Makie.to_value(plot.units))
     names = _given_names(Makie.to_value(plot.names), size(answers, 2), "group")
@@ -297,7 +297,7 @@ where it is shown. Return the axis and the plot.
 function _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...)
     units = something(get(attributes, :units, nothing), :plot)
     shown = map((:quantity, :level_quantity)) do name
-        _check_quantity(get(attributes, name, nothing))
+        _check_quantity(get(attributes, name, nothing), name)
         return _in_units(get(attributes, name, nothing), units)
     end
     xlabel = isempty(label) ? _axis_label(last(shown)) : label

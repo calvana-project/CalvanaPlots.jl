@@ -291,16 +291,17 @@ const _STANDARD_QUANTITIES = (
 )
 
 """
-    _check_quantity(quantity)
+    _check_quantity(quantity, keyword::Symbol=:quantity)
 
 Throw `ArgumentError` for a `quantity` that is neither a [`Quantity`](@ref) nor `nothing`,
-which names none.
+which names none, naming it by `keyword`, the keyword it was given as, such as
+`level_quantity`.
 """
-function _check_quantity(quantity)
+function _check_quantity(quantity, keyword::Symbol=:quantity)
     (quantity === nothing || quantity isa Quantity) && return nothing
     return throw(
         ArgumentError(
-            "quantity is $(repr(quantity)); expected a Quantity, such as " *
+            "$keyword is $(repr(quantity)); expected a Quantity, such as " *
             "CalvanaPlots.TEMPERATURE, or nothing",
         ),
     )

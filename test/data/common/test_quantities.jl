@@ -61,6 +61,10 @@ end
     message = "quantity is :temperature; expected a Quantity"
     @test_throws message CalvanaPlots._check_quantity(:temperature)
     @test CalvanaPlots._check_quantity(nothing) === nothing
+    @testset "named by the keyword it was given as" begin
+        message = "ArgumentError: level_quantity is :rpm; expected a Quantity"
+        @test_throws message CalvanaPlots._check_quantity(:rpm, :level_quantity)
+    end
 end
 
 @testset "the standard quantities' labels, units and conversions" begin
