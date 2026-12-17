@@ -398,7 +398,8 @@ function rankplot!(
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's ranking needs a quantity, such as TEMPERATURE"))
-    # A Quantity by now: `_check_quantity` leaves a Quantity or nothing, and nothing threw.
+    # Asserted for JET, which cannot narrow an untyped keyword through the checks above: a
+    # Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing threw.
     shown = _in_units(quantity::Quantity, units)
     (; names, paths, values) = _run_rank_values(run, selection, shown, reduction, dots)
     attributes = pairs((; kwargs..., units))
