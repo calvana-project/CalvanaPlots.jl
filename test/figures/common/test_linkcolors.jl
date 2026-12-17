@@ -83,8 +83,10 @@ end
 
 @testset "a plot keeping no span of its values is refused, by ArgumentError" begin
     # It was a MethodError: only three figures, listed by type, were linked.
-    @test_throws "linkcolors! links plots that colour by value and keep value_span, " *
-        "linked_span, quantity and units; timeplot keeps no value_span or linked_span" linkcolors!(
+    message =
+        "linkcolors! links plots that colour by value and keep value_span, " *
+        "linked_span, quantity and units; timeplot keeps no value_span or linked_span"
+    @test_throws message linkcolors!(
         map_of([1.0, 2.0]), timeplot([0.0, 1.0], [1.0, 2.0]).plot
     )
     @test_throws "lines keeps no value_span, linked_span, quantity or units" linkcolors!(
