@@ -173,7 +173,7 @@ end
     end
 end
 
-@testset "a second timeplot in an axis keeps its unit, takes new colours, joins its legend" begin
+@testset "a second timeplot keeps the axis's unit, takes new colours, joins its key" begin
     figure, axis, first_plot = timeplot([0.0, 7200.0], [1.0, 2.0]; names=["slow"])
     second = timeplot!(axis, [0.0, 0.001], [3.0, 4.0]; names=["fast"])
     @test axis.xlabel[] == "Time (h)"
@@ -181,7 +181,7 @@ end
     @test legend_labels(figure) == ["slow", "fast"]
     @test Makie.to_value(first_plot.point_colors)[1] !=
         Makie.to_value(second.point_colors)[1]
-    @testset "a unit given on the second call that matches the axis's gives no warning" begin
+    @testset "a unit on the second call that matches the axis's gives no warning" begin
         @test_logs timeplot!(axis, [0.0, 3600.0], [1.0, 2.0]; time_unit="h", legend=false)
     end
     @testset "a unit given on the second call is checked like any other" begin
@@ -239,7 +239,7 @@ end
     @test (right.yaxisposition[], right.ylabel[]) == (:right, "Power (W)")
     @test axis.ylabel[] == "Temperature (°C)"
     @test legend_labels(figure) == ["/CORE on DIE (Tile 1)", "P"]
-    @testset "the two axes share their time, and the right one draws in the next colours" begin
+    @testset "the two axes share their time; the right one draws in the next colours" begin
         Makie.xlims!(axis, 0, 1)
         @test right.finallimits[].origin[1] ≈ 0 && right.finallimits[].widths[1] ≈ 1
         next = timeplot!(axis, [0.0, 0.003], [5.0, 6.0]; names=["later"])

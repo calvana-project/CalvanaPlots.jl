@@ -47,8 +47,9 @@ column.
 # Errors
 
 - `DimensionMismatch` for `targets` with not one per source.
-- `ArgumentError` for `source_names` or `target_names` given as one string, and, from a chip, for a `selection` that is empty, names no node or domain of
-  the chip, or names a *Tile* it does not hold.
+- `ArgumentError` for `source_names` or `target_names` given as one string, and, from a
+  chip, for a `selection` that is empty, names no node or domain of the chip, or names a
+  *Tile* it does not hold.
 
 # Examples
 ```jldoctest

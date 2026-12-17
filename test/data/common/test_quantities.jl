@@ -164,7 +164,8 @@ end
     @test CalvanaPlots._difference_unit(CalvanaPlots.POWER) == "W"
     @test CalvanaPlots._difference_unit(nothing) == ""
     fahrenheit = CalvanaPlots.Quantity(:temperature; unit="°F")
-    @test CalvanaPlots._difference_unit(fahrenheit) == "°F"  # was K, a degree 1.8 times as large
+    # It was K, a degree 1.8 times as large.
+    @test CalvanaPlots._difference_unit(fahrenheit) == "°F"
     @testset "in the engine's units, a temperature's difference is in K" begin
         kelvin = CalvanaPlots._in_units(CalvanaPlots.TEMPERATURE, :engine)
         @test CalvanaPlots._difference_unit(kelvin) == "K"

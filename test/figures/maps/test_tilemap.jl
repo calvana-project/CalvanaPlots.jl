@@ -113,7 +113,8 @@ end
         @test vertex[5] == Makie.to_color(CalvanaPlots._STYLE.no_value)
         entries = legend(figure).entrygroups[][1][2]
         @test [entry.label[] for entry in entries] == ["VDD_CPU", "VDD_GPU"]
-        @test [Makie.to_color(Makie.to_value(e.elements[1].polycolor)) for e in entries] == colors[1:2]
+        drawn = [Makie.to_color(Makie.to_value(e.elements[1].polycolor)) for e in entries]
+        @test drawn == colors[1:2]
     end
     @testset "an order given wins" begin
         plot =
@@ -122,7 +123,8 @@ end
     end
     @testset "true and false are categories" begin
         figure, axis, plot = tilemap(MAP_STACK, :DIE; color=[true, true, false, false])
-        @test [entry.label[] for entry in legend(figure).entrygroups[][1][2]] == ["false", "true"]
+        entries = legend(figure).entrygroups[][1][2]
+        @test [entry.label[] for entry in entries] == ["false", "true"]
     end
     @testset "a legend shown, unless set false" begin
         four = Symbol.("c", 1:4)
@@ -167,8 +169,8 @@ end
         @test plot.name_texts[] == ["chip"]
     end
     @testset "a Tile in two groups is inside both outlines" begin
-        plot =
-            tilemap(MAP_STACK, :DIE; groups=[[1, 2, 3], [1]], group_names=["all", "SM0"]).plot
+        groups, group_names = [[1, 2, 3], [1]], ["all", "SM0"]
+        plot = tilemap(MAP_STACK, :DIE; groups, group_names).plot
         @test plot.name_texts[] == ["all", "SM0"]
         @test length(plot.group_lines[]) == 24  # the row's eight pieces, and SM0's four
     end

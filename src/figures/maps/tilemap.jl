@@ -5,7 +5,8 @@
 
 """
     tilemap(layers::AbstractVector{LayerGeometry}, layer::Symbol; <keyword arguments>)
-    tilemap(chip::CompiledChip, catalog::CompiledCatalog, layer::Symbol; <keyword arguments>)
+    tilemap(chip::CompiledChip, catalog::CompiledCatalog, layer::Symbol;
+            <keyword arguments>)
     tilemap(run::ChipRun, chip::CompiledChip, layer::Symbol; moment=nothing, time=nothing,
             quantity=TEMPERATURE, units=:plot, <keyword arguments>)
     tilemap(position::GridPosition, args...; <keyword arguments>)
@@ -280,7 +281,8 @@ function _rect_faces(nrects::Integer)
 end
 
 """
-    _plot_map_outlines!(plot::TileMap, geometry::LayerGeometry, scale::Real, ntiles::Integer)
+    _plot_map_outlines!(plot::TileMap, geometry::LayerGeometry, scale::Real,
+                        ntiles::Integer)
 
 Draw every *Leaf*'s outline thinly, and each group's outline and name: the groups given, of
 a chip of `ntiles` *Tiles*, or the *Nodes* of the first level of the *Leaf* paths that parts

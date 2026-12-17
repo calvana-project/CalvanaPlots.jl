@@ -157,8 +157,8 @@ end
     _category_order(categories::AbstractVector, order)
         -> @NamedTuple{names::Vector{String}, indices::Vector{Int}}
 
-Return the names of the categories in `categories`, one per *Tile*, `nothing` for a *Tile* in
-none, in the order they take colours, and each *Tile*'s position in that order, `0` for
+Return the names of the categories in `categories`, one per *Tile*, `nothing` for a *Tile*
+in none, in the order they take colours, and each *Tile*'s position in that order, `0` for
 none. The order is `order`'s, a vector of categories, where it is not `nothing`, followed by
 any category it leaves out; and sorted by name otherwise, so that the same names take the
 same colours on every figure. Every figure that colours by category takes its order here.

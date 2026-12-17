@@ -84,7 +84,8 @@ end
     end
     @testset "a legend of the dots and the limits" begin
         legend = only(filter(block -> block isa Makie.Legend, figure.content))
-        @test [entry.label[] for entry in legend.entrygroups[][1][2]] == ["average", "peak", "average limit", "peak limit"]
+        labels = [entry.label[] for entry in legend.entrygroups[][1][2]]
+        @test labels == ["average", "peak", "average limit", "peak limit"]
     end
 end
 
@@ -104,7 +105,8 @@ end
         limits=Dict("GPU" => (peak=95,)),
     ).figure
     legend = only(filter(block -> block isa Makie.Legend, figure.content))
-    @test [entry.label[] for entry in legend.entrygroups[][1][2]] == ["average", "peak", "peak limit"]
+    labels = [entry.label[] for entry in legend.entrygroups[][1][2]]
+    @test labels == ["average", "peak", "peak limit"]
 end
 
 @testset "a limit takes its dot's marker, and other dots markers of their own" begin
@@ -300,7 +302,8 @@ end
     @test Makie.to_color(Makie.to_value(join.color)) == first(CalvanaPlots._group_colors())
     legend = only(filter(block -> block isa Makie.Legend, figure.content))
     markers = [entry.elements[1] for entry in legend.entrygroups[][1][2]]
-    @test [Makie.to_color(Makie.to_value(marker.markercolor)) for marker in markers] == [Makie.to_color("#0072B2"), Makie.to_color("#D55E00")]
+    drawn = [Makie.to_color(Makie.to_value(marker.markercolor)) for marker in markers]
+    @test drawn == [Makie.to_color("#0072B2"), Makie.to_color("#D55E00")]
     @testset "translucent, for a run compared against" begin
         compared = rankplot!(axis, ["GPU"], [69.0 87.0]; dots=[:low, :high])
         @test Makie.to_value(scatters(compared)[1].color) ≈

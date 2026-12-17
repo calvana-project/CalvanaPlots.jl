@@ -48,8 +48,8 @@ function _section_levels(stack::AbstractVector{LayerGeometry}, heights)
     pad = 0.12 * (high - low)
     true_top = maximum(k -> stack[k].bottom + stack[k].thickness, solid)
     atol = sqrt(eps(Float64)) * max(1.0, abs(true_top))
-    # Only a held Layer at an end of the stack is placed well, one at each end. Two cases are
-    # drawn wrong, and are left until a chip has one:
+    # Only a held Layer at an end of the stack is placed well, one at each end. Two cases
+    # are drawn wrong, and are left until a chip has one:
     # - a held Layer between two Layers that are not held is drawn below the whole stack,
     #   since its bottom is under the stack's top; and the Layer resting on it, which rests
     #   on no band, keeps its true bottom, so the bands leave a gap where it was;

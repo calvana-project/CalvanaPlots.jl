@@ -141,15 +141,16 @@ end
             binned.start == [0.0, 2.0] &&
             binned.stop == [2.0, 3.0]
     end
-    # Over two columns: 0.6 of the first, against 0.4 of gap; 0.4 of the second, against 0.6.
+    # Over two columns: 0.6 of the first, against 0.4 of gap; 0.4 of the second, against
+    # 0.6.
     @test CalvanaPlots._bin_intervals(lane_of([0.4], [1.4], [:a]), (0.0, 3.0), 3) ==
         lane_of([0], [1], [:a])
 end
 
 @testset "a priority's lower rank wins where its higher one is absent" begin
     mixed = lane_of([0, 1], [1, 10], [:low, :none])
-    @test CalvanaPlots._bin_intervals(mixed, (0.0, 10.0), 1; priority=(:high, :low)).category ==
-        [:low]
+    binned = CalvanaPlots._bin_intervals(mixed, (0.0, 10.0), 1; priority=(:high, :low))
+    @test binned.category == [:low]
 end
 
 @testset "a span of no time is returned as it is" begin

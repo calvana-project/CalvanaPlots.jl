@@ -47,10 +47,10 @@ one's column, from 0.
 # Errors
 
 - `DimensionMismatch` for `targets` or `weights` with not one per source.
-- `ArgumentError` for a weight that is negative or not finite, for links that go round in a cycle, for an `order`
-  other than `:given` or `:fewer_crossings`, for a `quantity` that is not a
-  [`Quantity`](@ref) or does not add up, such as a temperature, and for `units` neither
-  `:plot` nor `:engine`.
+- `ArgumentError` for a weight that is negative or not finite, for links that go round in
+  a cycle, for an `order` other than `:given` or `:fewer_crossings`, for a `quantity` that
+  is not a [`Quantity`](@ref) or does not add up, such as a temperature, and for `units`
+  neither `:plot` nor `:engine`.
 
 # Examples
 ```jldoctest
@@ -242,7 +242,8 @@ end
 
 Give `axis` the span across that holds every column and the names written left of the first
 column and right of the last, again whenever the axis is laid out anew, as when the figure
-is resized. A name's width is reckoned at the style's `glyph_width` of its size per character.
+is resized. A name's width is reckoned at the style's `glyph_width` of its size per
+character.
 """
 function _make_room_for_sankey_names!(axis, plot)
     columns, labels = plot.columns[], plot.labels[]

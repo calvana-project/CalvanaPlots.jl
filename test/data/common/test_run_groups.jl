@@ -17,7 +17,7 @@ include(joinpath(@__DIR__, "..", "..", "run_fixture.jl"))
     end
 end
 
-@testset "a value that is not finite leaves a gap in its group, whatever the reduction" begin
+@testset "a value not finite leaves a gap in its group, whatever the reduction" begin
     values = [1.0 5.0 NaN; NaN 2.0 NaN; 9.0 Inf -Inf]  # three series, three Steps
     series = CalvanaPlots._reduced_series(
         step -> view(values, :, step), 3, [[1, 2, 3]], maximum, true

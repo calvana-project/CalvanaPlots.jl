@@ -30,9 +30,8 @@ end
     @test CalvanaPlots._named_time_unit("min") == (unit="min", factor=60.0)
     @test CalvanaPlots._named_time_unit("µs") == (unit="µs", factor=1e-6)
     @test CalvanaPlots._named_time_unit("ns") == (unit="ns", factor=1e-9)
-    @test_throws "no time unit named \"days\"; expected one of \"ns\"" CalvanaPlots._named_time_unit(
-        "days"
-    )
+    message = "no time unit named \"days\"; expected one of \"ns\""
+    @test_throws message CalvanaPlots._named_time_unit("days")
     @testset "\"us\" is a name for µs, and the refusal says so" begin
         @test CalvanaPlots._named_time_unit("us") == (unit="µs", factor=1e-6)
         @test_throws "or \"us\" for \"µs\"" CalvanaPlots._named_time_unit("days")
@@ -42,9 +41,8 @@ end
 @testset "a time unit given as a name, picked where none is, or refused" begin
     @test CalvanaPlots._shown_time_unit("ms", [1.0]) == (unit="ms", factor=1e-3)
     @test CalvanaPlots._shown_time_unit(nothing, [0.002]).unit == "ms"
-    @test_throws "time_unit is :ms; expected a name such as \"ms\"" CalvanaPlots._shown_time_unit(
-        :ms, [1.0]
-    )
+    message = "time_unit is :ms; expected a name such as \"ms\""
+    @test_throws message CalvanaPlots._shown_time_unit(:ms, [1.0])
 end
 
 @testset "a time axis is titled with its unit" begin

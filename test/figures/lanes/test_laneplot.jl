@@ -360,20 +360,22 @@ end
 @testset "what the figure promises of its bars, lanes, axis and ground" begin
     @test laneplot(LANES, STARTS, STOPS, WORK; axis=(xlabel="mine",)).axis.xlabel[] ==
         "mine"
-    @test laneplot(["b", "b", "a"], [0, 1, 0.0], [1, 2, 1.0], ["x", "x", "y"]).plot.lanes[] ==
-        ["b", "a"]
+    lanes = laneplot(["b", "b", "a"], [0, 1, 0.0], [1, 2, 1.0], ["x", "x", "y"]).plot
+    @test lanes.lanes[] == ["b", "a"]
     @test laneplot(LANES, STARTS, STOPS, WORK; time_unit="µs").axis.xlabel[] == "Time (µs)"
     @test_throws DimensionMismatch laneplot([0.0, 1, 2], [:a :b]; lanes=["a", "b", "c"])
     @test_throws DimensionMismatch laneplot(LANES, STARTS, STOPS[1:2], WORK)
     @test_throws DimensionMismatch laneplot(LANES, STARTS, STOPS[1:2], WORK[1:2])
     @test_throws ArgumentError laneplot(["a"], [0.0], [1.0], ["x"]; quantity="K")
     @testset "a bar's place and size" begin
-        bar(start, stop) =
-            Makie.to_value(only(polys(laneplot(["a"], [start], [stop], ["x"]).plot)).arg1)[1]
+        function bar(start, stop)
+            drawn = only(polys(laneplot(["a"], [start], [stop], ["x"]).plot))
+            return Makie.to_value(drawn.arg1)[1]
+        end
         @test bar(0.0, 2e-3) == Makie.Rect2f(0.0, -1.3, 2.0, 0.6)
         @test bar(1e-3, 3e-3) == Makie.Rect2f(1.0, -1.3, 2.0, 0.6)
     end
-    @testset "the ground: its lanes in order, its edges in the axis's unit, bars hollow" begin
+    @testset "the ground: lanes in order, edges in the axis's unit, bars hollow" begin
         edges = collect(0.0:1e-3:4e-3)
         values = [40.0 50.0 60.0 70.0; 45.0 45.0 45.0 45.0]
         plot = laneplot(

@@ -42,9 +42,9 @@ beside an axis of the caller's.
   setting written there with the unit and the digits of `level_quantity`, `1690 rpm` for
   a fan at 1692 rpm, or as a plain number. The setting is estimated on the line as drawn
   between the two runs on either side, straight in the logarithm of the setting on a
-  logarithmic axis; a line that crosses back is marked at each crossing. A run exactly on the limit is a crossing
-  where the line goes on to the other side; one that touches the limit and turns back, or
-  starts or ends on it, is not.
+  logarithmic axis; a line that crosses back is marked at each crossing. A run exactly on
+  the limit is a crossing where the line goes on to the other side; one that touches the
+  limit and turns back, or starts or ends on it, is not.
 
 A logarithmic axis for the setting is Makie's: `axis=(xscale=log10,)`.
 

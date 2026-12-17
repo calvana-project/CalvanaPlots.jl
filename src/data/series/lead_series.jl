@@ -53,10 +53,10 @@ end
     _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
         -> @NamedTuple{groups::Vector{Int}, values::Matrix{Float64}}
 
-Return the groups that lead at some time, in the order of their rows, and the lead as one row
-for each, its values where that group leads and `NaN` elsewhere, so that drawn as lines in
-each group's colour they make one line coloured by its leader. Where the leader changes, the
-new leader's first value is also the old leader's last, so the line has no gap.
+Return the groups that lead at some time, in the order of their rows, and the lead as one
+row for each, its values where that group leads and `NaN` elsewhere, so that drawn as lines
+in each group's colour they make one line coloured by its leader. Where the leader changes,
+the new leader's first value is also the old leader's last, so the line has no gap.
 """
 function _leader_rows(lead::AbstractVector, leader::AbstractVector{<:Integer})
     groups = sort!(unique(filter(!=(0), leader)))

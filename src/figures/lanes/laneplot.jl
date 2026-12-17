@@ -385,8 +385,9 @@ function laneplot!(
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's lanes need a quantity, such as TEMPERATURE"))
-    # Asserted for JET, which cannot narrow an untyped keyword through the checks above: a
-    # Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing threw.
+    # Asserted for JET, which cannot narrow an untyped keyword through the checks above:
+    # a Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing
+    # threw.
     shown = _in_units(quantity::Quantity, units)
     (; names, edges, values) = _run_lane_lines(run, selection, shown, reduction)
     (; leader) = _lead_series(values, _worse(quantity))
@@ -432,8 +433,9 @@ function laneplot!(
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's lanes need a quantity, such as TEMPERATURE"))
-    # Asserted for JET, which cannot narrow an untyped keyword through the checks above: a
-    # Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing threw.
+    # Asserted for JET, which cannot narrow an untyped keyword through the checks above:
+    # a Quantity by now, since `_check_quantity` leaves a Quantity or nothing, and nothing
+    # threw.
     shown = _in_units(quantity::Quantity, units)
     (; names, paths, edges, values) = _run_lane_lines(run, selection, shown, reduction)
     return _plot_limit_lanes!(

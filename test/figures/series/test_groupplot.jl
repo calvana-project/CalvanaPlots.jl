@@ -47,8 +47,8 @@ end
             TIMES, SERIES; groups=[1, 1], quantity=CalvanaPlots.POWER, reduction=sum
         ).plot
         @test length(bands(given)) == 1
-        forced =
-            groupplot(TIMES, SERIES; groups=[1, 1], quantity=CalvanaPlots.POWER, band=true).plot
+        power = CalvanaPlots.POWER
+        forced = groupplot(TIMES, SERIES; groups=[1, 1], quantity=power, band=true).plot
         @test length(bands(forced)) == 1
     end
 end

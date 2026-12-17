@@ -100,7 +100,7 @@ julia> Quantity(:power; worse=:higher).unit  # the engine's unit, left out
 "W"
 
 julia> Quantity(:temperature; unit="degC")
-ERROR: ArgumentError: unit is "degC"; the engine gives temperature in "K", and a figure shows it in "K", "°C" or "°F"
+ERROR: ArgumentError: unit is "degC"; the engine gives temperature in "K", and a figure
 [...]
 ```
 """
