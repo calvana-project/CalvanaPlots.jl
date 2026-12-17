@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The quantities a figure's values can be, free of any plotting library: how each is named
-# and labelled, and the unit it is shown in. How each looks is the style's.
+# and labelled, the unit it is shown in, and the system of units a figure works in. The
+# unit the engine gives each in, and every conversion from it, are `engine_units.jl`'s; how
+# each looks is the style's.
 
 """
     Quantity(name::Symbol; label, unit, additive=false, worse=:none)
