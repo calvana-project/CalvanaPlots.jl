@@ -37,7 +37,8 @@ range spans. The outputs:
   colour in the order [`_category_order`](@ref) gives, and `nan_color` for a *Tile* in
   none; or the one colour given.
 
-It gives `plot` its link group too, as [`_keep_link_group!`](@ref) does.
+It gives `plot` its link group too, as [`_keep_link_group!`](@ref) does, with the kind of
+its `color`.
 
 `color` keeps the kind it had when the plot was made: a later `color` of another kind
 throws `ArgumentError` naming both, where the graph resolves it.
@@ -94,7 +95,7 @@ function _color_tiles!(plot, counts, drawn::Symbol)
         none = Makie.to_color(nan_color)
         return [k == 0 ? none : _group_color(palette, k) for k in indices]
     end
-    _keep_link_group!(plot)
+    _keep_link_group!(plot, kind)
     return nothing
 end
 
@@ -146,9 +147,9 @@ end
     _LINKED_ATTRIBUTES
 
 The attributes a plot keeps for [`linkcolors!`](@ref) to link its colours: `link_group`,
-the cell holding the plots it is linked with, as [`_keep_link_group!`](@ref) gives it;
-`value_span`, the span of the values it colours, an output; `linked_span`, the span it
-colours over once linked, which it takes; and `quantity` and `units`, what its values are.
+its link group, as [`_keep_link_group!`](@ref) gives it; `value_span`, the span of the
+values it colours, an output; `linked_span`, the span it colours over once linked, which it
+takes; and `quantity` and `units`, what its values are.
 """
 const _LINKED_ATTRIBUTES = (:link_group, :value_span, :linked_span, :quantity, :units)
 
@@ -156,26 +157,46 @@ const _LINKED_ATTRIBUTES = (:link_group, :value_span, :linked_span, :quantity, :
     _LinkCell
 
 The changeable cell a plot keeps its link group in, as its constant attribute
-`link_group`: `group`, the plots it is linked with, held weakly, so that a plot deleted from
-its figure leaves no reference behind in the plots linked with it; and `listened`, whether
-[`linkcolors!`](@ref) listens to the plot already.
+`link_group`: `group`, the plots it is linked with, each held weakly; `kind`, how the plot
+colours, as [`_color_kind`](@ref) names it, which only `:values` lets it be linked; and
+`listened`, whether [`linkcolors!`](@ref) listens to the plot already.
 """
 mutable struct _LinkCell
+    # Weakly, so that a plot deleted from its figure leaves no reference behind in the
+    # plots linked with it, each of which holds the group.
     "The plots linked together, this one included, each held weakly."
     group::Vector{WeakRef}
+    "How the plot colours, `:values`, `:categories` or `:one`, fixed when it is made."
+    const kind::Symbol
     "Whether the plot's `value_span` is listened to, which it is once linked."
     listened::Bool
 end
 
 """
-    _keep_link_group!(plot)
+    _keep_link_group!(plot, kind::Symbol)
 
-Give `plot`, which keeps `value_span` and `linked_span`, what [`linkcolors!`](@ref) links
-it by, from when it is made: a constant attribute `link_group`, a [`_LinkCell`](@ref)
-holding its link group, the plots it is linked with, at first itself alone.
+Give `plot` what [`linkcolors!`](@ref) links it by, from when it is made: a constant
+attribute `link_group`, a [`_LinkCell`](@ref) holding its link group, the plots it is
+linked with, at first itself alone, and `kind`, how it colours, as [`_color_kind`](@ref)
+names it.
+
+Throws `AssertionError` for a `plot` that lacks one of the other attributes of
+[`_LINKED_ATTRIBUTES`](@ref), which `linkcolors!` reads and sets.
 """
-function _keep_link_group!(plot)
-    Makie.add_constant!(plot.attributes, :link_group, _LinkCell([WeakRef(plot)], false))
+function _keep_link_group!(plot, kind::Symbol)
+    lacking = [
+        name for name in _LINKED_ATTRIBUTES if name !== :link_group && !haskey(plot, name)
+    ]
+    isempty(lacking) || throw(
+        AssertionError(
+            "a plot keeping a link group keeps " *
+            join(filter(!=(:link_group), _LINKED_ATTRIBUTES), ", ", " and ") *
+            "; this $(Makie.plotfunc(plot)) keeps no " *
+            join(lacking, ", ", " or "),
+        ),
+    )
+    cell = _LinkCell([WeakRef(plot)], kind, false)
+    Makie.add_constant!(plot.attributes, :link_group, cell)
     return nothing
 end
 
@@ -183,14 +204,15 @@ end
     _listen_for_link!(plot)
 
 Listen to `plot`'s `value_span`, once whatever the number of calls: when its values change,
-the listener works the range of its link group out again, finding the group through the
-plot's cell when it fires, so that a group merged later is the one it finds.
+the listener works out again the range of the link group the plot's cell holds then.
 """
 function _listen_for_link!(plot)
     cell = _link_cell(plot)
     cell.listened && return nothing
     # Listened only once linked: a listener makes the plot's colours resolve at every
     # change, where an unlinked plot resolves them when they are read.
+    # The listener reads the group through the cell when it fires, not the group of now,
+    # so that a group merged later is the one it finds, and no listener is replaced.
     listener = Makie.on(_ -> _relink!(cell.group), plot.attributes[:value_span])
     push!(plot.deregister_callbacks, listener)
     cell.listened = true
@@ -214,10 +236,9 @@ is one value in every plot and their colour bars agree. Use it for maps compared
 side, or a dashboard's views of one quantity. Each is a plot, or what a figure returns,
 whose plot is linked.
 
-It links the plots of [`tilemap`](@ref), [`stackplot3d`](@ref) and [`laneplot`](@ref), and
-any plot that keeps what it reads, as they do: a link group, from when it is made; the span
-of its values, as an output `value_span`; the span it colours over once linked, as an
-attribute `linked_span`; and its `quantity` and `units`.
+It links the figures of this package that colour by values through a colour range: the
+plots of [`tilemap`](@ref), [`stackplot3d`](@ref) and [`laneplot`](@ref), each of which
+keeps a link group, the plots it is linked with, from when it is made.
 
 - **Linking is transitive**: a plot linked with `b` and then `b` with `c` gives the three
   one range, and linking a plot of one group with a plot of another joins both groups.
@@ -225,15 +246,16 @@ attribute `linked_span`; and its `quantity` and `units`.
   zero for a margin or a difference, and the style's fixed range, unchanged, for a
   quantity that has one, such as a temperature, unless `relative` is set.
 - A plot given a `colorrange` keeps it; its values still count in the others' range.
-- A plot coloured by categories or in one colour, and lanes with no value behind them, add
-  no values.
-- A plot deleted from its figure adds none either, and the others no longer change it.
+- **A plot that colours by no values is left unlinked, with a warning**: a plot coloured by
+  categories or in one colour, and lanes with no value behind them, have no range to share.
+  The others are linked.
+- A plot deleted from its figure adds no values, and the others no longer change it.
   Plots all deleted are linked to no effect.
 
-Throws `ArgumentError` for a plot that does not keep those attributes, such as Makie's own
-`heatmap`, naming the plots that can be linked and what it lacks, and for plots whose
-values are not of one quantity in one system of units, as each is when linked, the plots
-already linked with them included.
+Throws `ArgumentError` for a plot that keeps no link group, such as Makie's own `heatmap`,
+naming its function, and for plots whose values are not of one quantity in one system of
+units, as each is when linked, the plots already linked with them included. A call that
+throws links nothing, and warns of nothing.
 
 # Examples
 ```jldoctest
@@ -260,8 +282,10 @@ julia> before.tile_colorrange[], after.tile_colorrange[]  # one range, 1 to 6 W
 function linkcolors!(plot::_Linkable, plots::_Linkable...)
     given = map(_linked_plot, (plot, plots...))
     foreach(_check_linkable, given)
-    group = _merged_group(given)
-    shown = [_shown_quantity(each) for each in _drawn_members(group)]
+    by_values = filter(_colours_by_values, given)
+    group = _merged_group(by_values)
+    members = _drawn_members(group)
+    shown = [_shown_quantity(each) for each in members]
     # `allequal` is true of no plots at all: plots all deleted from their figures are
     # linked to no effect, not refused.
     allequal(shown) || throw(
@@ -270,13 +294,24 @@ function linkcolors!(plot::_Linkable, plots::_Linkable...)
             join(unique(_quantity_name.(shown)), ", ", " and "),
         ),
     )
-    for each in _drawn_members(group)
+    for each in Iterators.filter(!_colours_by_values, given)
+        _warn_unlinked(each, !isempty(by_values))
+    end
+    for each in members
         _link_cell(each).group = group
         _listen_for_link!(each)
     end
     _relink!(group)
     return nothing
 end
+
+"""
+    _colours_by_values(plot) -> Bool
+
+Return whether `plot`, which keeps a link group, colours by values, the one kind
+[`linkcolors!`](@ref) links.
+"""
+_colours_by_values(plot) = _link_cell(plot).kind === :values
 
 """
     _linked_plot(given) -> Makie.AbstractPlot
@@ -349,22 +384,43 @@ end
 """
     _check_linkable(plot)
 
-Throw `ArgumentError` for a `plot` that lacks one of the attributes
-[`linkcolors!`](@ref) reads and sets, [`_LINKED_ATTRIBUTES`](@ref), naming the plots that
-keep them, the plot's function and the attributes it lacks.
+Throw `ArgumentError` for a `plot` that keeps no link group, as
+[`_keep_link_group!`](@ref) gives one, naming its function and saying what
+[`linkcolors!`](@ref) links.
 """
 function _check_linkable(plot)
-    lacking = [name for name in _LINKED_ATTRIBUTES if !haskey(plot, name)]
-    isempty(lacking) && return nothing
+    haskey(plot, :link_group) && _link_cell(plot) isa _LinkCell && return nothing
     return throw(
         ArgumentError(
-            "linkcolors! links plots that colour by value and keep " *
-            join(_LINKED_ATTRIBUTES, ", ", " and ") *
-            ", as those of tilemap, stackplot3d and laneplot do; " *
-            "$(Makie.plotfunc(plot)) keeps no " *
-            join(lacking, ", ", " or "),
+            "this $(Makie.plotfunc(plot)) keeps no link group: linkcolors! links " *
+            "CalvanaPlots figures that colour by values through a colour range",
         ),
     )
+end
+
+"""
+    _UNLINKED_KINDS
+
+How a warning says a plot colours, for each kind [`_color_kind`](@ref) names that
+[`linkcolors!`](@ref) leaves unlinked.
+"""
+const _UNLINKED_KINDS = (;
+    categories="colours by categories, not by values",
+    one="is drawn in one colour, not coloured by values",
+)
+
+"""
+    _warn_unlinked(plot, others_linked::Bool)
+
+Warn that [`linkcolors!`](@ref) leaves `plot` unlinked, naming its function and how it
+colours, and, where `others_linked`, that the other plots given are linked.
+"""
+function _warn_unlinked(plot, others_linked::Bool)
+    how = _UNLINKED_KINDS[_link_cell(plot).kind]
+    others = others_linked ? "; the others are linked" : ""
+    @warn "linkcolors!: this $(Makie.plotfunc(plot)) $how: it has no range to share, " *
+        "and is left unlinked$others"
+    return nothing
 end
 
 """

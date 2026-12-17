@@ -186,7 +186,8 @@ Register in the compute graph of `plot` how the value behind its lanes is colour
 `lane_colorrange`, the range [`_color_range`](@ref) gives in the plot's units, the style's
 fixed range for `background_range=:fixed` where the quantity has one, otherwise over
 `linked_span`, where [`linkcolors!`](@ref) sets one, or over `value_span`; and its link
-group, as [`_keep_link_group!`](@ref) gives it.
+group, as [`_keep_link_group!`](@ref) gives it, colouring by values where a value is behind
+the lanes, and otherwise by categories, the lanes' own.
 """
 function _color_lanes!(plot)
     map!(plot.attributes, [:background_values], :value_span) do values
@@ -203,7 +204,8 @@ function _color_lanes!(plot)
         given = given isa Makie.Automatic ? nothing : given
         return _color_range(_span(own, linked), given, shown, range === :values)
     end
-    _keep_link_group!(plot)
+    behind = Makie.to_value(plot.background_values) !== nothing
+    _keep_link_group!(plot, behind ? :values : :categories)
     return nothing
 end
 

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-using CalvanaPlots: POWER, TEMPERATURE, MARGIN
+using CalvanaPlots: POWER, TEMPERATURE, MARGIN, _link_cell
 
 # Two die Tiles side by side.
 const LINK_STACK = stack_geometry(
@@ -64,17 +64,48 @@ end
     @test Tuple(bar.limits[]) == (0.5, 30.0)  # the lanes' colour bar follows the link
 end
 
-@testset "lanes with no value behind them add no values" begin
-    a = map_of([1.0, 2.0]; quantity=POWER)
-    lanes = laneplot(["core0"], [0.0], [2.0], ["fft"]; quantity=POWER)
-    linkcolors!(a, lanes.plot)
-    @test a.tile_colorrange[] == (1.0, 2.0)
+"""
+    unlinked(name, how, others=true) -> String
+
+Return the warning `linkcolors!` gives for a plot of the function `name` that colours as
+`how` says, left unlinked, the others given linked where `others` is set.
+"""
+function unlinked(name, how, others=true)
+    return "linkcolors!: this $name $how: it has no range to share, and is left " *
+           "unlinked" *
+           (others ? "; the others are linked" : "")
 end
 
-@testset "a plot of categories adds no values" begin
-    a, named = map_of([1.0, 2.0]), map_of([:x, :y])
-    linkcolors!(a, named)
+@testset "a plot of categories is left unlinked with a warning, and the others linked" begin
+    # It was refused beside a quantity, as plain numbers, though it holds no values.
+    a, b = map_of([1.0, 2.0]; quantity=POWER), map_of([3.0, 6.0]; quantity=POWER)
+    named = map_of([:x, :y])
+    by_categories = "colours by categories, not by values"
+    @test_logs (:warn, unlinked("tilemap", by_categories)) linkcolors!(a, named, b)
+    @test a.tile_colorrange[] == b.tile_colorrange[] == (1.0, 6.0)
+    @test length(_link_cell(named).group) == 1
+    @test named.linked_span[] === nothing
+    @testset "a plot in one colour, and a 3D view of categories, alike" begin
+        one = map_of(:red)
+        view3d = stackplot3d(LINK_STACK; color=[:x, :y]).plot
+        @test_logs (
+            :warn, unlinked("tilemap", "is drawn in one colour, not coloured by values")
+        ) (:warn, unlinked("stackplot3d", by_categories)) linkcolors!(one, a, view3d)
+        @test length(_link_cell(one).group) == length(_link_cell(view3d).group) == 1
+    end
+    @testset "with no plot left to link, the warning says nothing of others" begin
+        @test_logs (:warn, unlinked("tilemap", by_categories, false)) linkcolors!(named)
+    end
+end
+
+@testset "lanes with no value behind them are left unlinked, with a warning" begin
+    # They were linked, adding no values, where a map of categories was refused.
+    a = map_of([1.0, 2.0]; quantity=POWER)
+    lanes = laneplot(["core0"], [0.0], [2.0], ["fft"]; quantity=POWER)
+    by_categories = "colours by categories, not by values"
+    @test_logs (:warn, unlinked("laneplot", by_categories)) linkcolors!(a, lanes.plot)
     @test a.tile_colorrange[] == (1.0, 2.0)
+    @test length(_link_cell(lanes.plot).group) == 1
 end
 
 @testset "plots of other quantities, or other units, are refused" begin
@@ -93,24 +124,54 @@ end
     end
 end
 
+"""
+    refused(name) -> String
+
+Return the message `linkcolors!` refuses a plot of the function `name` with.
+"""
+function refused(name)
+    return "this $name keeps no link group: linkcolors! links CalvanaPlots figures that " *
+           "colour by values through a colour range"
+end
+
 @testset "a plot keeping no link group is refused, by ArgumentError" begin
     # It was a MethodError: only three figures, listed by type, were linked.
-    message =
-        "linkcolors! links plots that colour by value and keep link_group, value_span, " *
-        "linked_span, quantity and units, as those of tilemap, stackplot3d and laneplot " *
-        "do; timeplot keeps no link_group, value_span or linked_span"
-    @test_throws message linkcolors!(
+    @test_throws ArgumentError(refused("timeplot")) linkcolors!(
         map_of([1.0, 2.0]), timeplot([0.0, 1.0], [1.0, 2.0]).plot
     )
-    lacking = "lines keeps no link_group, value_span, linked_span, quantity or units"
-    @test_throws lacking linkcolors!(Makie.lines([0.0, 1.0], [1.0, 2.0]).plot)
+    @test_throws ArgumentError(refused("lines")) linkcolors!(
+        Makie.lines([0.0, 1.0], [1.0, 2.0]).plot
+    )
     @testset "Makie's own heatmap, though it colours by value" begin
         heatmap = Makie.heatmap([1.0 2.0; 3.0 4.0]).plot
-        @test_throws "heatmap keeps no link_group" linkcolors!(map_of([1.0, 2.0]), heatmap)
+        @test_throws ArgumentError(refused("heatmap")) linkcolors!(
+            map_of([1.0, 2.0]), heatmap
+        )
     end
 end
 
-# A plot of no figure of the package's that keeps the attributes linkcolors! reads.
+@testset "a call refused links nothing and warns of nothing" begin
+    a, b = map_of([1.0, 2.0]; quantity=POWER), map_of([3.0, 6.0]; quantity=TEMPERATURE)
+    named = map_of([:x, :y])
+    @test_logs min_level = Base.CoreLogging.Warn @test_throws ArgumentError linkcolors!(
+        a, named, b
+    )
+    @test length(_link_cell(a).group) == length(_link_cell(b).group) == 1
+    @test_logs min_level = Base.CoreLogging.Warn @test_throws ArgumentError linkcolors!(
+        named, a, Makie.lines([0.0, 1.0], [1.0, 2.0]).plot
+    )
+end
+
+@testset "a plot given a link group lacking what linkcolors! reads is a bug" begin
+    lines = Makie.lines([0.0, 1.0], [1.0, 2.0]).plot
+    message =
+        "a plot keeping a link group keeps value_span, linked_span, quantity and units; " *
+        "this lines keeps no value_span, linked_span, quantity or units"
+    @test_throws AssertionError(message) CalvanaPlots._keep_link_group!(lines, :values)
+end
+
+# A recipe of no figure of the package's that keeps a link group, as the package's
+# colouring figures do.
 Makie.@recipe SpanKeeper (values,) begin
     quantity = nothing
     units = :plot
@@ -118,11 +179,11 @@ Makie.@recipe SpanKeeper (values,) begin
 end
 function Makie.plot!(plot::SpanKeeper)
     map!(CalvanaPlots._value_span, plot.attributes, [:values], :value_span)
-    CalvanaPlots._keep_link_group!(plot)
+    CalvanaPlots._keep_link_group!(plot, :values)
     return plot
 end
 
-@testset "any plot keeping the attributes is linked, whatever its figure" begin
+@testset "a plot given a link group by its recipe is linked, whatever the recipe" begin
     axis = Makie.Axis(Makie.Figure()[1, 1])
     kept = Makie.plot!(
         axis, SpanKeeper(([5.0, 40.0],), Dict{Symbol,Any}(:quantity => POWER))
