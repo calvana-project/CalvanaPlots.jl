@@ -47,7 +47,10 @@ function _section_levels(stack::AbstractVector{LayerGeometry}, heights)
     # Interfaces on the faces they meet do not overlap.
     pad = 0.12 * (high - low)
     true_top = maximum(k -> stack[k].bottom + stack[k].thickness, solid)
-    atol = _EQUIVALENCE * max(1.0, abs(true_top))
+    # A held Layer whose bottom is the stack's top, within the tolerance of the top's height
+    # or of one unit, the larger, is at the top: the heights are sums of thicknesses.
+    scale = max(1.0, abs(true_top))
+    at_top(bottom) = bottom > true_top || _equivalent(bottom, true_top; scale)
     # Only a held Layer at an end of the stack is placed well, one at each end. Two cases
     # are drawn wrong, and are left until a chip has one:
     # - a held Layer between two Layers that are not held is drawn below the whole stack,
@@ -61,7 +64,7 @@ function _section_levels(stack::AbstractVector{LayerGeometry}, heights)
     held = fill(NaN, length(stack))
     for (k, geometry) in pairs(stack)
         geometry.fixed || continue
-        held[k] = geometry.bottom >= true_top - atol ? high + pad : low - pad
+        held[k] = at_top(geometry.bottom) ? high + pad : low - pad
     end
     edge = 0.03 * (high - low)
     below = any(<(low), filter(!isnan, held)) ? pad : 0.0

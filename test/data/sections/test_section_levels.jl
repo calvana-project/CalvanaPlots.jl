@@ -122,3 +122,20 @@ end
     @test _section_xrange(["a" => [NaN]]) == (0.0, 1.0)
     @test _section_xrange(Pair{String,Vector{Float64}}[]) == (0.0, 1.0)
 end
+
+@testset "section levels: a held Layer within the tolerance of the top is above it" begin
+    # Within √eps of the top's height or of one unit, the larger: here of one unit.
+    held_at(bottom) = _section_levels(
+        stack_geometry(
+            [AARegion(AARect(0, 0, 1, 1)), AARegion(AARect(0, 0, 1, 1))],
+            [1, 2],
+            [
+                (name=:DIE, bottom=0.0, thickness=0.5, fixed=false),
+                (name=:AIR, bottom=bottom, thickness=1.0, fixed=true),
+            ],
+        ),
+        :thickness,
+    ).held[2]
+    @test held_at(0.5 - 1e-8) > 0.5
+    @test held_at(0.5 - 2e-8) < 0.0
+end

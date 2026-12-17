@@ -78,8 +78,6 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
     first_time, last_time = Float64.(span)
     width = (last_time - first_time) / columns
     (width > 0 && !isempty(lane)) || return intervals
-    # Times this close are the same time: durations and edges are sums of rounded values.
-    tolerance = _EQUIVALENCE * width
     column_of(time) = clamp(floor(Int, (time - first_time) / width), 0, columns - 1)
     left(column) = first_time + column * width
     T = eltype(category)
@@ -92,7 +90,9 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
         for (earlier, later) in zip(changes, Iterators.drop(changes, 1))
             later - earlier < width || continue
             push!(reduced, column_of(earlier))
-            # The column a change at a column's left edge closes is the one before it.
+            # The column a change at a column's left edge closes is the one before it. Times
+            # the same within the tolerance of a column are the same time: durations and
+            # edges are sums of rounded values.
             on_edge = _equivalent(later, left(column_of(later)); scale=width)
             push!(reduced, max(column_of(later) - on_edge, 0))
         end
@@ -124,7 +124,6 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
                 left(column),
                 left(column + 1),
                 priority,
-                tolerance,
             )
             winner === nothing ||
                 push!(pieces, (left(column), left(column + 1), winner, true))
@@ -153,15 +152,16 @@ function _bin_intervals(intervals, span, columns::Integer; priority=())
 end
 
 """
-    _column_winner(pieces, left, right, priority, tolerance)
+    _column_winner(pieces, left, right, priority)
 
 Return the category a reduced column from `left` to `right` shows, given `pieces`, its
 intervals' parts in it, `(start, stop, category)` in time: the first of `priority` among
 them, and otherwise the state holding the column longest, the time no piece covers counting
-as a gap, which wins as `nothing`; between holders within `tolerance` of each other, the one
-that came first in the column.
+as a gap, which wins as `nothing`; between holders whose times are the same within the
+tolerance of the column's width, as [`_equivalent`](@ref) tells, the one that came first in
+the column. Time no piece covers, within that tolerance of none, is no gap.
 """
-function _column_winner(pieces, left, right, priority, tolerance)
+function _column_winner(pieces, left, right, priority)
     for wanted in priority
         any(piece -> isequal(piece[3], wanted), pieces) && return wanted
     end
@@ -175,19 +175,23 @@ function _column_winner(pieces, left, right, priority, tolerance)
             holders[index] = (category, holders[index][2] + to - from, holders[index][3])
         end
     end
+    # Durations and edges are sums of rounded times: each is compared within the tolerance
+    # of the column's width.
+    width = right - left
+    beyond(time, reached) = time > reached && !_equivalent(time, reached; scale=width)
     covered = sum(piece -> piece[2] - piece[1], pieces; init=0.0)
-    gap = (right - left) - covered
-    if gap > tolerance
+    gap = width - covered
+    if beyond(gap, 0.0)
         # The gap first appears at the first time no piece covers.
         cursor = left
         for (from, to, _) in pieces
-            from > cursor + tolerance && break
+            beyond(from, cursor) && break
             cursor = max(cursor, to)
         end
         push!(holders, (nothing, gap, cursor))
     end
     isempty(holders) && return nothing
     longest = maximum(holder -> holder[2], holders)
-    contenders = filter(holder -> holder[2] >= longest - tolerance, holders)
+    contenders = filter(holder -> _equivalent(holder[2], longest; scale=width), holders)
     return first(argmin(holder -> holder[3], contenders))
 end

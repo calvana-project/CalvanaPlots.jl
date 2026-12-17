@@ -135,3 +135,19 @@ end
     stack = stack_geometry([AARegion(AARect(0, 0, 1, 1))], [1], PLACEMENT_LAYERS[1:1])
     @test_throws DimensionMismatch CalvanaPlots._group_shifts(stack, [1, 2], 1.0, nothing)
 end
+
+@testset "faces meet within the tolerance of the thickest Layer, not of a unit" begin
+    square = AARegion(AARect(0, 0, 1, 1))
+    near = [
+        (name=:A, bottom=0.0, thickness=1e-3, fixed=false),
+        (name=:B, bottom=1e-3 + 1e-12, thickness=1e-3, fixed=false),
+    ]
+    far = [
+        (name=:A, bottom=0.0, thickness=1e-3, fixed=false),
+        (name=:B, bottom=1e-3 + 1e-9, thickness=1e-3, fixed=false),
+    ]
+    rests = CalvanaPlots._drawn_levels(stack_geometry([square, square], [1, 2], near), 0, 1)
+    apart = CalvanaPlots._drawn_levels(stack_geometry([square, square], [1, 2], far), 0, 1)
+    @test rests[2].bottom ≈ 1e-3 + 1.0
+    @test apart[2].bottom ≈ 1e-3 + 1e-9
+end

@@ -18,3 +18,8 @@ end
     @test _equivalent(1000.0, 1000.0 + 1e-6)
     @test !_equivalent(1000.0, 1000.0 + 1e-6; scale=1e-6)
 end
+
+@testset "a scale given is the tolerance's scale, however large" begin
+    @test _equivalent(0.0, 1e-6; scale=1e3)
+    @test !_equivalent(0.0, 1e-6; scale=1.0)
+end
