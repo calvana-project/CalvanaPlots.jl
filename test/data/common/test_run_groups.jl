@@ -66,6 +66,36 @@ end
     @test series.values ≈ [26.85 36.85]
 end
 
+"""
+    reducing_allocations(nsteps) -> Int
+
+Return how many allocations `_reduced_series` makes converting and reducing two groups of
+three series of temperatures over `nsteps` *Steps*, after a first call.
+"""
+function reducing_allocations(nsteps)
+    kelvin = fill(300.0, 3, nsteps)
+    column = step -> view(kelvin, :, step)
+    reduce() = CalvanaPlots._reduced_series(
+        column, nsteps, [[1], [2, 3]], maximum, false; quantity=CalvanaPlots.TEMPERATURE
+    )
+    reduce()
+    return Base.@allocations reduce()
+end
+
+# How many allocations `_reduced_series` made when last measured, on Julia 1.12.7 on
+# 2026-12-17, the same with coverage on and for any number of Steps. A change that
+# legitimately allocates more fails this test on purpose: measure again, and raise the
+# figure here in the same change.
+const REDUCING_ALLOCATIONS = 19
+
+"""How far above its measured figure an allocation count may go before a test fails."""
+const ALLOCATION_MARGIN = 0.02
+
+@testset "a run's conversion is looked up once, not at each Step" begin
+    # It was looked up for each group at each Step, two allocations each.
+    @test reducing_allocations(4000) <= REDUCING_ALLOCATIONS * (1 + ALLOCATION_MARGIN)
+end
+
 @testset "a run's groups carry the path they are matched by" begin
     (; run) = two_node_run()
     groups = CalvanaPlots._run_groups(run, nothing)
