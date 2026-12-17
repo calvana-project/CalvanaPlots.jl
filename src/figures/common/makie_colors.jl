@@ -174,7 +174,7 @@ function linkcolors!(plot::_ColorLinked, plots::_ColorLinked...)
         return nothing
     end
     for each in every
-        Makie.on(_ -> link(), each.value_span)
+        Makie.on(_ -> link(), each.attributes[:value_span])
     end
     link()
     return nothing

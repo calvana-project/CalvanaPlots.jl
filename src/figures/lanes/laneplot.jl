@@ -383,7 +383,8 @@ function laneplot!(
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's lanes need a quantity, such as TEMPERATURE"))
-    shown = _in_units(quantity, units)
+    # A Quantity by now: `_check_quantity` leaves a Quantity or nothing, and nothing threw.
+    shown = _in_units(quantity::Quantity, units)
     (; names, edges, values) = _run_lane_lines(run, selection, shown, reduction)
     (; leader) = _lead_series(values, _worse(quantity))
     states = reshape(
@@ -427,7 +428,8 @@ function laneplot!(
     _check_quantity(quantity)
     quantity === nothing &&
         throw(ArgumentError("a run's lanes need a quantity, such as TEMPERATURE"))
-    shown = _in_units(quantity, units)
+    # A Quantity by now: `_check_quantity` leaves a Quantity or nothing, and nothing threw.
+    shown = _in_units(quantity::Quantity, units)
     (; names, paths, edges, values) = _run_lane_lines(run, selection, shown, reduction)
     return _plot_limit_lanes!(
         axis,
