@@ -126,12 +126,14 @@ end
 """
     _shown_range(range, quantity) -> Tuple{Float64,Float64}
 
-Return `range`, given in the engine's unit, in the unit `quantity` is shown in, low end
-first; for plain numbers, `quantity` `nothing`, as it is given.
+Return `range`, given in the unit the engine gives `quantity` in, in the unit `quantity` is
+shown in, as [`_from_engine`](@ref) converts it, low end first; for plain numbers,
+`quantity` `nothing`, as it is given.
 """
 _shown_range(range, ::Nothing) = (Float64(range[1]), Float64(range[2]))
 function _shown_range(range, quantity::Quantity)
-    ends = quantity.scale .* range .+ quantity.offset
+    (; factor, offset) = _from_engine(quantity.name, quantity.unit)
+    ends = factor .* range .+ offset
     return (Float64(minimum(ends)), Float64(maximum(ends)))
 end
 

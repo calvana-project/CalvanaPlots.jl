@@ -229,7 +229,7 @@ end
 end
 
 @testset "another quantity gets a value axis on the right, a third is refused" begin
-    power = CalvanaPlots.Quantity(:power, "Power", "W", 1, 0)
+    power = CalvanaPlots.Quantity(:power; label="Power", unit="W")
     figure, axis, heat = timeplot(TIMEPLOT_RUN, 1)
     watts = timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=power, names=["P"])
     right = only(
@@ -257,7 +257,7 @@ end
         @test plain in axis.scene.plots
     end
     @testset "a third quantity needs an axis of its own" begin
-        frequency = CalvanaPlots.Quantity(:frequency, "Frequency", "Hz", 1, 0)
+        frequency = CalvanaPlots.Quantity(:frequency; unit="Hz")
         message = "an axis shows two quantities at most, Temperature on the left and Power"
         @test_throws message timeplot!(axis, [0.0, 0.003], [1.0, 2.0]; quantity=frequency)
     end

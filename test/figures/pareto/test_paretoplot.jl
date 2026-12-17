@@ -54,8 +54,8 @@ end
     hover(dot, k) = dot.inspector_label[](dot, k, dot[1][][k])
     marked = only(dot for dot in dots if length(dot[1][]) == 4)
     off = only(dot for dot in dots if length(dot[1][]) == 2)
-    @test hover(marked, 1) == "A1\ngain 1\ncost 78 °C"
-    @test hover(off, 1) == "A2\ngain 1.1\ncost 83 °C"
+    @test hover(marked, 1) == "A1\ngain 1\ncost 78.00 °C"
+    @test hover(off, 1) == "A2\ngain 1.1\ncost 83.00 °C"
 end
 
 @testset "paretoplot: a run past the limit is faded and off the front" begin

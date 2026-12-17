@@ -68,7 +68,7 @@ segments(plot) = filter(child -> child isa Makie.LineSegments, plot.plots)
         @test colorbar(figure).label[] == "Temperature (K)"
         @test startswith(
             last(split(mesh(kelvin).inspector_label[](mesh(kelvin), 1, nothing), '\n')),
-            "Temperature 318.2 K",
+            "Temperature 318.15 K",
         )
         @test_throws "units is :si; expected :plot or :engine" tilemap(
             MAP_STACK, :DIE; color=TEMPERATURES, units=:si

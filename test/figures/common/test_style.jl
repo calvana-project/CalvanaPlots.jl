@@ -9,7 +9,7 @@
 end
 
 @testset "a quantity the style does not name, and plain numbers, take the other look" begin
-    tens = CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)
+    tens = CalvanaPlots.Quantity(:tens)
     @test CalvanaPlots._look(tens) === CalvanaPlots._STYLE.other_quantity
     @test CalvanaPlots._look(nothing) === CalvanaPlots._STYLE.other_quantity
 end

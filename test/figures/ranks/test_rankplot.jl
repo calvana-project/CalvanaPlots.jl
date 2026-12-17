@@ -136,7 +136,7 @@ end
     @test rankplot(RANK_NAMES, [3.0, 9.0, 5.0]).plot.order[] == [1, 2, 3]
     margin = rankplot(RANK_NAMES, [3.0, 9.0, 5.0]; quantity=CalvanaPlots.MARGIN).plot
     @test margin.order[] == [1, 3, 2]
-    hotter = CalvanaPlots.Quantity(:t, "T", "°C", 1, 0; worse=:higher)
+    hotter = CalvanaPlots.Quantity(:t; label="T", unit="°C", worse=:higher)
     plot = rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak], quantity=hotter).plot
     @test plot.order[] == [1, 2, 3]
     @test rankplot(RANK_NAMES, RANK_VALUES; dots=[:average, :peak]).plot.order[] ==

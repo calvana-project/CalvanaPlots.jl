@@ -236,14 +236,14 @@ end
     @testset "a value of a quantity is named, in the unit shown" begin
         @test CalvanaPlots._tile_label(
             first(stack), 2, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
-        ) == "Tile 2, DIE\n/B\nTemperature 90 °C"
+        ) == "Tile 2, DIE\n/B\nTemperature 90.00 °C"
         @test CalvanaPlots._tile_label(
             last(stack), 1, [50.0, 90.0, NaN], CalvanaPlots.TEMPERATURE
         ) == "Tile 3, AMBIENT\nno Leaf\nTemperature none"
         plot.color = [50.0, 90.0]
         plot.quantity = CalvanaPlots.TEMPERATURE
         @test die.inspector_label[](die, 25, nothing) ==
-            "Tile 2, DIE\n/B\nTemperature 90 °C"
+            "Tile 2, DIE\n/B\nTemperature 90.00 °C"
     end
     @testset "the lines and names leave the hover to the Tiles below" begin
         @test !any(line.inspectable[] for line in lines)

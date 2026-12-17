@@ -32,9 +32,10 @@ const PLOT_STACK = stack_geometry(SECTION_CHIP.chip, SECTION_CHIP.catalog)
 
 @testset "sectionplot from a chip: the bands and Interfaces named, no profile" begin
     (; plot) = sectionplot(SECTION_CHIP.chip, SECTION_CHIP.catalog)
-    @test plot.band_names[] == ["BOARD, 2 mm", "DIE, 0.15 mm", "SINK, 6.9 mm"]
+    # Each thickness takes the prefix that reads best for it.
+    @test plot.band_names[] == ["BOARD, 2 mm", "DIE, 150 µm", "SINK, 6.9 mm"]
     @test plot.held_names[] == ["AMBIENT, held"]
-    @test "interface, 0.02 mm" in texts(plot)
+    @test "interface, 20 µm" in texts(plot)
     @test "interface, 1 mm" in texts(plot)
     @test isempty(profile_lines(plot))
 end

@@ -50,24 +50,34 @@ function _number_text(value::Real, digits::NamedTuple)
 end
 
 """
-    _value_text(value::Real, quantity, precision::Symbol=:short; unit) -> String
+    _value_text(value::Real, quantity, precision::Symbol=:short; unit, digits) -> String
 
-Return `value` written as a figure writes it at `precision`: with the digits of `quantity`
-at that precision, as [`_digits`](@ref) gives them, then a space and `unit`, the unit
-`quantity` is shown in where it is a [`Quantity`](@ref) and none for plain numbers,
-`nothing`: `85 °C`. `quantity` may also be a unit's name alone, such as `"mm"`, for a value
-of no quantity, written with the digits of plain numbers. An empty unit adds no space.
+Return `value` written as a figure writes it at `precision`: a number with `digits`, then a
+space and `unit`, `85 °C`.
+
+- `unit` is the unit `quantity` is shown in where it is a [`Quantity`](@ref), and none for
+  plain numbers, `nothing`; an empty unit adds no space.
+- `digits` are those of `quantity` at `precision`, as [`_digits`](@ref) gives them.
+- A quantity whose look in the style is `prefixed` takes, before its digits, the SI prefix
+  that reads best for `value` itself, as [`_si_unit`](@ref) picks it: `86 mW`, `2.5 W`. A
+  value that its digits round up to a thousand of its prefix takes the next, `1 W` and not
+  `1000 mW`. A value of no unit takes none.
 """
 function _value_text(
     value::Real,
     quantity::Union{Quantity,Nothing},
     precision::Symbol=:short;
-    unit=_shown_unit(quantity),
+    unit::AbstractString=_shown_unit(quantity),
+    digits::NamedTuple=_digits(quantity, precision),
 )
-    return _joined_unit(_number_text(value, _digits(quantity, precision)), unit)
-end
-function _value_text(value::Real, unit::AbstractString, precision::Symbol=:short)
-    return _value_text(value, nothing, precision; unit)
+    get(_look(quantity), :prefixed, false) && !isempty(unit) ||
+        return _joined_unit(_number_text(value, digits), unit)
+    prefixed = _si_unit(value, unit)
+    # Rounding can carry a value to a thousand of its prefix, 999.7 mW to 1000 mW; the
+    # value as rounded then picks the prefix, 1 W.
+    rounded = round(value / prefixed.factor; digits...)
+    abs(rounded) >= 1000 && (prefixed = _si_unit(rounded * prefixed.factor, unit))
+    return _joined_unit(_number_text(value / prefixed.factor, digits), prefixed.unit)
 end
 
 """
@@ -93,10 +103,11 @@ end
     _distinct_value_texts(a::Real, b::Real, quantity, precision::Symbol=:short;
                           digits=_digits(quantity, precision)) -> Tuple{String,String}
 
-Return `a` and `b` written as [`_value_text`](@ref) writes them, with `digits`, or with as
-many more significant digits or decimals as it takes for two values that differ to be
-written apart, up to 17 more, past which any two `Float64`s are told apart: `100 W` and
-`100.4 W`, not both `100 W`. Equal values are written with `digits`.
+Return `a` and `b` written as [`_value_text`](@ref) writes them, each with its own prefix,
+with `digits`, or with as many more significant digits or decimals as it takes for two
+values that differ to be written apart, up to 17 more, past which any two `Float64`s are
+told apart: `100 W` and `100.4 W`, not both `100 W`. Equal values are written with
+`digits`.
 """
 function _distinct_value_texts(
     a::Real,
@@ -105,15 +116,17 @@ function _distinct_value_texts(
     precision::Symbol=:short;
     digits::NamedTuple=_digits(quantity, precision),
 )
-    base = digits
-    unit = _shown_unit(quantity)
-    for extra in 0:17
-        digits = map(n -> n + extra, base)
-        written = (_number_text(a, digits), _number_text(b, digits))
-        (a == b || written[1] != written[2]) &&
-            return (_joined_unit(written[1], unit), _joined_unit(written[2], unit))
+    function written(extra)
+        more = map(n -> n + extra, digits)
+        return (
+            _value_text(a, quantity; digits=more), _value_text(b, quantity; digits=more)
+        )
     end
-    return (_joined_unit(string(a), unit), _joined_unit(string(b), unit))
+    for extra in 0:16
+        texts = written(extra)
+        (a == b || texts[1] != texts[2]) && return texts
+    end
+    return written(17)
 end
 
 """

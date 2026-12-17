@@ -15,13 +15,9 @@ using CalvanaEngine.Vocabulary: VoltageDomain
         @test range(nothing, CalvanaPlots.TEMPERATURE, false) == (0.0, 120.0)
     end
     @testset "a fixed range spans the same temperatures in any unit shown" begin
-        fahrenheit = CalvanaPlots.Quantity(
-            :temperature, "Temperature", "°F", 1.8, -459.67; engine_unit="K"
-        )
+        fahrenheit = CalvanaPlots.Quantity(:temperature; unit="°F")
         low, high = range(nothing, fahrenheit, false)
         @test low ≈ 32 && high ≈ 248
-        reversed = CalvanaPlots.Quantity(:temperature, "Cold", "", -1, 0; engine_unit="K")
-        @test range(nothing, reversed, false) == (-393.15, -273.15)
     end
     @testset "plain numbers take a fixed range as it is given" begin
         @test CalvanaPlots._shown_range((10, 20), nothing) == (10.0, 20.0)
@@ -40,7 +36,7 @@ using CalvanaEngine.Vocabulary: VoltageDomain
         @test range(nothing, CalvanaPlots.POWER, false) == (60.0, 90.0)
     end
     @testset "a quantity the style does not name leaves it to the values" begin
-        tens = CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)
+        tens = CalvanaPlots.Quantity(:tens)
         @test range(nothing, tens, false) == (60.0, 90.0)
     end
 end

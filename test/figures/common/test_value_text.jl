@@ -8,22 +8,65 @@ using CalvanaPlots: _digits, _distinct_value_texts, _number_text, _value_text
     @test _value_text(2.5, CalvanaPlots.POWER) == "2.5 W"
     @testset "plain numbers and a unit that is empty take no unit and no space" begin
         @test _value_text(85.0, nothing) == "85"
-        @test _value_text(7.0, CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)) == "7"
+        @test _value_text(7.0, CalvanaPlots.Quantity(:tens)) == "7"
     end
-    @testset "a unit's name alone, for a value of no quantity" begin
-        @test _value_text(0.123456, "mm") == "0.123 mm"
-    end
-    @testset "a unit given in place of the quantity's, as a difference's" begin
+    @testset "a unit given in place of the quantity's" begin
         @test _value_text(4.0, CalvanaPlots.TEMPERATURE, :short; unit="K") == "4 K"
     end
 end
 
-@testset "the digits: one rule for every quantity, short and nominal 3, long 4" begin
-    @test _value_text(21.349, CalvanaPlots.TEMPERATURE, :short) == "21.3 °C"
-    @test _value_text(21.349, CalvanaPlots.TEMPERATURE, :nominal) == "21.3 °C"
-    @test _value_text(21.349, CalvanaPlots.TEMPERATURE, :long) == "21.35 °C"
-    @test _value_text(21.349, nothing) == "21.3"  # short where none is named
-    @test _digits(CalvanaPlots.POWER, :long) == (; sigdigits=4)
+@testset "a temperature's digits are decimals: 0 short, 1 nominal, 2 long" begin
+    @test _value_text(85.04, CalvanaPlots.TEMPERATURE, :short) == "85 °C"
+    @test _value_text(85.04, CalvanaPlots.TEMPERATURE, :nominal) == "85.0 °C"
+    @test _value_text(85.04, CalvanaPlots.TEMPERATURE, :long) == "85.04 °C"
+    @testset "in K as in °C" begin
+        kelvin = CalvanaPlots._in_units(CalvanaPlots.TEMPERATURE, :engine)
+        @test _value_text(358.191, kelvin, :long) == "358.19 K"
+    end
+end
+
+@testset "a difference and a margin take 2, 3 and 4 significant digits" begin
+    difference = CalvanaPlots.TEMPERATURE_DIFFERENCE
+    @test _value_text(12.3, difference, :short) == "12 K"
+    @test _value_text(0.1432, difference, :short) == "0.14 K"
+    @test _value_text(0.1432, difference, :nominal) == "0.143 K"
+    @test _value_text(0.1432, difference, :long) == "0.1432 K"
+    @test _value_text(-3.456, CalvanaPlots.MARGIN, :short) == "-3.5 K"
+    @testset "with no prefix, 0.0014 K and not 1.4 mK" begin
+        @test _value_text(0.0014, difference, :short) == "0.0014 K"
+    end
+end
+
+@testset "a prefixed quantity takes its prefix, then 2, 3 and 4 significant digits" begin
+    @test _value_text(0.0861, CalvanaPlots.POWER, :short) == "86 mW"
+    @test _value_text(0.08612, CalvanaPlots.POWER, :nominal) == "86.1 mW"
+    @test _value_text(0.08612, CalvanaPlots.POWER, :long) == "86.12 mW"
+    @test _value_text(2.5, CalvanaPlots.POWER, :short) == "2.5 W"
+    @test _value_text(-0.0861, CalvanaPlots.POWER, :short) == "-86 mW"
+    @test _value_text(1234.0, CalvanaPlots.ENERGY, :short) == "1.2 kJ"
+    @test _value_text(0.0025, CalvanaPlots.POWER_DENSITY, :short) == "2.5 mW/mm²"
+    @test _value_text(0.0025, CalvanaPlots.HEAT_FLUX, :short) == "2.5 mW/mm²"
+    @test _value_text(0.0, CalvanaPlots.POWER, :short) == "0 W"
+    @testset "a length, such as a Layer's thickness, in metres" begin
+        @test _value_text(7.0e-4, CalvanaPlots._LENGTH) == "700 µm"
+        @test _value_text(5.04e-5, CalvanaPlots._LENGTH) == "50 µm"
+        @testset "a length in the chip's own unit, which has no name, takes none" begin
+            @test _value_text(0.002, CalvanaPlots._length_quantity(nothing)) == "0.002"
+        end
+    end
+    @testset "a value rounded up to a thousand of its prefix takes the next" begin
+        @test _value_text(0.9997, CalvanaPlots.POWER, :short) == "1 W"  # not 1000 mW
+        @test _value_text(9.997e-4, CalvanaPlots.POWER, :short) == "1 mW"
+        @test _value_text(0.9994, CalvanaPlots.POWER, :long) == "999.4 mW"
+    end
+end
+
+@testset "plain numbers keep the style's digits: 3 significant short, 4 long" begin
+    @test _value_text(21.349, nothing) == "21.3"
+    @test _value_text(21.349, nothing, :nominal) == "21.3"
+    @test _value_text(21.349, nothing, :long) == "21.35"
+    @test _value_text(0.0861, nothing) == "0.0861"  # no prefix
+    @test _digits(CalvanaPlots.Quantity(:tens), :long) == (; sigdigits=4)
     @testset "a look giving digits of its own takes them" begin
         look = (; digits=(; short=(; digits=0), nominal=(; digits=1), long=(; digits=2)))
         @test _digits(look, :nominal) == (; digits=1)
@@ -56,6 +99,10 @@ end
     @test _distinct_value_texts(2.5, 2.0, nothing) == ("2.5", "2")
     @test _distinct_value_texts(3.0, 3.0, nothing) == ("3", "3")
     @test _distinct_value_texts(100.0, 100.4, CalvanaPlots.POWER) == ("100 W", "100.4 W")
+    @testset "each with its own prefix" begin
+        @test _distinct_value_texts(0.0995, 0.1, CalvanaPlots.POWER) ==
+            ("99.5 mW", "100 mW")
+    end
     @testset "in decimals, as many more as tell them apart" begin
         @test _distinct_value_texts(100.0, 100.04, nothing; digits=(; digits=0)) ==
             ("100.00", "100.04")

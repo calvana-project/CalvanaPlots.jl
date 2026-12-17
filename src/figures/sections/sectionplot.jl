@@ -261,7 +261,7 @@ each in a group colour in turn; and, where `rises` is set, the differences along
 function _plot_profiles!(plot, stack, levels, profiles, quantity)
     palette = _group_colors()
     order = sortperm([(band.bottom + band.top) / 2 for band in levels.bands])
-    unit = _difference_unit(quantity)
+    difference = _difference_quantity(quantity)
     for (n, (_, values)) in enumerate(profiles)
         points = [
             Makie.Point2f(values[k], (levels.bands[k].bottom + levels.bands[k].top) / 2) for
@@ -281,7 +281,7 @@ function _plot_profiles!(plot, stack, levels, profiles, quantity)
         for (a, b) in zip(points[1:(end - 1)], points[2:end])
             (isfinite(a[1]) && isfinite(b[1])) || continue
             push!(places, a + 0.75f0 * (b - a))
-            push!(texts, _value_text(abs(b[1] - a[1]), quantity, :short; unit))
+            push!(texts, _value_text(abs(b[1] - a[1]), difference, :short))
         end
         Makie.text!(
             plot,
@@ -315,18 +315,15 @@ end
     _thickness_text(stack, interfaces, metres_per_unit)
         -> @NamedTuple{layers::Vector{String}, interfaces::Vector{String}}
 
-Return each *Layer*'s and each *Interface*'s thickness as written: in the SI unit of metres
-that reads best for the thickest *Layer* not held at a fixed temperature, where
-`metres_per_unit` is known, and as a number in the documents' unit otherwise.
+Return each *Layer*'s and each *Interface*'s thickness as written, a length, as
+[`_value_text`](@ref) writes one: in metres, with the SI prefix that reads best for each
+thickness, where `metres_per_unit` is known, and as a number in the documents' unit
+otherwise.
 """
 function _thickness_text(stack, interfaces, metres_per_unit)
-    metres_per_unit === nothing && return (;
-        layers=[_value_text(geometry.thickness, nothing) for geometry in stack],
-        interfaces=[_value_text(film.thickness, nothing) for film in interfaces],
-    )
-    thickest = maximum(g -> g.fixed ? 0.0 : g.thickness, stack; init=0.0)
-    (; unit, factor) = _si_unit(thickest * metres_per_unit, "m")
-    written(t) = _value_text(t * metres_per_unit / factor, unit)
+    quantity = _length_quantity(metres_per_unit)
+    (; factor) = _from_engine(quantity.name, quantity.unit; metres_per_unit)
+    written(t) = _value_text(factor * t, quantity)
     return (;
         layers=[written(geometry.thickness) for geometry in stack],
         interfaces=[written(film.thickness) for film in interfaces],

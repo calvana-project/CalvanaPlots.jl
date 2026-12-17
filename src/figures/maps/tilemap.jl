@@ -230,14 +230,16 @@ for the *Layer*'s size where `metres_per_unit` is known, and the documents' unit
 otherwise.
 """
 function _map_scale(geometry::LayerGeometry, metres_per_unit)
-    metres_per_unit === nothing && return (; unit="", factor=1.0)
+    quantity = _length_quantity(metres_per_unit)
+    (; factor) = _from_engine(quantity.name, quantity.unit; metres_per_unit)
+    isempty(quantity.unit) && return (; unit="", factor)
     largest = maximum(
         rect -> max(abs(rect.west), abs(rect.east), abs(rect.south), abs(rect.north)),
         geometry.rects;
         init=0.0,
     )
-    (; unit, factor) = _si_unit(largest * metres_per_unit, "m")
-    return (; unit, factor=metres_per_unit / factor)
+    prefixed = _si_unit(largest * factor, quantity.unit)
+    return (; prefixed.unit, factor=factor / prefixed.factor)
 end
 
 """

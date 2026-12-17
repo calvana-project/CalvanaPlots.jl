@@ -83,5 +83,5 @@ no conversion, since the values it is drawn from are already in their figure's u
 _lead_quantity(::Nothing) = nothing
 function _lead_quantity(quantity::Quantity)
     unit = _difference_unit(quantity)
-    return Quantity(:lead, "Lead", unit, unit, 1.0, 0.0, false, :higher)
+    return Quantity(:lead; label="Lead", unit, worse=:higher)
 end

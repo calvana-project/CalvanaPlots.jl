@@ -5,18 +5,16 @@
 # and labelled, and the unit it is shown in. How each looks is the style's.
 
 """
-    Quantity(name, label, unit, scale, offset; engine_unit=unit, additive=false,
-             worse=:none)
+    Quantity(name::Symbol; label, unit, additive=false, worse=:none)
 
-A quantity a figure's values can be: its name, how it is labelled, the units it is shown
-in, and how its values combine. A caller reads its fields:
+A quantity a figure's values can be: its name, how it is labelled, the unit it is shown in,
+and how its values combine. A caller reads its fields:
 
 - `name`, a `Symbol`, as a metric of [`chipviewer`](@ref) is named: `:temperature`.
-- `label` and `unit`, which label an axis or a colour bar: `"Temperature"`, `"°C"`.
-- `engine_unit`, the unit the engine gives its values in, `"K"`. Left out, it is `unit`,
-  for a quantity the engine gives in the unit it is shown in.
-- `scale` and `offset`, which convert a value in `engine_unit` into `unit`:
-  `scale * value + offset`.
+- `label` and `unit`, which label an axis or a colour bar, `"Temperature"` and `"°C"`,
+  and a value written as text, `85 °C`. Left out, `label` is the name written out, `"Heat
+  flux"` for `:heat_flux`; `unit` is the unit the engine gives the quantity in, `"W"` for
+  `:power`, and none, `""`, for a quantity the engine does not give.
 - `additive`, whether the values of several *Tiles* add up to the value of the group they
   form. A block's power is the sum of its *Tiles*' powers, so power is additive; a block's
   temperature is not the sum of its *Tiles*' temperatures, so temperature is not. Left out,
@@ -28,11 +26,22 @@ in, and how its values combine. A caller reads its fields:
 # Units
 
 A figure works in one system of units, in and out, which its `units` keyword names:
-`:plot`, the default, shows a quantity in `unit`, and `:engine` in `engine_unit`. Every
-number a caller gives the figure of a quantity, values, limits, ranges and distances alike,
-is in that unit, and so is every number the figure keeps on its plot. A figure reading a
-run converts the engine's values with `scale` and `offset` for `:plot`, and takes them as
-they are for `:engine`.
+`:plot`, the default, shows a quantity in `unit`, and `:engine` in the unit the engine
+gives it in. Every number a caller gives the figure of a quantity, values, limits, ranges
+and distances alike, is in that unit, and so is every number the figure keeps on its plot.
+A figure reading a run converts the engine's values into that unit.
+
+A quantity the engine gives, by its name, is shown in the engine's unit or in one the
+package converts it into:
+
+| Name | The engine's unit | Also shown in |
+|---|---|---|
+| `:temperature` | K | °C, °F |
+| `:power` | W | |
+| `:power_density`, `:heat_flux` | W/m² | W/mm² |
+| `:energy` | J | |
+
+A quantity of any other name is shown in any unit, its values given in it.
 
 # How figures use `additive` and `worse`
 
@@ -50,11 +59,11 @@ figure then averages the group, and a single *Tile* past a limit is hidden in th
 
 # Look
 
-How a quantity looks, its colour range and colormap, is set for every figure at once by
-the package's style, by the quantity's name, whatever unit the quantity is shown in: a
-quantity named `:temperature` and shown in °F spans the standard temperatures, 32 to
-248 °F. A quantity of a name the style does not know takes its colour range from the
-values.
+How a quantity looks, its colour range and colormap and the digits its values are written
+with, is set for every figure at once by the package's style, by the quantity's name,
+whatever unit the quantity is shown in: a quantity named `:temperature` and shown in °F
+spans the standard temperatures, 32 to 248 °F. A quantity of a name the style does not know
+takes its colour range from the values.
 
 The standard quantities are [`TEMPERATURE`](@ref), [`POWER`](@ref),
 [`POWER_DENSITY`](@ref), [`HEAT_FLUX`](@ref), [`TEMPERATURE_DIFFERENCE`](@ref),
@@ -63,24 +72,18 @@ a figure wherever a quantity is taken.
 
 # Errors
 
-Throws `ArgumentError` for a `worse` that is not `:higher`, `:lower` or `:none`, and for an
-`engine_unit` left out of a quantity that converts, whose `scale` is not 1 or whose
-`offset` is not 0.
+Throws `ArgumentError` for a `worse` that is not `:higher`, `:lower` or `:none`, and for a
+`unit` a quantity the engine gives is neither given in nor converted into, as the table
+above says.
 
 # Examples
 ```jldoctest
-julia> using CalvanaPlots; using CalvanaPlots: Quantity, TEMPERATURE, POWER
+julia> using CalvanaPlots; using CalvanaPlots: Quantity
 
-julia> TEMPERATURE.scale * 373.15 + TEMPERATURE.offset  # 373.15 K, shown in °C
-100.0
+julia> slack = Quantity(:slack; unit="ns", worse=:lower);
 
-julia> (TEMPERATURE.engine_unit, TEMPERATURE.unit)
-("K", "°C")
-
-julia> (TEMPERATURE.additive, TEMPERATURE.worse, POWER.additive)
-(false, :higher, true)
-
-julia> slack = Quantity(:slack, "Slack", "ns", 1e9, 0; engine_unit="s", worse=:lower);
+julia> (slack.label, slack.unit, slack.additive)
+("Slack", "ns", false)
 
 julia> values = [3.0 2.0; 1.0 4.0];  # two paths of one group, two times, in ns
 
@@ -88,8 +91,11 @@ julia> groupplot([0.0, 1.0], values; groups=[1, 1], quantity=slack).plot.values[
 1×2 Matrix{Float64}:
  1.0  2.0
 
-julia> Quantity(:slack, "Slack", "ns", 1e9, 0)
-ERROR: ArgumentError: Slack converts from the engine's unit, with scale 1.0e9 and offset 0.0; give engine_unit, the unit the engine gives it in
+julia> Quantity(:power; worse=:higher).unit  # the engine's unit, left out
+"W"
+
+julia> Quantity(:temperature; unit="degC")
+ERROR: ArgumentError: unit is "degC"; the engine gives temperature in "K", and a figure shows it in "K", "°C" or "°F"
 [...]
 ```
 """
@@ -100,44 +106,37 @@ struct Quantity
     label::String
     "The unit it is shown in by a figure working in the plot's units."
     unit::String
-    "The unit the engine gives it in, and a figure working in the engine's units shows."
-    engine_unit::String
-    "The factor from `engine_unit` to `unit`."
-    scale::Float64
-    "The term added after `scale`, in `unit`."
-    offset::Float64
     "Whether a group's values add up, so that a group's value is their sum."
     additive::Bool
     "Which way a value is worse: `:higher`, `:lower`, or `:none`."
     worse::Symbol
 
-    # Validates an invariant no value may be built without: a `worse` outside the three
-    # would silently mean no direction. Inner, so that the eight-argument form is checked.
-    function Quantity(name, label, unit, engine_unit, scale, offset, additive, worse)
+    # Validates what no quantity may be built without: a `worse` outside the three would
+    # silently mean no direction, and a unit the engine's values cannot be converted into
+    # would fail only once a figure reads a run. Inner and with keywords only, so that no
+    # positional form of five unnamed values exists.
+    function Quantity(
+        name::Symbol;
+        label::AbstractString=_written_name(name),
+        unit::AbstractString=_engine_unit(name, ""),
+        additive::Bool=false,
+        worse::Symbol=:none,
+    )
         worse in (:higher, :lower, :none) || throw(
             ArgumentError("worse is $(repr(worse)); expected :higher, :lower or :none")
         )
-        return new(name, label, unit, engine_unit, scale, offset, additive, worse)
+        _check_shown_unit(name, unit)
+        return new(name, label, unit, additive, worse)
     end
 end
 
-function Quantity(
-    name, label, unit, scale, offset; engine_unit=nothing, additive=false, worse=:none
-)
-    # A quantity that converts names the unit it converts from: left out, a figure in the
-    # engine's units would show the converted unit's name beside the engine's values.
-    if engine_unit === nothing
-        (scale == 1 && offset == 0) || throw(
-            ArgumentError(
-                "$label converts from the engine's unit, with scale $(Float64(scale)) " *
-                "and offset $(Float64(offset)); give engine_unit, the unit the engine " *
-                "gives it in",
-            ),
-        )
-        engine_unit = unit
-    end
-    return Quantity(name, label, unit, engine_unit, scale, offset, additive, worse)
-end
+"""
+    _written_name(name::Symbol) -> String
+
+Return `name` written out as a label: its underscores spaces and its first letter a
+capital, `"Heat flux"` for `:heat_flux`.
+"""
+_written_name(name::Symbol) = uppercasefirst(replace(string(name), '_' => ' '))
 
 """
     TEMPERATURE
@@ -154,9 +153,7 @@ julia> (TEMPERATURE.label, TEMPERATURE.unit)
 ("Temperature", "°C")
 ```
 """
-const TEMPERATURE = Quantity(
-    :temperature, "Temperature", "°C", 1.0, -273.15; engine_unit="K", worse=:higher
-)
+const TEMPERATURE = Quantity(:temperature; label="Temperature", unit="°C", worse=:higher)
 
 """
     POWER
@@ -172,7 +169,7 @@ julia> (POWER.label, POWER.unit)
 ("Power", "W")
 ```
 """
-const POWER = Quantity(:power, "Power", "W", 1.0, 0.0; additive=true, worse=:higher)
+const POWER = Quantity(:power; label="Power", unit="W", additive=true, worse=:higher)
 
 """
     POWER_DENSITY
@@ -184,12 +181,12 @@ gives it in W/m², and a figure shows it in W/mm², or in W/m² in the engine's 
 ```jldoctest
 julia> using CalvanaPlots: POWER_DENSITY
 
-julia> POWER_DENSITY.scale * 2.5e5  # 2.5e5 W/m², shown in W/mm²
-0.25
+julia> (POWER_DENSITY.label, POWER_DENSITY.unit)
+("Power density", "W/mm²")
 ```
 """
 const POWER_DENSITY = Quantity(
-    :power_density, "Power density", "W/mm²", 1e-6, 0.0; engine_unit="W/m²", worse=:higher
+    :power_density; label="Power density", unit="W/mm²", worse=:higher
 )
 
 """
@@ -207,9 +204,7 @@ julia> (HEAT_FLUX.unit, HEAT_FLUX.unit == POWER_DENSITY.unit)
 ("W/mm²", true)
 ```
 """
-const HEAT_FLUX = Quantity(
-    :heat_flux, "Heat flux", "W/mm²", 1e-6, 0.0; engine_unit="W/m²", worse=:higher
-)
+const HEAT_FLUX = Quantity(:heat_flux; label="Heat flux", unit="W/mm²", worse=:higher)
 
 """
     TEMPERATURE_DIFFERENCE
@@ -222,12 +217,12 @@ and in °C. Its colours are kept symmetric about zero.
 ```jldoctest
 julia> using CalvanaPlots: TEMPERATURE_DIFFERENCE
 
-julia> TEMPERATURE_DIFFERENCE.scale * -3.5 + TEMPERATURE_DIFFERENCE.offset  # 3.5 K cooler
--3.5
+julia> (TEMPERATURE_DIFFERENCE.unit, TEMPERATURE_DIFFERENCE.worse)
+("K", :higher)
 ```
 """
 const TEMPERATURE_DIFFERENCE = Quantity(
-    :temperature_difference, "Temperature difference", "K", 1.0, 0.0; worse=:higher
+    :temperature_difference; label="Temperature difference", unit="K", worse=:higher
 )
 
 """
@@ -245,7 +240,7 @@ julia> (MARGIN.label, MARGIN.unit)
 ("Margin", "K")
 ```
 """
-const MARGIN = Quantity(:margin, "Margin", "K", 1.0, 0.0; worse=:lower)
+const MARGIN = Quantity(:margin; label="Margin", unit="K", worse=:lower)
 
 """
     ENERGY
@@ -261,7 +256,7 @@ julia> (ENERGY.label, ENERGY.unit)
 ("Energy", "J")
 ```
 """
-const ENERGY = Quantity(:energy, "Energy", "J", 1.0, 0.0; additive=true, worse=:higher)
+const ENERGY = Quantity(:energy; label="Energy", unit="J", additive=true, worse=:higher)
 
 """
     _STANDARD_QUANTITIES
@@ -289,32 +284,57 @@ function _check_quantity(quantity)
 end
 
 """
+    _LENGTH
+
+The quantity of a length, such as a *Layer*'s thickness, shown in metres: the engine gives
+it in the unit of the chip's documents, whose size in metres the chip's `metres_per_unit`
+gives.
+"""
+const _LENGTH = Quantity(:length; label="Length", unit="m")
+
+"""
+    _length_quantity(metres_per_unit) -> Quantity
+
+Return the quantity a length of a chip is shown as: [`_LENGTH`](@ref), in metres, where
+`metres_per_unit`, the size of the chip's unit in metres, is known; and where it is
+`nothing`, a length in the chip's own unit, which has no name.
+"""
+_length_quantity(::Nothing) = _in_units(_LENGTH, :engine)
+_length_quantity(::Real) = _LENGTH
+
+"""
     _to_shown_unit!(values::AbstractVector{Float64}, quantity) -> values
 
-Convert `values`, given in the engine's unit of `quantity`, into the unit it is shown in, in
-place, and return them; `quantity` `nothing` leaves them as they are. Given a quantity as
-[`_in_units`](@ref) returns it, the unit is that of the figure's system.
+Convert `values`, given in the unit the engine gives `quantity` in, into the unit it is
+shown in, in place, as [`_from_engine`](@ref) converts them, and return them; `quantity`
+`nothing` leaves them as they are. Given a quantity as [`_in_units`](@ref) returns it, the
+unit is that of the figure's system.
 """
 _to_shown_unit!(values::AbstractVector{Float64}, ::Nothing) = values
 function _to_shown_unit!(values::AbstractVector{Float64}, quantity::Quantity)
-    return values .= quantity.scale .* values .+ quantity.offset
+    (; factor, offset) = _from_engine(quantity.name, quantity.unit)
+    return values .= factor .* values .+ offset
 end
 
 """
-    _UNITS
+    _UNIT_SYSTEMS
 
 The systems of units a figure works in: `:plot`, each quantity in its `unit`, and
-`:engine`, each in its `engine_unit`.
+`:engine`, each in the unit the engine gives it in.
 """
-const _UNITS = (:plot, :engine)
+const _UNIT_SYSTEMS = (:plot, :engine)
+# `:engine` names where a figure's numbers come from today, the engine, which gives each
+# quantity in one unit. Once the family has one system of units, a number may arrive in any
+# unit, a limit typed in °F beside the engine's K, and `:engine` probably becomes `:input`,
+# the units the numbers are given in.
 
 """
     _check_units(units)
 
-Throw `ArgumentError` for `units` that is not one of [`_UNITS`](@ref).
+Throw `ArgumentError` for `units` that is not one of [`_UNIT_SYSTEMS`](@ref).
 """
 function _check_units(units)
-    units in _UNITS && return nothing
+    units in _UNIT_SYSTEMS && return nothing
     return throw(ArgumentError("units is $(repr(units)); expected :plot or :engine"))
 end
 
@@ -322,15 +342,15 @@ end
     _in_units(quantity, units) -> Union{Quantity,Nothing}
 
 Return `quantity` as a figure working in `units` shows it: as it is for `:plot`; for
-`:engine`, shown in its `engine_unit`, with no conversion, so that a value read from the
-engine is shown as it is. Plain numbers, `nothing`, stay `nothing`. Throws as
+`:engine`, shown in the unit the engine gives it in, so that a value read from the engine
+is shown as it is. Plain numbers, `nothing`, stay `nothing`. Throws as
 [`_check_units`](@ref) does.
 """
 function _in_units(quantity::Quantity, units)
     _check_units(units)
     units === :plot && return quantity
-    (; name, label, engine_unit, additive, worse) = quantity
-    return Quantity(name, label, engine_unit, engine_unit, 1.0, 0.0, additive, worse)
+    (; name, label, unit, additive, worse) = quantity
+    return Quantity(name; label, unit=_engine_unit(name, unit), additive, worse)
 end
 _in_units(::Nothing, units) = (_check_units(units); nothing)
 
@@ -338,13 +358,30 @@ _in_units(::Nothing, units) = (_check_units(units); nothing)
     _difference_unit(quantity) -> String
 
 Return the unit a difference of two values of `quantity` is written in: its unit, but for a
-unit offset from its engine's and of the same size, whose difference is in the engine's
+unit offset from the engine's and of the same size, whose difference is in the engine's
 unit, K for a temperature in °C; none for plain numbers, `nothing`.
 """
 _difference_unit(::Nothing) = ""
 function _difference_unit(quantity::Quantity)
-    (quantity.offset != 0 && quantity.scale == 1) || return quantity.unit
-    return quantity.engine_unit
+    (; unit, factor, offset) = _from_engine(quantity.name, quantity.unit)
+    return factor == 1 && offset != 0 ? unit : quantity.unit
+end
+
+"""
+    _difference_quantity(quantity) -> Union{Quantity,Nothing}
+
+Return the quantity a difference of two values of `quantity` is, in the unit
+[`_difference_unit`](@ref) gives, so that it is written with that quantity's look: a
+temperature's is a [`TEMPERATURE_DIFFERENCE`](@ref), any other quantity's is that quantity;
+none for plain numbers, `nothing`.
+"""
+_difference_quantity(::Nothing) = nothing
+function _difference_quantity(quantity::Quantity)
+    # A difference of temperatures is a quantity of its own, written as a difference, 2.6 K
+    # and not 3 °C; a difference of powers is a power.
+    kind = quantity.name === :temperature ? TEMPERATURE_DIFFERENCE : quantity
+    (; name, label, additive, worse) = kind
+    return Quantity(name; label, unit=_difference_unit(quantity), additive, worse)
 end
 
 """
@@ -386,8 +423,10 @@ _default_reduction(::Nothing) = mean
 """
     _axis_label(quantity) -> String
 
-Return the title of an axis showing `quantity`, its label and unit, `Temperature (°C)`;
-an empty title for plain numbers, `nothing`.
+Return the title of an axis showing `quantity`, its label and unit, `Temperature (°C)`, or
+its label alone where it has no unit; an empty title for plain numbers, `nothing`.
 """
-_axis_label(quantity::Quantity) = "$(quantity.label) ($(quantity.unit))"
+function _axis_label(quantity::Quantity)
+    return isempty(quantity.unit) ? quantity.label : "$(quantity.label) ($(quantity.unit))"
+end
 _axis_label(::Nothing) = ""

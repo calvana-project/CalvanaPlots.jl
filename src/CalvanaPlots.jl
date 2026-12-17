@@ -40,6 +40,7 @@ using Statistics: mean, median, median!
 
 # --- data: from the engine's data to the numbers a figure needs, free of Makie ----------
 include("data/common/stack_geometry.jl")
+include("data/common/engine_units.jl")
 include("data/common/quantities.jl")
 include("data/common/tile_values.jl")
 include("data/common/groupings.jl")

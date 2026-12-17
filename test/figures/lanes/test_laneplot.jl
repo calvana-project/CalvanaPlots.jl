@@ -301,7 +301,7 @@ end
 
 @testset "the gate and the band, scaled, and refused where they are no distance" begin
     fahrenheit = CalvanaPlots.Quantity(
-        :temperature, "Temperature", "°F", 1.8, -459.67; engine_unit="K", worse=:higher
+        :temperature; label="Temperature", unit="°F", worse=:higher
     )
     @test all(
         CalvanaPlots._excursion_levels(fahrenheit, 203.0, nothing, nothing) .≈ (5.4, 18.0)

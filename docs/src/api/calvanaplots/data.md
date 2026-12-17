@@ -1,7 +1,8 @@
 # Data
 
 Internal names that turn the engine's data into the numbers a figure needs, free of Makie:
-each *Layer*'s geometry, the quantities, one value per *Tile*, how *Tiles* are grouped, the
+each *Layer*'s geometry, the one seam every conversion from the engine's units goes through,
+the quantities, one value per *Tile*, how *Tiles* are grouped, the
 units values are shown in, the downsampling of a long series, a run's series, and where a
 section draws each *Layer* and a column's values, where a sweep's line crosses a limit, the
 front of a trade-off, which sources link to which targets, and where a Sankey diagram draws
@@ -12,6 +13,7 @@ Modules = [CalvanaPlots]
 Public = false
 Pages = [
     "data/common/stack_geometry.jl",
+    "data/common/engine_units.jl",
     "data/common/quantities.jl",
     "data/common/tile_values.jl",
     "data/common/groupings.jl",

@@ -535,13 +535,13 @@ function _excursion_levels(quantity, limit::Real, gate, band)
             ),
         )
     end
-    # A distance takes the unit's scale and no offset.
+    # A distance takes the unit's factor and no offset.
     scale = if look === nothing
         1.0
     elseif look.relative
         abs(limit)
     else
-        quantity.scale
+        _from_engine(quantity.name, quantity.unit).factor
     end
     levels = (
         Float64(something(gate, look === nothing ? NaN : look.gate * scale)),
