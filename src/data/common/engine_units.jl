@@ -83,10 +83,15 @@ function _from_engine(name::Symbol, unit::AbstractString; metres_per_unit=nothin
         return (; unit=_engine_unit(name, unit), factor=1.0, offset=0.0)
     factor, offset = last(entry.into[findfirst(==(unit) ∘ first, entry.into)])
     if name === :length
+        # The package's own lengths, a map's and a section's, always come with the chip's
+        # size of unit; only a caller's quantity named `:length`, whose values a figure
+        # converts, arrives without it. The message speaks of that quantity.
         metres_per_unit === nothing && throw(
             ArgumentError(
-                "a length in $(repr(unit)) needs the size of the chip's unit, " *
-                "metres_per_unit; without it, a length is in the chip's own unit",
+                "quantity is a length in $(repr(unit)), named :length; a figure " *
+                "converts a length into $(repr(unit)) from the unit of the chip it is " *
+                "measured on, which is not known for a quantity's values; expected a " *
+                "length in the chip's own unit, \"\"",
             ),
         )
         factor *= metres_per_unit

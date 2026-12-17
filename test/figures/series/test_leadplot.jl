@@ -80,6 +80,21 @@ end
     @test_throws ArgumentError leadplot([1.0, 2.0], BLOCKS; quantity=3)
 end
 
+@testset "a length in metres is refused naming the quantity, not the chip's unit size" begin
+    # The message named metres_per_unit, which no caller of leadplot gives.
+    message =
+        "quantity is a length in \"m\", named :length; a figure converts a length " *
+        "into \"m\" from the unit of the chip it is measured on, which is not known " *
+        "for a quantity's values; expected a length in the chip's own unit, \"\""
+    metres = CalvanaPlots.Quantity(:length; unit="m")
+    @test_throws message leadplot([1.0, 2.0], BLOCKS; quantity=metres)
+    @testset "a length in the chip's own unit is drawn" begin
+        own = CalvanaPlots.Quantity(:length; unit="")
+        values = leadplot([1.0, 2.0], BLOCKS; quantity=own).plot.values[]
+        @test isequal(values, [17.0 15.0; NaN 15.0])
+    end
+end
+
 @testset "two groups lead by half their difference, with no warning" begin
     plot = @test_logs leadplot([1.0, 2.0], [92.0 80.0; 72.0 60.0]).plot
     @test plot.values[] == [10.0 10.0]

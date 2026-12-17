@@ -29,9 +29,7 @@ end
         @test from(:length, "m"; metres_per_unit=1e-6) ==
             (; unit="", factor=1e-6, offset=0.0)
         @test from(:length, "") == (; unit="", factor=1.0, offset=0.0)
-        @test_throws "a length in \"m\" needs the size of the chip's unit" from(
-            :length, "m"
-        )
+        @test_throws "quantity is a length in \"m\", named :length" from(:length, "m")
     end
     @testset "a unit it holds no conversion into is refused" begin
         @test_throws "unit is \"kW\"; the engine gives power in \"W\", and a figure " *
