@@ -114,7 +114,9 @@ end
             axis, stack, :DIE; color=[318.15, 358.15], quantity=CalvanaPlots.TEMPERATURE
         )
         @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
-        @test CalvanaPlots._legend_of(axis) === nothing
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["a", "b"]
         own = Makie.Axis(figure[2, 1])
         tilemap!(own, stack, :DIE; color=[:a, :b])
         @test !CalvanaPlots._keyed(own)
@@ -124,7 +126,7 @@ end
         sweepplot!(axis, [1.0, 2.0], [5.0, 6.0]; names=["z"])
         @test [
             entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
-        ] == ["z"]
+        ] == ["x", "y", "z"]
         own = Makie.Axis(figure[2, 1])
         sweepplot!(own, [1.0, 2.0], [5.0, 6.0]; names=["z"])
         @test !CalvanaPlots._keyed(own)

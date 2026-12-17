@@ -161,3 +161,25 @@ end
     @test CalvanaPlots._legend_rows(legend, 2000) == 1
     @test CalvanaPlots._legend_rows(legend, 50) == 14
 end
+
+@testset "figures sharing an axis share one key, gathered from them all" begin
+    figure, axis, _ = laneplot(
+        ["core0"],
+        [0.0],
+        [2.0],
+        ["fft"];
+        background=([0.0, 1.0, 2.0], [40.0 60.0]),
+        quantity=CalvanaPlots.TEMPERATURE,
+    )
+    timeplot!(axis, [0.0, 2.0], [1.0 2.0]; names=["power"])
+    labels = [entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]]
+    @test labels == ["fft", "power"]
+    @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
+    @testset "a figure whose legend is off adds no entry, and takes none away" begin
+        timeplot!(axis, [0.0, 2.0], [3.0 4.0]; names=["hidden"], legend=false)
+        @test [
+            entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
+        ] == ["fft", "power"]
+        @test CalvanaPlots._key_piece(axis, Makie.Colorbar) !== nothing
+    end
+end

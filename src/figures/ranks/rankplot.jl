@@ -18,8 +18,8 @@ of the dots and limits to the right, shown while it has no more than
 $(_STYLE.legend_max_entries) entries, or as `legend`, `true` or `false`, decides, and below
 the axis past that; given a `position`, such as `figure[1, 2]`, it draws there and returns
 the axis and the plot; `rankplot!` draws into an existing axis and returns the plot, adding
-to the legend of an axis `rankplot` made, and drawing none beside an axis of the caller's. The rows' names are written on the axis's ticks where the axis has no ticks of
-its own.
+to the key of an axis a figure made, and drawing none beside an axis of the caller's. The
+rows' names are written on the axis's ticks where the axis has no ticks of its own.
 
 # Dots
 
@@ -429,6 +429,7 @@ function _plot_ranks!(axis, names, paths, values, dots, quantity, limits, sort, 
     plot = Makie.plot!(axis, RankPlot((names, values), given))
     _name_ticks!(axis, :yticks, (positions, names))
     _label_if_empty!(axis, :xlabel, _axis_label(quantity))
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -463,7 +464,7 @@ function _plot_compared_ranks!(
     given[:positions] = [row_of[names[row]] - dodge for row in kept]
     given[:compared] = true
     plot = Makie.plot!(axis, RankPlot((names[kept], values[kept, :]), given))
-    _keyed(axis) && _rank_legend!(axis)
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -477,7 +478,7 @@ Return the axis and the plot.
 function _rank_in!(position, draw!, args...; axis=(;), kwargs...)
     ax = Makie.Axis(position; axis...)
     plot = draw!(ax, args...; kwargs...)
-    _rank_legend!(ax)
+    _refresh_key!(ax)
     return ax, plot
 end
 
@@ -486,18 +487,17 @@ function rankplot(position::Makie.GridPosition, args...; kwargs...)
 end
 
 """
-    _rank_legend!(axis)
+    _add_to_key!(parts, plot::RankPlot, axis)
 
-Make the key of `axis`, a legend of the rankings in it, in place of the one there, where the
-first ranking's `legend` asks for one, as [`_shows_legend`](@ref) decides: each
-dot of the first by its marker, each limit it draws by its dotted mark and its dot's marker,
-its reference, where it draws one, by a dotted line named by its `reference_label`, and each
-run compared against by its translucent dot and dashed line, named by its `label`.
+Add to the key of `axis` the entries of the rankings in it, once, where `plot` is the first
+of them and its `legend` asks for them, as [`_shows_legend`](@ref) decides for their count:
+each dot of the first by its marker, each limit it draws by its dotted mark and its dot's
+marker, its reference, where it draws one, by a dotted line named by its `reference_label`,
+and each run compared against by its translucent dot and dashed line, named by its `label`.
 """
-function _rank_legend!(axis)
-    rankings = [plot for plot in axis.scene.plots if plot isa RankPlot]
-    isempty(rankings) && return nothing
-    plot = first(rankings)
+function _add_to_key!(parts, plot::RankPlot, axis)
+    rankings = [each for each in axis.scene.plots if each isa RankPlot]
+    plot === first(rankings) || return nothing
     color = _ranking_color(plot)
     dots = Makie.to_value(plot.dots)
     elements, labels = Any[], String[]
@@ -546,7 +546,8 @@ function _rank_legend!(axis)
         )
         push!(labels, Makie.to_value(compared.label))
     end
-    shown = _shows_legend(Makie.to_value(plot.legend), length(labels))
-    _set_key!(axis; legend=shown ? (; elements, labels) : nothing)
+    _shows_legend(Makie.to_value(plot.legend), length(labels)) || return nothing
+    append!(parts.elements, elements)
+    append!(parts.labels, labels)
     return nothing
 end

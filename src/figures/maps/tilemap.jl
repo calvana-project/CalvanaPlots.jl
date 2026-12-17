@@ -15,8 +15,8 @@ Draw the *Layer* named `layer` seen from above, each *Tile* at its region, colou
 value or a category. `tilemap` returns the figure, an axis of equal scales, and the plot,
 with a colour bar or a legend to its right; given a `position`, such as `figure[1, 2]`, it
 draws there and returns the axis and the plot; `tilemap!` draws into an existing axis and
-returns the plot, replacing the key of an axis `tilemap` made, and drawing none beside an
-axis of the caller's. A *Layer* with no *Tile* draws an empty map.
+returns the plot, adding its colours to the key of an axis a figure made, and drawing none
+beside an axis of the caller's. A *Layer* with no *Tile* draws an empty map.
 
 - From `layers`, what [`stack_geometry`](@ref) returns, lengths are drawn in the
   documents' unit; from a `chip`, in the unit that reads best, such as mm.
@@ -465,7 +465,7 @@ function tilemap!(
     axis::Makie.Axis, layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...
 )
     plot = Makie.plot!(axis, TileMap((layers, layer), Dict{Symbol,Any}(kwargs)))
-    _keyed(axis) && _map_key!(axis, plot)
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -538,35 +538,35 @@ function _tilemap_in!(position, args...; axis=(;), kwargs...)
         position; aspect=Makie.DataAspect(), xlabel=label("x"), ylabel=label("y"), axis...
     )
     plot = tilemap!(ax, layers, layer; attributes...)
-    _map_key!(ax, plot)
+    _refresh_key!(ax)
     return ax, plot
 end
 
 """
-    _map_key!(axis, plot::TileMap)
+    _add_to_key!(parts, plot::TileMap, axis)
 
-Make the key of `axis`, in place of the one there, that reads `plot`'s colours: a colour bar
-labelled by its quantity for values, a legend for categories where its `legend` asks for
-one, as [`_shows_legend`](@ref) decides, and nothing for one colour or an empty map.
+Add to the key of `axis` what reads `plot`'s colours: a colour bar labelled by its quantity
+for values, where the key has none yet; its categories, each by a patch of its colour,
+where its `legend` asks for them, as [`_shows_legend`](@ref) decides; nothing for one
+colour or an empty map.
 """
-function _map_key!(axis, plot)
-    isempty(plot.plots) && return _set_key!(axis)
+function _add_to_key!(parts, plot::TileMap, axis)
+    isempty(plot.plots) && return nothing
     color = Makie.to_value(plot.color)
     kind = _color_kind(color)
     if kind === :values
         label = _axis_label(Makie.to_value(plot.quantity))
-        _set_key!(axis; colorbar=(; plot, label))
+        parts.colorbar[] === nothing && (parts.colorbar[] = (; plot, label))
     elseif kind === :categories
         (; names) = _category_order(color, Makie.to_value(plot.categories))
-        _shows_legend(Makie.to_value(plot.legend), length(names)) || return _set_key!(axis)
+        _shows_legend(Makie.to_value(plot.legend), length(names)) || return nothing
         palette = _group_colors()
-        elements = [
-            Makie.PolyElement(; color=palette[mod1(k, length(palette))]) for
-            k in eachindex(names)
-        ]
-        _set_key!(axis; legend=(; elements, labels=names))
-    else
-        _set_key!(axis)
+        for (k, name) in enumerate(names)
+            push!(
+                parts.elements, Makie.PolyElement(; color=palette[mod1(k, length(palette))])
+            )
+            push!(parts.labels, name)
+        end
     end
     return nothing
 end

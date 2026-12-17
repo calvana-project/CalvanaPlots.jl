@@ -56,8 +56,9 @@ out, each series is a group of its own, named `Series 1`, `Series 2`, … across
   stacked in one column of a figure keep one width; a legend of more than
   $(_STYLE.legend_max_entries) entries stands below the axis, across, in as many rows as
   the axis's width needs. It is made with the plot: setting `legend` later changes nothing.
-  `timeplot!` into an axis `timeplot` made adds its groups to the legend there, and into an
-  axis of the caller's draws no legend. An axis label already set is left as it is.
+  `timeplot!` into an axis a figure made adds its groups to the key there, beside what the
+  other figures in the axis show, and into an axis of the caller's draws no legend. An axis
+  label already set is left as it is.
 - `timeplot!` into an axis that draws time already, a `timeplot` or a
   [`laneplot`](@ref), draws in the time unit there, warning where `time_unit` names
   another, and its groups take the colours after those a `timeplot` there used. Values of
@@ -291,34 +292,29 @@ function _right_axis(axis)
 end
 
 """
-    _legend!(axis)
+    _add_to_key!(parts, plot::TimePlot, axis)
 
-Make the key of `axis`, the legend naming the groups of every `timeplot` in it and in the
-axis sharing its cell whose `legend` asks for one, as [`_shows_legend`](@ref) decides for
-its count of groups. With none to name, there is no key. The key made for `axis` before is
-replaced. Groups with no name given are named `Series 1`, `Series 2`, … across the axis.
+Add to the key of `axis` the groups of `plot`, each by a line of its colour, where its
+`legend` asks for them, as [`_shows_legend`](@ref) decides for its count of groups. Groups
+with no name given are named `Series 1`, `Series 2`, … across the axis.
 """
-function _legend!(axis)
-    elements, names = Makie.LineElement[], String[]
-    unnamed = 0
-    for plot in _timeplots(axis)
-        count = _group_count(plot)
-        given = Makie.to_value(plot.names)
-        given === nothing && (unnamed += count)
-        _shows_legend(Makie.to_value(plot.legend), count) || continue
-        colors = Makie.to_value(plot.colors)
-        for group in 1:count
-            color = _group_color(colors, group, 1)
-            push!(elements, Makie.LineElement(; color, linewidth=_STYLE.legend_line_width))
-            name = if given === nothing
-                "Series $(unnamed - count + group)"
-            else
-                string(given[group])
-            end
-            push!(names, name)
-        end
+function _add_to_key!(parts, plot::TimePlot, axis)
+    count = _group_count(plot)
+    given = Makie.to_value(plot.names)
+    before = parts.unnamed[]
+    given === nothing && (parts.unnamed[] += count)
+    _shows_legend(Makie.to_value(plot.legend), count) || return nothing
+    colors = Makie.to_value(plot.colors)
+    for group in 1:count
+        color = _group_color(colors, group, 1)
+        push!(
+            parts.elements, Makie.LineElement(; color, linewidth=_STYLE.legend_line_width)
+        )
+        push!(
+            parts.labels,
+            given === nothing ? "Series $(before + group)" : string(given[group]),
+        )
     end
-    _set_key!(axis; legend=(; elements, labels=names))
     return nothing
 end
 
@@ -364,7 +360,7 @@ function _plot_series!(
     target = _value_axis(axis, get(attributes, :quantity, nothing))
     plot = Makie.plot!(target, P((times, values), attributes))
     _label_axes!(target, only(_held_timeplots(plot)))
-    _keyed(axis) && _legend!(axis)
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -405,6 +401,6 @@ return the axis and the plot.
 function _series_in!(position, draw!, args...; axis=(;), kwargs...)
     ax = Makie.Axis(position; axis...)
     plot = draw!(ax, args...; kwargs...)
-    _legend!(ax)
+    _refresh_key!(ax)
     return ax, plot
 end

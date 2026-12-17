@@ -17,8 +17,8 @@ a line through them, in the runs' order of setting, in the group colours. `sweep
 returns the figure, the axis and the plot, with a legend of the groups to the right;
 given a `position`, such as `figure[1, 2]`, it draws there and returns the axis and the
 plot. `sweepplot!` draws into an existing axis and returns the plot, with no label, which
-is the axis's own, replacing the legend of an axis `sweepplot` made, and drawing none beside
-an axis of the caller's.
+is the axis's own, adding its groups to the key of an axis a figure made, and drawing none
+beside an axis of the caller's.
 
 - `settings` holds each run's setting, and `answers` each run's answer, a vector for one
   group or a matrix, a row per run and a column per group, in the unit `quantity` is shown
@@ -243,7 +243,7 @@ function sweepplot!(
     kwargs...,
 )
     plot = Makie.plot!(axis, SweepPlot((settings, answers), Dict{Symbol,Any}(kwargs)))
-    _keyed(axis) && _sweep_key!(axis, plot)
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -278,32 +278,36 @@ function _sweepplot_in!(position, settings, answers; axis=(;), label="", attribu
     ax = Makie.Axis(position; xlabel=label, ylabel=_axis_label(quantity), axis...)
     plot = sweepplot!(ax, settings, answers; attributes...)
     Makie.ylims!(ax; low=plot.sweep_bottom[])
-    _sweep_key!(ax, plot)
+    _refresh_key!(ax)
     return ax, plot
 end
 
 """
-    _sweep_key!(axis, plot::SweepPlot)
+    _add_to_key!(parts, plot::SweepPlot, axis)
 
-Make the key of `axis`, in place of the one there: the legend of `plot`'s groups, each by its
-line and dot, where it is shown, as [`_shows_legend`](@ref) decides for named groups; groups
-with no name have no legend unless `legend` is `true`.
+Add to the key of `axis` the groups of `plot`, each by its line and dot, where they are
+shown, as [`_shows_legend`](@ref) decides for named groups; groups with no name are not
+added unless `legend` is `true`.
 """
-function _sweep_key!(axis, plot)
+function _add_to_key!(parts, plot::SweepPlot, axis)
     names = Makie.to_value(plot.names)
     count = size(_answer_matrix(Makie.to_value(plot.answers)), 2)
-    legend = plot.legend[]
+    legend = Makie.to_value(plot.legend)
     _check_legend(legend)
     # A sweep of unnamed groups draws no legend unless asked for.
     shown = names === nothing ? legend === true : _shows_legend(legend, count)
-    shown || return _set_key!(axis)
+    shown || return nothing
     palette = _group_colors()
-    elements = [
-        [
-            Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
-            Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
-        ] for color in (palette[mod1(k, length(palette))] for k in 1:count)
-    ]
-    _set_key!(axis; legend=(; elements, labels=_given_names(names, count, "group")))
+    for (k, label) in enumerate(_given_names(names, count, "group"))
+        color = palette[mod1(k, length(palette))]
+        push!(
+            parts.elements,
+            [
+                Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
+                Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
+            ],
+        )
+        push!(parts.labels, label)
+    end
     return nothing
 end

@@ -24,7 +24,7 @@ Draw lanes over time, one row per lane, its name on the left, and a bar for each
 from its start to its stop, coloured by what it is. `laneplot` returns the figure, the axis
 and the plot, with its key to the right; given a `position`, such as `figure[1, 2]`, it
 draws there and returns the axis and the plot; `laneplot!` draws into an existing axis,
-below any lanes already there, and returns the plot: into an axis `laneplot` made, it adds
+below any lanes already there, and returns the plot: into an axis a figure made, it adds
 to the key there; beside an axis of the caller's, it draws none. No text is drawn over the
 lanes.
 
@@ -616,7 +616,7 @@ function _plot_lanes!(
     )
     _name_ticks!(axis, :yticks, ticks)
     _label_if_empty!(axis, :xlabel, _time_label(unit.unit))
-    _keyed(axis) && _lane_key!(axis)
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -712,44 +712,43 @@ key. Return the axis and the plot.
 function _lane_in!(position, args...; axis=(;), kwargs...)
     ax = Makie.Axis(position; axis...)
     plot = laneplot!(ax, args...; kwargs...)
-    _lane_key!(ax)
+    _refresh_key!(ax)
     return ax, plot
 end
 
 """
-    _lane_key!(axis)
+    _add_to_key!(parts, plot::LanePlot, axis)
 
-Make the key of `axis`, in place of the one there, of every set of lanes in it: a colour bar
-of the value behind the lanes, labelled by its quantity, read from the first set that draws
-one; and a legend of the categories drawn, each once, by a bar of its colour, outlined where
-the bars are, of each set whose `legend` asks for one, as [`_shows_legend`](@ref) decides
-for its own categories.
+Add to the key of `axis` the parts of every set of lanes in it, once, where `plot` is the
+first of them: a colour bar of the value behind the lanes, labelled by its quantity, read
+from the first set that draws one, where the key has none yet; and the categories drawn,
+each once, by a bar of its colour, outlined where the bars are, of each set whose `legend`
+asks for them, as [`_shows_legend`](@ref) decides for its own categories.
 """
-function _lane_key!(axis)
-    every = [plot for plot in axis.scene.plots if plot isa LanePlot]
-    behind = findfirst(plot -> Makie.to_value(plot.background_values) !== nothing, every)
-    colorbar = if behind === nothing
-        nothing
-    else
-        plot = every[behind]
-        (;
-            colormap=Makie.to_value(plot.colormap),
-            limits=Makie.to_value(plot.colorrange),
-            label=_axis_label(Makie.to_value(plot.quantity)),
+function _add_to_key!(parts, plot::LanePlot, axis)
+    every = [each for each in axis.scene.plots if each isa LanePlot]
+    plot === first(every) || return nothing
+    behind = findfirst(each -> Makie.to_value(each.background_values) !== nothing, every)
+    if behind !== nothing && parts.colorbar[] === nothing
+        shown = every[behind]
+        parts.colorbar[] = (;
+            colormap=Makie.to_value(shown.colormap),
+            limits=Makie.to_value(shown.colorrange),
+            label=_axis_label(Makie.to_value(shown.quantity)),
         )
     end
-    elements, labels = Makie.PolyElement[], String[]
-    for plot in every
-        named = Makie.to_value(plot.legend_labels)
-        _shows_legend(Makie.to_value(plot.legend), length(named)) || continue
-        outlined = Makie.to_value(plot.outlined)
-        for ((_, color), label) in zip(Makie.to_value(plot.legend_colors), named)
-            label in labels && continue
-            push!(labels, label)
-            push!(elements, _lane_element(color, outlined))
+    seen = String[]
+    for each in every
+        named = Makie.to_value(each.legend_labels)
+        _shows_legend(Makie.to_value(each.legend), length(named)) || continue
+        outlined = Makie.to_value(each.outlined)
+        for ((_, color), label) in zip(Makie.to_value(each.legend_colors), named)
+            label in seen && continue
+            push!(seen, label)
+            push!(parts.labels, label)
+            push!(parts.elements, _lane_element(color, outlined))
         end
     end
-    _set_key!(axis; colorbar, legend=(; elements, labels))
     return nothing
 end
 

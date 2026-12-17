@@ -208,6 +208,35 @@ function _set_key!(axis; colorbar=nothing, legend=nothing)
 end
 
 """
+    _add_to_key!(parts, plot, axis)
+
+Add to `parts` what `plot`, drawn in `axis`, shows in the axis's key: `parts.colorbar[]`,
+the keywords of its colour bar, where none is set yet; and its entries, pushed onto
+`parts.elements` and `parts.labels`, where its `legend` asks for them. `parts.unnamed[]`
+counts the groups drawn with no name so far, for a figure that numbers them across the
+axis. A figure adds a method; any other plot adds nothing.
+"""
+_add_to_key!(parts, plot, axis) = nothing
+
+"""
+    _refresh_key!(axis)
+
+Make the key of `axis` anew, in place of the one there, from every figure drawn in it and in
+the axes sharing its cell, in the order they were drawn, as [`_add_to_key!`](@ref) gives
+their parts: one legend of every figure's entries, and the colour bar of the first figure
+that draws one.
+"""
+function _refresh_key!(axis)
+    parts = (; colorbar=Ref{Any}(nothing), elements=Any[], labels=Any[], unnamed=Ref(0))
+    for ax in _axes_in_cell(axis), plot in ax.scene.plots
+        _add_to_key!(parts, plot, axis)
+    end
+    legend = (; elements=parts.elements, labels=parts.labels)
+    _set_key!(axis; colorbar=parts.colorbar[], legend)
+    return nothing
+end
+
+"""
     _key_layout(axis, side) -> Makie.GridLayout
 
 Make the layout a key stands in, on `side` of the cell of `axis`, `Right()` or `Bottom()`,

@@ -138,6 +138,17 @@ counts its groups, colours and quantity with any `timeplot` beside it.
 _held_timeplots(plot::GroupPlot) = [child for child in plot.plots if child isa TimePlot]
 
 """
+    _add_to_key!(parts, plot::GroupPlot, axis)
+
+Add to the key of `axis` the groups of `plot`, as the `timeplot` drawing its lines adds
+them.
+"""
+function _add_to_key!(parts, plot::GroupPlot, axis)
+    foreach(held -> _add_to_key!(parts, held, axis), _held_timeplots(plot))
+    return nothing
+end
+
+"""
     groupplot!(axis, times, values; <keyword arguments>)
     groupplot!(axis, run::ChipRun[, selection]; <keyword arguments>)
 
