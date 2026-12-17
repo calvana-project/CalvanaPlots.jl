@@ -25,6 +25,9 @@ and how its values combine. A caller reads its fields:
   worse; `:lower`, as for a margin to a limit, where less room is worse; or `:none`, where
   neither is, as for a frequency. Left out, `:none`.
 
+A quantity is shown as the call that builds it, with every keyword written, so that its
+`repr` reads back as the same quantity.
+
 # Units
 
 A figure works in one system of units, in and out, which its `units` keyword names:
@@ -84,10 +87,8 @@ above says.
 ```jldoctest
 julia> using CalvanaPlots; using CalvanaPlots: Quantity
 
-julia> slack = Quantity(:slack; unit="ns", worse=:lower);
-
-julia> (slack.label, slack.unit, slack.additive)
-("Slack", "ns", false)
+julia> slack = Quantity(:slack; unit="ns", worse=:lower)
+Quantity(:slack; label="Slack", unit="ns", additive=false, worse=:lower)
 
 julia> values = [3.0 2.0; 1.0 4.0];  # two paths of one group, two times, in ns
 
@@ -132,6 +133,24 @@ struct Quantity
         _check_shown_unit(name, unit)
         return new(name, label, unit, additive, worse)
     end
+end
+
+# Shown as the keyword call that builds it, every keyword written: the struct's default
+# would write the five fields as a positional call, which no constructor takes, and a
+# keyword left out would read back with whatever its default is at that time.
+function Base.show(io::IO, quantity::Quantity)
+    (; name, label, unit, additive, worse) = quantity
+    show(io, Quantity)
+    print(io, "(")
+    show(io, name)
+    print(io, "; label=")
+    show(io, label)
+    print(io, ", unit=")
+    show(io, unit)
+    print(io, ", additive=", additive, ", worse=")
+    show(io, worse)
+    print(io, ")")
+    return nothing
 end
 
 """

@@ -104,6 +104,23 @@ end
     @testset "only the name is positional" begin
         @test_throws MethodError CalvanaPlots.Quantity(:x, "x", "", false, :none)
     end
+    @testset "shown as its keyword call, which reads back as the same quantity" begin
+        # It was shown as the positional call, which no constructor takes.
+        @test repr(CalvanaPlots.POWER; context=:module => CalvanaPlots) ==
+            "Quantity(:power; label=\"Power\", unit=\"W\", additive=true, worse=:higher)"
+        @testset "$(quantity.name)" for quantity in (
+            CalvanaPlots.TEMPERATURE,
+            CalvanaPlots.POWER,
+            CalvanaPlots.POWER_DENSITY,
+            CalvanaPlots.HEAT_FLUX,
+            CalvanaPlots.TEMPERATURE_DIFFERENCE,
+            CalvanaPlots.MARGIN,
+            CalvanaPlots.ENERGY,
+            CalvanaPlots.Quantity(:slack; unit="ns", worse=:lower),
+        )
+            @test Core.eval(@__MODULE__, Meta.parse(repr(quantity))) == quantity
+        end
+    end
     @testset "a way that is not higher, lower or none is refused" begin
         @test_throws "worse is :hgher" CalvanaPlots.Quantity(:x; worse=:hgher)
     end
