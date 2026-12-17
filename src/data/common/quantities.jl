@@ -285,3 +285,12 @@ function _default_reduction(quantity::Quantity)
     return mean
 end
 _default_reduction(::Nothing) = mean
+
+"""
+    _axis_label(quantity) -> String
+
+Return the title of an axis showing `quantity`, its label and unit, `Temperature (°C)`;
+an empty title for plain numbers, `nothing`.
+"""
+_axis_label(quantity::Quantity) = "$(quantity.label) ($(quantity.unit))"
+_axis_label(::Nothing) = ""

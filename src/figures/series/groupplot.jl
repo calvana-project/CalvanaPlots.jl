@@ -138,6 +138,17 @@ counts its groups, colours and quantity with any `timeplot` beside it.
 _held_timeplots(plot::GroupPlot) = [child for child in plot.plots if child isa TimePlot]
 
 """
+    _add_to_key!(parts, plot::GroupPlot, axis)
+
+Add to the key of `axis` the groups of `plot`, as the `timeplot` drawing its lines adds
+them.
+"""
+function _add_to_key!(parts, plot::GroupPlot, axis)
+    foreach(held -> _add_to_key!(parts, held, axis), _held_timeplots(plot))
+    return nothing
+end
+
+"""
     groupplot!(axis, times, values; <keyword arguments>)
     groupplot!(axis, run::ChipRun[, selection]; <keyword arguments>)
 
@@ -185,17 +196,13 @@ function groupplot!(
 end
 
 function groupplot(
-    times::AbstractVector{<:Real},
-    values::AbstractMatrix{<:Real};
-    figure=(;),
-    axis=(;),
-    kwargs...,
+    times::AbstractVector{<:Real}, values::AbstractMatrix{<:Real}; figure=(;), kwargs...
 )
-    return _series_figure(groupplot!, figure, axis, times, values; kwargs...)
+    return _figure_form(_series_in!, figure, groupplot!, times, values; kwargs...)
 end
 
-function groupplot(run::ChipRun, selection=nothing; figure=(;), axis=(;), kwargs...)
-    return _series_figure(groupplot!, figure, axis, run, selection; kwargs...)
+function groupplot(run::ChipRun, selection=nothing; figure=(;), kwargs...)
+    return _figure_form(_series_in!, figure, groupplot!, run, selection; kwargs...)
 end
 
 """
@@ -212,6 +219,6 @@ function _plot_groups!(axis, times, series, names, quantity, attributes)
     return _plot_series!(axis, GroupPlot, times, series.values, attributes)
 end
 
-function groupplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    return _series_at(groupplot!, position, axis, args...; kwargs...)
+function groupplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_series_in!, position, groupplot!, args...; kwargs...)
 end

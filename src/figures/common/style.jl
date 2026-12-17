@@ -38,7 +38,10 @@ The look of every figure:
   together say how many characters such a name keeps.
 - `label_fontsize` and `hint_color`, the size of a small label and the colour of a hint;
   `title_font`, the font of a section's title.
-- `legend_max_entries`, the most entries a legend is shown with by default.
+- `legend_max_entries`, the most entries a legend is shown with by default, and beside the
+  axis: a longer legend is shown below it.
+- `key_gap`, the gap between an axis's own labels and its key, the colour bar and the
+  legend beside or below it, in pixels.
 - `columns`, the width, in pixel columns, a long series is downsampled to.
 - `stack3d`, the marks of the 3D view of a stack; `tilemap`, those of a map; `rankplot`,
   those of a ranking: each dot's marker, whether it is filled, and a colour of its own
@@ -115,6 +118,7 @@ const _STYLE = (;
     hint_color=:gray40,
     title_font=:bold,
     legend_max_entries=10,
+    key_gap=8,
     columns=2000,
     stack3d=(;
         edge_color=:gray80,

@@ -22,10 +22,11 @@
 
 Draw lanes over time, one row per lane, its name on the left, and a bar for each interval
 from its start to its stop, coloured by what it is. `laneplot` returns the figure, the axis
-and the plot, with a legend of the categories to the right; given a `position`, such as
-`figure[1, 2]`, it draws there and returns the axis and the plot; `laneplot!` draws into an
-existing axis, below any lanes already there, with no legend, and returns the plot. No text
-is drawn over the lanes.
+and the plot, with its key to the right; given a `position`, such as `figure[1, 2]`, it
+draws there and returns the axis and the plot; `laneplot!` draws into an existing axis,
+below any lanes already there, and returns the plot: into an axis a figure made, it adds
+to the key there; beside an axis of the caller's, it draws none. No text is drawn over the
+lanes.
 
 # The forms
 
@@ -73,14 +74,18 @@ is drawn over the lanes.
 # What is drawn
 
 - The time axis is in `time_unit`, as [`timeplot`](@ref) takes it, the one that reads best
-  for the times where none is given, so that lanes stacked under a `timeplot` of the same
-  run line up; a second call into the axis keeps the unit of the first, with a warning
-  where it names another.
+  for the times where none is given. Into an axis that draws time already, a `timeplot` or
+  lanes, the lanes take its unit, with a warning where `time_unit` names another, so that
+  they share its time axis.
 - A category takes the group colours in turn, in the order it first appears, the same on
   every lane, and is named in the legend while it has a bar drawn; `category_colors`, a
   `Dict` from a category to a colour, changes any. A run's leader takes each group's own
   colour, as `groupplot` gives it. Bars over a limit take the style's colour for a limit
   and have no legend.
+- The key stands to the right of the axis: a colour bar of the value behind, titled by its
+  `quantity`, where one is drawn, and the legend of the categories, shown while they are
+  no more than $(_STYLE.legend_max_entries), or as `legend`, `true` or `false`, decides; a
+  legend of more entries than that stands below the axis, across.
 - `background`, `(edges, values)` with one row of `values` per lane in the lanes' order, is
   drawn as each lane's ground, in `quantity`'s colours, and the bars are outlined over it;
   `background_range=:fixed` spans the quantity's fixed range in the style, where it has one,
@@ -104,8 +109,9 @@ is drawn over the lanes.
   lines against limits that are not numbers; a quantity, or plain numbers, with no gate and
   band in the style where both are not given; a gate or band that is not finite or is
   negative; a convention not among the four; a `quantity` that is not a
-  [`Quantity`](@ref); a `time_unit` naming no unit; a `background_range` other than
-  `:fixed` and `:values`; and `limits` as `rankplot` refuses them.
+  [`Quantity`](@ref); a `time_unit` naming no unit; a `legend` neither `true`, `false` nor
+  `nothing`; a `background_range` other than `:fixed` and `:values`; and `limits` as
+  `rankplot` refuses them.
 
 # Examples
 ```jldoctest
@@ -132,8 +138,8 @@ Makie.@recipe LanePlot (starts, stops, rows) begin
     first_row = 0
     "Each category in the legend's order, with its colour."
     legend_colors = Pair[]
-    "Whether the legend names the categories."
-    legend_entries = true
+    "Whether the legend is shown; `nothing`, while it has no more entries than the style's."
+    legend = nothing
     "The name of each category in the legend, in the order of `legend_colors`."
     legend_labels = String[]
     "Whether a bar is outlined, over a value behind, rather than filled."
@@ -146,10 +152,10 @@ Makie.@recipe LanePlot (starts, stops, rows) begin
     colormap = _STYLE.other_quantity.colormap
     "The values the colormap spans."
     colorrange = (0.0, 1.0)
-    "The unit the times are shown in."
+    "The name of the unit the times are shown in."
     time_unit = "s"
-    "The length in seconds of the unit the times are shown in."
-    time_factor = 1.0
+    "The `Quantity` of the value behind, or `nothing` for plain numbers."
+    quantity = nothing
     "What a sign-off quotes of each lane against its limit, one row per lane, or `nothing`."
     totals = nothing
     "The height of a bar, as a share of its lane's."
@@ -219,24 +225,23 @@ function laneplot(
     stops::AbstractVector{<:Real},
     categories::AbstractVector;
     figure=(;),
-    axis=(;),
     kwargs...,
 )
-    return _lane_figure(figure, axis, lanes, starts, stops, categories; kwargs...)
+    return _figure_form(_lane_in!, figure, lanes, starts, stops, categories; kwargs...)
 end
 
 function laneplot(
-    edges::AbstractVector{<:Real}, states::AbstractMatrix; figure=(;), axis=(;), kwargs...
+    edges::AbstractVector{<:Real}, states::AbstractMatrix; figure=(;), kwargs...
 )
-    return _lane_figure(figure, axis, edges, states; kwargs...)
+    return _figure_form(_lane_in!, figure, edges, states; kwargs...)
 end
 
-function laneplot(run::ChipRun, args...; figure=(;), axis=(;), kwargs...)
-    return _lane_figure(figure, axis, run, args...; kwargs...)
+function laneplot(run::ChipRun, args...; figure=(;), kwargs...)
+    return _figure_form(_lane_in!, figure, run, args...; kwargs...)
 end
 
-function laneplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    return Makie.AxisPlot(_lane_at(position, axis, args...; kwargs...)...)
+function laneplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_lane_in!, position, args...; kwargs...)
 end
 
 """
@@ -441,7 +446,7 @@ function _plot_limit_lanes!(
         names[kept],
         intervals;
         category_colors=Dict(:over => Makie.to_color(_STYLE.limit_color)),
-        legend_entries=false,
+        legend=false,
         priority=(:over,),
         background=background ? (edges, kept_lines) : nothing,
         quantity,
@@ -525,7 +530,7 @@ end
 
 """
     _plot_lanes!(axis, names, intervals; category_colors=nothing, labels=nothing,
-                 legend_entries=true, priority=(), background=nothing,
+                 legend=nothing, priority=(), background=nothing,
                  background_range=:fixed, quantity=nothing, totals=nothing, merge=true,
                  time_unit=nothing, span=nothing, attributes...) -> LanePlot
 
@@ -533,7 +538,7 @@ Draw `intervals`, as [`_state_intervals`](@ref) gives them, into `axis`, as lane
 `names`, top first, below any lanes already there: the times, over `span` or the
 intervals' own, in the axis's unit, reduced to the screen's columns where `merge` is set
 (`priority` first), each category in its colour, named in the legend by `labels[category]`
-or the category itself unless `legend_entries` is `false`, with `background` behind,
+or the category itself, as `legend` asks, with `background` behind,
 `(edges, values)`, and `totals` kept on the plot.
 """
 function _plot_lanes!(
@@ -542,7 +547,7 @@ function _plot_lanes!(
     intervals;
     category_colors=nothing,
     labels=nothing,
-    legend_entries=true,
+    legend=nothing,
     priority=(),
     background=nothing,
     background_range=:fixed,
@@ -554,6 +559,7 @@ function _plot_lanes!(
     attributes...,
 )
     _check_quantity(quantity)
+    _check_legend(legend)
     earlier = [plot for plot in axis.scene.plots if plot isa LanePlot]
     # An instant, a start equal to its stop, holds no time: it draws nothing.
     lasting = findall(intervals.start .< intervals.stop)
@@ -566,18 +572,8 @@ function _plot_lanes!(
     times = [intervals.start; intervals.stop]
     background === nothing || append!(times, first(background))
     span = something(span, isempty(times) ? (0.0, 1.0) : extrema(times))
-    # A second call keeps the unit of the first, so that its lanes share the time axis.
-    unit = if isempty(earlier)
-        _shown_time_unit(time_unit, collect(span))
-    else
-        first_plot = first(earlier)
-        axis_unit = (; unit=first_plot.time_unit[], factor=first_plot.time_factor[])
-        time_unit === nothing ||
-            string(time_unit) == axis_unit.unit ||
-            @warn "the axis's time is in $(axis_unit.unit); the time_unit given, " *
-                "$(repr(time_unit)), is not used"
-        axis_unit
-    end
+    # Joining an axis that draws time already, its unit, so that the lanes share its axis.
+    unit = _joined_time_unit(axis, time_unit, collect(span))
     shown = merge ? _bin_intervals(intervals, span, _STYLE.columns; priority) : intervals
     # Colours from the whole table, so that they do not change with the zoom; the legend
     # names only what is drawn.
@@ -591,15 +587,14 @@ function _plot_lanes!(
     given[:lanes] = collect(names)
     given[:first_row] = sum(plot -> length(Makie.to_value(plot.lanes)), earlier; init=0)
     given[:legend_colors] = legend_colors
-    given[:legend_entries] = legend_entries
+    given[:legend] = legend
     given[:legend_labels] = [
         labels === nothing ? string(category) : labels[category] for
         (category, _) in legend_colors
     ]
     given[:outlined] = behind !== nothing
-    # Kept as two plain values: a NamedTuple given to a plot becomes nested observables.
     given[:time_unit] = unit.unit
-    given[:time_factor] = unit.factor
+    given[:quantity] = quantity
     given[:totals] = totals
     if behind !== nothing
         given[:background_edges] = behind.edges ./ unit.factor
@@ -615,11 +610,13 @@ function _plot_lanes!(
     )
     # The ticks name every lane in the axis, each call's below the one before.
     every = [earlier; plot]
-    axis.yticks = (
+    ticks = (
         [_lane_height(each, row) for each in every for row in eachindex(each.lanes[])],
         [name for each in every for name in each.lanes[]],
     )
-    isempty(axis.xlabel[]) && (axis.xlabel = "Time ($(unit.unit))")
+    _name_ticks!(axis, :yticks, ticks)
+    _label_if_empty!(axis, :xlabel, _time_label(unit.unit))
+    _keyed(axis) && _refresh_key!(axis)
     return plot
 end
 
@@ -707,51 +704,68 @@ function _lane_color_range(values, quantity, fixed)
 end
 
 """
-    _lane_figure(figure, axis, args...; kwargs...) -> Makie.FigureAxisPlot
+    _lane_in!(position, args...; axis=(;), kwargs...) -> Tuple
 
-Make a figure with the attributes `figure`, and draw lanes in its first cell, as
-[`_lane_at`](@ref) draws them.
+Draw lanes at `position`: an axis with the attributes `axis`, `laneplot!` there, and their
+key. Return the axis and the plot.
 """
-function _lane_figure(figure, axis, args...; kwargs...)
-    fig = Makie.Figure(; figure...)
-    ax, plot = _lane_at(fig[1, 1], axis, args...; kwargs...)
-    return Makie.FigureAxisPlot(fig, ax, plot)
-end
-
-"""
-    _lane_at(position, axis, args...; kwargs...) -> Tuple
-
-Draw lanes at `position`, in a layout of its own: an axis with the attributes `axis`,
-`laneplot!` there, and the legend of its categories to its right. Return the axis and the
-plot.
-"""
-function _lane_at(position, axis, args...; kwargs...)
-    ax = Makie.Axis(Makie.GridLayout(position)[1, 1]; axis...)
+function _lane_in!(position, args...; axis=(;), kwargs...)
+    ax = Makie.Axis(position; axis...)
     plot = laneplot!(ax, args...; kwargs...)
-    _lane_legend!(ax, plot)
+    _refresh_key!(ax)
     return ax, plot
 end
 
 """
-    _lane_legend!(axis, plot::LanePlot)
+    _add_to_key!(parts, plot::LanePlot, axis)
 
-Put to the right of `axis` a legend of the categories `plot` draws, each by a bar of its
-colour, outlined where the bars are, in place of the one there; none where its categories
-have no legend.
+Add to the key of `axis` the parts of `plot`: a colour bar of the value behind its lanes,
+labelled by its quantity, where it draws one and the key has none yet; and its categories,
+each by a bar of its colour, outlined where the bars are, where its `legend` asks for them,
+as [`_shows_legend`](@ref) decides, a category an earlier set of lanes in the axis named
+already being left out.
 """
-function _lane_legend!(axis, plot)
-    Makie.to_value(plot.legend_entries) || return _set_legend!(axis, [], String[])
-    outlined = Makie.to_value(plot.outlined)
-    elements = [
-        if outlined
-            Makie.PolyElement(;
-                color=Makie.RGBAf(0, 0, 0, 0),
-                strokecolor=color,
-                strokewidth=_STYLE.laneplot.outline_width,
-            )
-        else
-            Makie.PolyElement(; color)
-        end for (_, color) in Makie.to_value(plot.legend_colors)
+function _add_to_key!(parts, plot::LanePlot, axis)
+    if Makie.to_value(plot.background_values) !== nothing && parts.colorbar[] === nothing
+        parts.colorbar[] = (;
+            colormap=Makie.to_value(plot.colormap),
+            limits=Makie.to_value(plot.colorrange),
+            label=_axis_label(Makie.to_value(plot.quantity)),
+        )
+    end
+    named = Makie.to_value(plot.legend_labels)
+    _shows_legend(Makie.to_value(plot.legend), length(named)) || return nothing
+    earlier = [
+        label for each in axis.scene.plots if each isa LanePlot &&
+            each !== plot &&
+            _DRAWN[each] < _DRAWN[plot] &&
+            _shows_legend(
+                Makie.to_value(each.legend), length(Makie.to_value(each.legend_labels))
+            ) for label in Makie.to_value(each.legend_labels)
     ]
-    return _set_legend!(axis, elements, Makie.to_value(plot.legend_labels))
+    outlined = Makie.to_value(plot.outlined)
+    for ((_, color), label) in zip(Makie.to_value(plot.legend_colors), named)
+        label in earlier && continue
+        push!(earlier, label)
+        push!(parts.labels, label)
+        push!(parts.elements, _lane_element(color, outlined))
+    end
+    return nothing
 end
+
+"""
+    _lane_element(color, outlined::Bool) -> Makie.PolyElement
+
+Return the legend's mark of a category drawn in `color`: a bar of the colour, or, where the
+bars are `outlined` over a value behind, the outline of one.
+"""
+function _lane_element(color, outlined::Bool)
+    outlined || return Makie.PolyElement(; color)
+    return Makie.PolyElement(;
+        color=Makie.RGBAf(0, 0, 0, 0),
+        strokecolor=color,
+        strokewidth=_STYLE.laneplot.outline_width,
+    )
+end
+
+_drawn_time_unit(plot::LanePlot) = Makie.to_value(plot.time_unit)

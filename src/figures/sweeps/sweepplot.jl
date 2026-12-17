@@ -16,8 +16,9 @@ labelled `label`, the answer up, labelled by `quantity`. Each group is a marker 
 a line through them, in the runs' order of setting, in the group colours. `sweepplot`
 returns the figure, the axis and the plot, with a legend of the groups to the right;
 given a `position`, such as `figure[1, 2]`, it draws there and returns the axis and the
-plot. `sweepplot!` draws into an existing axis and returns the plot, with no label and no
-legend, which are the axis's own.
+plot. `sweepplot!` draws into an existing axis and returns the plot, with no label, which
+is the axis's own, adding its groups to the key of an axis a figure made, and drawing none
+beside an axis of the caller's.
 
 - `settings` holds each run's setting, and `answers` each run's answer, a vector for one
   group or a matrix, a row per run and a column per group, in the unit `quantity` is shown
@@ -235,64 +236,79 @@ Let `sweepplot(settings, answers)` draw into a 2D `Axis`.
 """
 Makie.args_preferred_axis(::Type{<:SweepPlot}, settings, answers) = Makie.Axis
 
+function sweepplot!(
+    axis::Makie.Axis,
+    settings::AbstractVector{<:Real},
+    answers::AbstractVecOrMat{<:Real};
+    kwargs...,
+)
+    _check_legend(get(kwargs, :legend, nothing))
+    plot = Makie.plot!(axis, SweepPlot((settings, answers), Dict{Symbol,Any}(kwargs)))
+    _keyed(axis) && _refresh_key!(axis)
+    return plot
+end
+
 function sweepplot(
     settings::AbstractVector{<:Real},
     answers::AbstractVecOrMat{<:Real};
     figure=(;),
-    axis=(;),
     kwargs...,
 )
-    fig = Makie.Figure(; figure...)
-    ax, plot = _sweepplot_in!(Makie.GridLayout(fig[1, 1]), axis, settings, answers, kwargs)
-    return Makie.FigureAxisPlot(fig, ax, plot)
+    return _figure_form(_sweepplot_in!, figure, settings, answers; kwargs...)
 end
 
 function sweepplot(
     position::Makie.GridPosition,
     settings::AbstractVector{<:Real},
     answers::AbstractVecOrMat{<:Real};
-    axis=(;),
     kwargs...,
 )
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(_sweepplot_in!(layout, axis, settings, answers, kwargs)...)
+    return _position_form(_sweepplot_in!, position, settings, answers; kwargs...)
 end
 
 """
-    _sweepplot_in!(layout, axis, settings, answers, attributes) -> Tuple
+    _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...) -> Tuple
 
-Draw a sweep in `layout`: an axis with the attributes `axis` in its first cell, labelled by
-`label` across and the quantity up, reaching down to where the crossings' lines end, and the
-legend of the groups in the cell to its right where it is shown. Return the axis and the
-plot.
+Draw a sweep at `position`: an axis with the attributes `axis`, labelled by `label` across
+and the quantity up, reaching down to where the crossings' lines end, and the legend of the
+groups as its key where it is shown. Return the axis and the plot.
 """
-function _sweepplot_in!(layout, axis, settings, answers, attributes)
+function _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...)
     quantity = get(attributes, :quantity, nothing)
     _check_quantity(quantity)
-    label = get(attributes, :label, "")
-    ylabel = quantity === nothing ? "" : "$(quantity.label) ($(quantity.unit))"
-    ax = Makie.Axis(layout[1, 1]; xlabel=label, ylabel, axis...)
-    plot = sweepplot!(
-        ax,
-        settings,
-        answers;
-        (; (k => v for (k, v) in pairs(attributes) if k !== :label)...)...,
-    )
+    ax = Makie.Axis(position; xlabel=label, ylabel=_axis_label(quantity), axis...)
+    plot = sweepplot!(ax, settings, answers; attributes...)
     Makie.ylims!(ax; low=plot.sweep_bottom[])
+    _refresh_key!(ax)
+    return ax, plot
+end
+
+"""
+    _add_to_key!(parts, plot::SweepPlot, axis)
+
+Add to the key of `axis` the groups of `plot`, each by its line and dot, where they are
+shown, as [`_shows_legend`](@ref) decides for named groups; groups with no name are not
+added unless `legend` is `true`.
+"""
+function _add_to_key!(parts, plot::SweepPlot, axis)
     names = Makie.to_value(plot.names)
-    count = size(_answer_matrix(answers), 2)
-    shown = something(
-        plot.legend[], names !== nothing && count <= _STYLE.legend_max_entries
-    )
-    if shown
-        palette = _group_colors()
-        elements = [
+    count = size(_answer_matrix(Makie.to_value(plot.answers)), 2)
+    legend = Makie.to_value(plot.legend)
+    _check_legend(legend)
+    # A sweep of unnamed groups draws no legend unless asked for.
+    shown = names === nothing ? legend === true : _shows_legend(legend, count)
+    shown || return nothing
+    palette = _group_colors()
+    for (k, label) in enumerate(_given_names(names, count, "group"))
+        color = palette[mod1(k, length(palette))]
+        push!(
+            parts.elements,
             [
                 Makie.LineElement(; color, linewidth=_STYLE.legend_line_width),
                 Makie.MarkerElement(; color, marker=:circle, markersize=_STYLE.markersize),
-            ] for color in (palette[mod1(k, length(palette))] for k in 1:count)
-        ]
-        Makie.Legend(layout[1, 2], elements, _given_names(names, count, "group"))
+            ],
+        )
+        push!(parts.labels, label)
     end
-    return ax, plot
+    return nothing
 end

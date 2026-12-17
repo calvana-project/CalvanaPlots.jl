@@ -53,17 +53,13 @@ julia> plot.names[]  # the groups that lead at some time
 ```
 """
 function leadplot(
-    times::AbstractVector{<:Real},
-    values::AbstractMatrix{<:Real};
-    figure=(;),
-    axis=(;),
-    kwargs...,
+    times::AbstractVector{<:Real}, values::AbstractMatrix{<:Real}; figure=(;), kwargs...
 )
-    return _series_figure(leadplot!, figure, axis, times, values; kwargs...)
+    return _figure_form(_series_in!, figure, leadplot!, times, values; kwargs...)
 end
 
-function leadplot(run::ChipRun, selection=nothing; figure=(;), axis=(;), kwargs...)
-    return _series_figure(leadplot!, figure, axis, run, selection; kwargs...)
+function leadplot(run::ChipRun, selection=nothing; figure=(;), kwargs...)
+    return _figure_form(_series_in!, figure, leadplot!, run, selection; kwargs...)
 end
 
 """
@@ -133,10 +129,10 @@ function _plot_lead!(axis, times, values, names, quantity, attributes)
     plot = _plot_series!(
         axis, GroupPlot, times, leading.values, attributes; shift_colors=false
     )
-    quantity === nothing && isempty(axis.ylabel[]) && (axis.ylabel = "Lead")
+    quantity === nothing && _label_if_empty!(axis, :ylabel, "Lead")
     return plot
 end
 
-function leadplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    return _series_at(leadplot!, position, axis, args...; kwargs...)
+function leadplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_series_in!, position, leadplot!, args...; kwargs...)
 end

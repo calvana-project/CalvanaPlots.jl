@@ -145,7 +145,7 @@ the name itself for another metric, and nothing for none.
 function _colorbar_label(name)
     name === nothing && return ""
     quantity = _standard_quantity(name)
-    return quantity === nothing ? string(name) : "$(quantity.label) ($(quantity.unit))"
+    return quantity === nothing ? string(name) : _axis_label(quantity)
 end
 
 """

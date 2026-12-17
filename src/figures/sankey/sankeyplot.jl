@@ -288,13 +288,9 @@ function sankeyplot(
     targets::AbstractVector,
     weights::AbstractVector{<:Real};
     figure=(;),
-    axis=(;),
     kwargs...,
 )
-    fig = Makie.Figure(; figure...)
-    layout = Makie.GridLayout(fig[1, 1])
-    ax, plot = _sankeyplot_in!(layout, axis, sources, targets, weights, kwargs)
-    return Makie.FigureAxisPlot(fig, ax, plot)
+    return _figure_form(_sankeyplot_in!, figure, sources, targets, weights; kwargs...)
 end
 
 function sankeyplot(
@@ -302,24 +298,20 @@ function sankeyplot(
     sources::AbstractVector,
     targets::AbstractVector,
     weights::AbstractVector{<:Real};
-    axis=(;),
     kwargs...,
 )
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(
-        _sankeyplot_in!(layout, axis, sources, targets, weights, kwargs)...
-    )
+    return _position_form(_sankeyplot_in!, position, sources, targets, weights; kwargs...)
 end
 
 """
-    _sankeyplot_in!(layout, axis, sources, targets, weights, attributes) -> Tuple
+    _sankeyplot_in!(position, sources, targets, weights; axis=(;), attributes...) -> Tuple
 
-Draw a Sankey diagram in `layout`: an axis with the attributes `axis`, with no ticks, grid
+Draw a Sankey diagram at `position`: an axis with the attributes `axis`, with no ticks, grid
 or frame, wide enough for the names beside the first and the last column. Return the axis
 and the plot.
 """
-function _sankeyplot_in!(layout, axis, sources, targets, weights, attributes)
-    ax = Makie.Axis(layout[1, 1]; axis...)
+function _sankeyplot_in!(position, sources, targets, weights; axis=(;), attributes...)
+    ax = Makie.Axis(position; axis...)
     Makie.hidedecorations!(ax)
     Makie.hidespines!(ax)
     plot = sankeyplot!(ax, sources, targets, weights; attributes...)

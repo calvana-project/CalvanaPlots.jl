@@ -126,49 +126,50 @@ end
     @test placed.axis.xlabel[] == "Time (min)"
 end
 
-@testset "the legend stands to the right of the axis" begin
+"""
+    key_cell(axis) -> Makie.GridLayoutBase.GridContent
+
+Return where the key a figure made for `axis` stands in the figure's layout.
+"""
+function key_cell(axis)
+    return Makie.GridLayoutBase.gridcontent(
+        Makie.GridLayoutBase.gridcontent(CalvanaPlots._legend_of(axis)).parent
+    )
+end
+
+"""
+    right_edge(block) -> Float32
+
+Return the right edge of `block` once its figure is laid out.
+"""
+right_edge(block) = drawn_area(block).origin[1] + drawn_area(block).widths[1]
+
+@testset "the legend stands to the right of the axis, in the axis's own cell" begin
     figure, axis, plot = timeplot(TIMEPLOT_RUN, 1)
-    legend = only(filter(block -> block isa Makie.Legend, figure.content))
-    @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
+    cell = key_cell(axis)
+    @test cell.side isa Makie.Right
+    @test cell.span == Makie.GridLayoutBase.gridcontent(axis).span
 end
 
 @testset "two panels side by side each keep their legend in their own cell" begin
     figure = Makie.Figure()
     left = timeplot(figure[1, 1], [0.0, 1.0], [1.0, 2.0])
     right = timeplot(figure[1, 2], [0.0, 1.0], [1.0, 2.0])
-    legends = filter(block -> block isa Makie.Legend, figure.content)
-    parents = [Makie.GridLayoutBase.gridcontent(legend).parent for legend in legends]
-    axes = [Makie.GridLayoutBase.gridcontent(ax).parent for ax in (left.axis, right.axis)]
-    @test length(legends) == 2 && Set(parents) == Set(axes) && !(axes[1] === axes[2])
+    laid_out(figure)
+    @test right_edge(CalvanaPlots._legend_of(left.axis)) <= drawn_area(right.axis).origin[1]
 end
 
-@testset "beside an axis of the caller's, what stands to its right moves over" begin
+@testset "beside an axis of the caller's, no legend, and what stands there stays" begin
     figure = Makie.Figure()
     mine, other = Makie.Axis(figure[1, 1]), Makie.Axis(figure[1, 2])
     timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
-    legend = only(filter(block -> block isa Makie.Legend, figure.content))
-    @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 2:2
-    @test Makie.GridLayoutBase.gridcontent(other).span.cols == 3:3
-    @testset "a neighbour spanning several rows moves over too" begin
+    @test CalvanaPlots._legend_of(mine) === nothing
+    @test !any(block -> block isa Makie.Legend, figure.content)
+    @test Makie.GridLayoutBase.gridcontent(other).span.cols == 2:2
+    @testset "beside the whole span of a cell spanning several columns" begin
         figure = Makie.Figure()
-        mine, tall = Makie.Axis(figure[1, 1]), Makie.Axis(figure[1:2, 2])
-        timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
-        @test Makie.GridLayoutBase.gridcontent(tall).span.cols == 3:3
-    end
-    @testset "a legend of the caller's beside the axis stays, moved over" begin
-        figure = Makie.Figure()
-        mine = Makie.Axis(figure[1, 1])
-        theirs = Makie.Legend(figure[1, 2], [Makie.LineElement(; color=:red)], ["theirs"])
-        timeplot!(mine, [0.0, 1.0], [1.0, 2.0])
-        @test theirs in figure.content
-        @test Makie.GridLayoutBase.gridcontent(theirs).span.cols == 3:3
-    end
-    @testset "after the last column of an axis spanning several" begin
-        figure = Makie.Figure()
-        wide = Makie.Axis(figure[1, 1:2])
-        timeplot!(wide, [0.0, 1.0], [1.0, 2.0])
-        legend = only(filter(block -> block isa Makie.Legend, figure.content))
-        @test Makie.GridLayoutBase.gridcontent(legend).span.cols == 3:3
+        wide = timeplot(figure[1, 1:2], [0.0, 1.0], [1.0, 2.0]).axis
+        @test key_cell(wide).span.cols == 1:2
     end
 end
 
@@ -207,12 +208,11 @@ end
     @test legend_labels(figure) == ["a", "7"]
 end
 
-@testset "a figure timeplot makes keeps its axis and legend in a layout of their own" begin
+@testset "a figure timeplot makes has its axis in its first cell, its key beside it" begin
     figure, axis, plot = timeplot([0.0, 1.0], [1.0, 2.0])
-    layout = Makie.GridLayoutBase.gridcontent(axis).parent
-    @test layout !== figure.layout
-    legend = only(filter(block -> block isa Makie.Legend, figure.content))
-    @test Makie.GridLayoutBase.gridcontent(legend).parent === layout
+    @test Makie.GridLayoutBase.gridcontent(axis).parent === figure.layout
+    @test Makie.GridLayoutBase.gridcontent(axis).span == Makie.GridLayoutBase.Span(1:1, 1:1)
+    @test key_cell(axis).parent === figure.layout
 end
 
 @testset "each call decides whether the legend names its own groups" begin
@@ -278,7 +278,9 @@ end
     figure, axis, plot = timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="µs")
     @test axis.xlabel[] == "Time (µs)"
     @test Makie.to_value(plot.points)[2][1] ≈ 2000
-    @test timeplot([0.0, 0.002], [1.0, 2.0]; time_unit=:ms).axis.xlabel[] == "Time (ms)"
+    @test timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="ms").axis.xlabel[] == "Time (ms)"
+    @test timeplot([0.0, 0.002], [1.0, 2.0]; time_unit="us").axis.xlabel[] == "Time (µs)"
+    @test_throws "time_unit is :ms" timeplot([0.0, 1.0], [1.0, 2.0]; time_unit=:ms)
     @test_throws "time_unit is 3" timeplot([0.0, 1.0], [1.0, 2.0]; time_unit=3)
 end
 

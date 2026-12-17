@@ -12,11 +12,12 @@
 
 Draw how far one answer, such as a block's peak temperature, moves as each setting is moved:
 one row per setting, its answer with the setting `low` and with it `high` as two dots in the
-style's colours for low and high, joined, the widest gap on top. `baseline`, the answer with no setting moved,
-is one dotted line across the rows. `tornadoplot` returns the figure, the axis and the plot,
-with a legend to the right; given a `position`, such as `figure[1, 2]`, it draws there and
-returns the axis and the plot; `tornadoplot!` draws into an existing axis, with no legend,
-and returns the plot.
+style's colours for low and high, joined, the widest gap on top. `baseline`, the answer with
+no setting moved, is one dotted line across the rows. `tornadoplot` returns the figure, the
+axis and the plot, with a legend to the right, shown as `rankplot`'s is; given a
+`position`, such as `figure[1, 2]`, it draws there and returns the axis and the plot;
+`tornadoplot!` draws into an existing axis and returns the plot, adding to the key of an
+axis a figure made, and drawing none beside an axis of the caller's.
 
 The answers and `baseline` are in the unit `quantity` is shown in (°C for a temperature), or
 plain numbers where it is `nothing`. A row with an answer that is not finite has one dot or
@@ -59,14 +60,13 @@ function tornadoplot(
     low::AbstractVector{<:Real},
     high::AbstractVector{<:Real};
     figure=(;),
-    axis=(;),
     kwargs...,
 )
-    return _rank_figure(tornadoplot!, figure, axis, settings, low, high; kwargs...)
+    return _figure_form(_rank_in!, figure, tornadoplot!, settings, low, high; kwargs...)
 end
 
-function tornadoplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    return Makie.AxisPlot(_rank_at(tornadoplot!, position, axis, args...; kwargs...)...)
+function tornadoplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_rank_in!, position, tornadoplot!, args...; kwargs...)
 end
 
 """

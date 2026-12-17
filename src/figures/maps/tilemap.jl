@@ -15,7 +15,8 @@ Draw the *Layer* named `layer` seen from above, each *Tile* at its region, colou
 value or a category. `tilemap` returns the figure, an axis of equal scales, and the plot,
 with a colour bar or a legend to its right; given a `position`, such as `figure[1, 2]`, it
 draws there and returns the axis and the plot; `tilemap!` draws into an existing axis and
-returns the plot. A *Layer* with no *Tile* draws an empty map.
+returns the plot, adding its colours to the key of an axis a figure made, and drawing none
+beside an axis of the caller's. A *Layer* with no *Tile* draws an empty map.
 
 - From `layers`, what [`stack_geometry`](@ref) returns, lengths are drawn in the
   documents' unit; from a `chip`, in the unit that reads best, such as mm.
@@ -40,7 +41,8 @@ vector of categories, one per *Tile*, such as names, domains or `true` and `fals
 `categories` gives their order. A *Tile* with no value, or in no category, is light grey.
 
 The legend of categories is shown for as many as the package's style allows a legend,
-ten, and left out past them; `legend` set to `true` or `false` decides instead. Hovering a
+ten, and left out past them; `legend` set to `true` or `false` decides instead, and a
+legend of more stands below the map, across. Hovering a
 *Tile* names it, its *Leaf*, and its value or its category.
 
 # Outlines
@@ -440,33 +442,32 @@ Let `tilemap(layers, layer)` draw into a 2D `Axis`.
 Makie.args_preferred_axis(::Type{<:TileMap}, layers, layer) = Makie.Axis
 
 function tilemap(
-    layers::AbstractVector{LayerGeometry}, layer::Symbol; figure=(;), axis=(;), kwargs...
+    layers::AbstractVector{LayerGeometry}, layer::Symbol; figure=(;), kwargs...
 )
-    return _tilemap_figure(figure, axis, _map_arguments(layers, layer; kwargs...)...)
+    return _figure_form(_tilemap_in!, figure, layers, layer; kwargs...)
 end
 
 function tilemap(
-    chip::CompiledChip,
-    catalog::CompiledCatalog,
-    layer::Symbol;
-    figure=(;),
-    axis=(;),
-    kwargs...,
+    chip::CompiledChip, catalog::CompiledCatalog, layer::Symbol; figure=(;), kwargs...
 )
-    return _tilemap_figure(figure, axis, _map_arguments(chip, catalog, layer; kwargs...)...)
+    return _figure_form(_tilemap_in!, figure, chip, catalog, layer; kwargs...)
 end
 
-function tilemap(
-    run::ChipRun, chip::CompiledChip, layer::Symbol; figure=(;), axis=(;), kwargs...
-)
-    return _tilemap_figure(figure, axis, _map_arguments(run, chip, layer; kwargs...)...)
+function tilemap(run::ChipRun, chip::CompiledChip, layer::Symbol; figure=(;), kwargs...)
+    return _figure_form(_tilemap_in!, figure, run, chip, layer; kwargs...)
 end
 
-function tilemap(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(
-        _tilemap_in!(layout, axis, _map_arguments(args...; kwargs...)...)...
-    )
+function tilemap(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_tilemap_in!, position, args...; kwargs...)
+end
+
+function tilemap!(
+    axis::Makie.Axis, layers::AbstractVector{LayerGeometry}, layer::Symbol; kwargs...
+)
+    _check_legend(get(kwargs, :legend, nothing))
+    plot = Makie.plot!(axis, TileMap((layers, layer), Dict{Symbol,Any}(kwargs)))
+    _keyed(axis) && _refresh_key!(axis)
+    return plot
 end
 
 function tilemap!(
@@ -523,67 +524,50 @@ function _map_arguments(
 end
 
 """
-    _tilemap_figure(figure, axis, layers, layer, attributes) -> Makie.FigureAxisPlot
+    _tilemap_in!(position, args...; axis=(;), kwargs...) -> Tuple
 
-Make a figure with the attributes `figure`, and draw a map in its first cell with an axis of
-the attributes `axis`.
+Draw a map at `position` of what `args` and `kwargs` give, as [`_map_arguments`](@ref)
+reads them: an axis of equal scales with the attributes `axis`, labelled in the unit lengths
+are drawn in, and its key. Return the axis and the plot.
 """
-function _tilemap_figure(figure, axis, layers, layer, attributes)
-    fig = Makie.Figure(; figure...)
-    ax, plot = _tilemap_in!(Makie.GridLayout(fig[1, 1]), axis, layers, layer, attributes)
-    return Makie.FigureAxisPlot(fig, ax, plot)
-end
-
-"""
-    _tilemap_in!(layout, axis, layers, layer, attributes) -> Tuple
-
-Draw a map in `layout`: an axis of equal scales with the attributes `axis` in its first
-cell, labelled in the unit lengths are drawn in, and a colour bar or the legend of
-categories in the cell to its right. Return the axis and the plot.
-"""
-function _tilemap_in!(layout, axis, layers, layer, attributes)
+function _tilemap_in!(position, args...; axis=(;), kwargs...)
+    (layers, layer, attributes) = _map_arguments(args...; kwargs...)
     geometry = _named_layer(layers, layer)
     unit = _map_scale(geometry, get(attributes, :metres_per_unit, nothing)).unit
     label(name) = isempty(unit) ? name : "$name ($unit)"
     ax = Makie.Axis(
-        layout[1, 1];
-        aspect=Makie.DataAspect(),
-        xlabel=label("x"),
-        ylabel=label("y"),
-        axis...,
+        position; aspect=Makie.DataAspect(), xlabel=label("x"), ylabel=label("y"), axis...
     )
     plot = tilemap!(ax, layers, layer; attributes...)
-    _map_key!(layout[1, 2], plot)
+    _refresh_key!(ax)
     return ax, plot
 end
 
 """
-    _map_key!(position, plot::TileMap)
+    _add_to_key!(parts, plot::TileMap, axis)
 
-Put at `position` what reads `plot`'s colours: a colour bar labelled by its quantity for
-values, the legend for categories where it is shown, nothing for one colour or an empty
-map.
+Add to the key of `axis` what reads `plot`'s colours: a colour bar labelled by its quantity
+for values, where the key has none yet; its categories, each by a patch of its colour,
+where its `legend` asks for them, as [`_shows_legend`](@ref) decides; nothing for one
+colour or an empty map.
 """
-function _map_key!(position, plot)
+function _add_to_key!(parts, plot::TileMap, axis)
     isempty(plot.plots) && return nothing
     color = Makie.to_value(plot.color)
     kind = _color_kind(color)
     if kind === :values
-        quantity = Makie.to_value(plot.quantity)
-        label = quantity === nothing ? "" : "$(quantity.label) ($(quantity.unit))"
-        Makie.Colorbar(position, plot; label)
+        label = _axis_label(Makie.to_value(plot.quantity))
+        parts.colorbar[] === nothing && (parts.colorbar[] = (; plot, label))
     elseif kind === :categories
         (; names) = _category_order(color, Makie.to_value(plot.categories))
-        shown = something(
-            Makie.to_value(plot.legend), length(names) <= _STYLE.legend_max_entries
-        )
-        shown || return nothing
+        _shows_legend(Makie.to_value(plot.legend), length(names)) || return nothing
         palette = _group_colors()
-        swatches = [
-            Makie.PolyElement(; color=palette[mod1(k, length(palette))]) for
-            k in eachindex(names)
-        ]
-        Makie.Legend(position, swatches, names)
+        for (k, name) in enumerate(names)
+            push!(
+                parts.elements, Makie.PolyElement(; color=palette[mod1(k, length(palette))])
+            )
+            push!(parts.labels, name)
+        end
     end
     return nothing
 end

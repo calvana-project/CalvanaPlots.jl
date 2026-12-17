@@ -207,7 +207,20 @@ end
         labels = [
             entry.label[] for entry in CalvanaPlots._legend_of(axis).entrygroups[][1][2]
         ]
-        @test labels[1:2] == ["average", "peak"]
+        # The first ranking's dots and limits, then each run compared against, once, in the
+        # order drawn above: four unnamed, the one named, and this one.
+        @test labels == [
+            "average",
+            "peak",
+            "average limit",
+            "peak limit",
+            "previous run",
+            "previous run",
+            "previous run",
+            "previous run",
+            "before the fix",
+            "previous run",
+        ]
     end
     @testset "a row the first does not have is left out, with a warning" begin
         @test_logs (:warn, r"NPU") rankplot!(
@@ -295,4 +308,24 @@ end
     axis, plot = rankplot(figure[1, 2], RANK_NAMES, RANK_VALUES; dots=[:average, :peak])
     @test plot.order[] == [1, 2, 3]
     @test CalvanaPlots._legend_of(axis) !== nothing
+end
+
+@testset "the legend follows legend=, as every figure's does" begin
+    hidden = rankplot(["a", "b"], [1.0 2.0; 3.0 4.0]; legend=false).axis
+    @test CalvanaPlots._legend_of(hidden) === nothing
+    @test_throws "legend is :yes; expected true, false or nothing" rankplot(
+        ["a"], [1.0]; legend=:yes
+    )
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    @test_throws "legend is :yes; expected true, false or nothing" rankplot!(
+        axis, ["a"], [1.0]; legend=:yes
+    )
+    @testset "past the style's limit, left out, or below the axis when asked for" begin
+        count = CalvanaPlots._STYLE.legend_max_entries + 1
+        values = reshape(collect(1.0:count), 1, count)
+        dots = [Symbol("p", k) for k in 1:count]
+        @test CalvanaPlots._legend_of(rankplot(["a"], values; dots).axis) === nothing
+        asked = rankplot(["a"], values; dots, legend=true).axis
+        @test CalvanaPlots._legend_of(asked).orientation[] == :horizontal
+    end
 end

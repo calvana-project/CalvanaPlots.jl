@@ -88,3 +88,8 @@ end
     @test default(CalvanaPlots.Quantity(:tens, "Tens", "", 1, 0)) === CalvanaPlots.mean
     @test default(nothing) === CalvanaPlots.mean
 end
+
+@testset "an axis showing a quantity is titled with its label and unit" begin
+    @test CalvanaPlots._axis_label(CalvanaPlots.TEMPERATURE) == "Temperature (°C)"
+    @test CalvanaPlots._axis_label(nothing) == ""
+end

@@ -55,20 +55,46 @@ const _TIME_UNITS = (
 """
     _named_time_unit(name::AbstractString) -> @NamedTuple{unit::String, factor::Float64}
 
-Return the time unit named `name`, one of [`_TIME_UNITS`](@ref), and its length in seconds.
-Throws `ArgumentError`, listing the units known, for any other name.
+Return the time unit named `name`, one of [`_TIME_UNITS`](@ref), or `"us"` for `"µs"`, and
+its length in seconds. Throws `ArgumentError`, listing the units known, for any other name.
 """
 function _named_time_unit(name::AbstractString)
+    name == "us" && return _named_time_unit("µs")
     for (unit, factor) in _TIME_UNITS
         unit == name && return (; unit, factor)
     end
     return throw(
         ArgumentError(
             "no time unit named $(repr(name)); expected one of " *
-            join((repr(first(unit)) for unit in _TIME_UNITS), ", "),
+            join((repr(first(unit)) for unit in _TIME_UNITS), ", ") *
+            ", or \"us\" for \"µs\"",
         ),
     )
 end
+
+"""
+    _shown_time_unit(time_unit, times) -> @NamedTuple{unit::String, factor::Float64}
+
+Return the unit a time axis is in: the one named `time_unit`, a string, or, where it is
+`nothing`, the one that reads best for `times`, in s. Throws `ArgumentError` for a
+`time_unit` of any other kind, or naming no unit.
+"""
+function _shown_time_unit(time_unit::AbstractString, times)
+    return _named_time_unit(time_unit)
+end
+_shown_time_unit(::Nothing, times) = _time_unit(maximum(times; init=0.0))
+function _shown_time_unit(time_unit, times)
+    return throw(
+        ArgumentError("time_unit is $(repr(time_unit)); expected a name such as \"ms\"")
+    )
+end
+
+"""
+    _time_label(unit::AbstractString) -> String
+
+Return the title of a time axis shown in `unit`: `Time (ms)`.
+"""
+_time_label(unit::AbstractString) = "Time ($unit)"
 
 """
     _short_number(value::Real; sigdigits=3) -> String

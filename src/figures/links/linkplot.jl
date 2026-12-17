@@ -17,7 +17,7 @@ and a dot where a link joins them, so that a link that is wrong is a dot in the 
 and a link that is missing is a row or a column with no dot. `linkplot` returns the figure,
 the axis and the plot; given a `position`, such as `figure[1, 2]`, it draws there and
 returns the axis and the plot; `linkplot!` draws into an existing axis, naming its rows and
-columns, and returns the plot.
+columns where the axis has no ticks of its own, and returns the plot.
 
 - **Plain names**: `sources[k]` links to `targets[k]`, one entry per link, names of any kind
   compared as `string` writes them, a typed symbol such as an *Activity*'s by its name; a
@@ -181,13 +181,21 @@ function _name_links!(axis, plot)
         row in unlisted_rows || return Makie.rich(name)
         return Makie.rich(name, Makie.rich("  (not listed)"; color=hint))
     end
-    axis.xticks = (
-        collect(1:length(columns)),
-        [column_name(column, name) for (column, name) in enumerate(columns)],
+    _name_ticks!(
+        axis,
+        :xticks,
+        (
+            collect(1:length(columns)),
+            [column_name(column, name) for (column, name) in enumerate(columns)],
+        ),
     )
-    axis.yticks = (
-        [_row_position(row, length(rows)) for row in eachindex(rows)],
-        [row_name(row, name) for (row, name) in enumerate(rows)],
+    _name_ticks!(
+        axis,
+        :yticks,
+        (
+            [_row_position(row, length(rows)) for row in eachindex(rows)],
+            [row_name(row, name) for (row, name) in enumerate(rows)],
+        ),
     )
     return nothing
 end
@@ -224,50 +232,30 @@ function linkplot!(
     return linkplot!(axis, sources, targets; source_names, target_names, kwargs...)
 end
 
-function linkplot(
-    sources::AbstractVector, targets::AbstractVector; figure=(;), axis=(;), kwargs...
-)
-    return _linkplot_figure(figure, axis, (sources, targets), kwargs)
+function linkplot(sources::AbstractVector, targets::AbstractVector; figure=(;), kwargs...)
+    return _figure_form(_linkplot_in!, figure, sources, targets; kwargs...)
 end
 
 function linkplot(
-    chip::CompiledChip,
-    catalog::CompiledCatalog,
-    selection=nothing;
-    figure=(;),
-    axis=(;),
-    kwargs...,
+    chip::CompiledChip, catalog::CompiledCatalog, selection=nothing; figure=(;), kwargs...
 )
-    return _linkplot_figure(figure, axis, (chip, catalog, selection), kwargs)
+    return _figure_form(_linkplot_in!, figure, chip, catalog, selection; kwargs...)
+end
+
+function linkplot(position::Makie.GridPosition, args...; kwargs...)
+    return _position_form(_linkplot_in!, position, args...; kwargs...)
 end
 
 """
-    _linkplot_figure(figure, axis, args, attributes) -> Makie.FigureAxisPlot
+    _linkplot_in!(position, args...; axis=(;), attributes...) -> Tuple
 
-Make a figure with the attributes `figure`, and draw a matrix of links of `args` in its
-first cell with an axis of the attributes `axis`.
-"""
-function _linkplot_figure(figure, axis, args, attributes)
-    fig = Makie.Figure(; figure...)
-    ax, plot = _linkplot_in!(Makie.GridLayout(fig[1, 1]), axis, args, attributes)
-    return Makie.FigureAxisPlot(fig, ax, plot)
-end
-
-function linkplot(position::Makie.GridPosition, args...; axis=(;), kwargs...)
-    layout = Makie.GridLayout(position)
-    return Makie.AxisPlot(_linkplot_in!(layout, axis, args, kwargs)...)
-end
-
-"""
-    _linkplot_in!(layout, axis, args, attributes) -> Tuple
-
-Draw a matrix of links in `layout`: an axis with the attributes `axis`, its columns named
+Draw a matrix of links at `position`: an axis with the attributes `axis`, its columns named
 along the top, slanted, and no grid but the matrix's own lines. Return the axis and the
 plot.
 """
-function _linkplot_in!(layout, axis, args, attributes)
+function _linkplot_in!(position, args...; axis=(;), attributes...)
     ax = Makie.Axis(
-        layout[1, 1];
+        position;
         xaxisposition=:top,
         xticklabelrotation=_STYLE.linkplot.column_name_rotation,
         xgridvisible=false,
