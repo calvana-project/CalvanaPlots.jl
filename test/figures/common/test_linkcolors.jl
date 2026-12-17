@@ -183,6 +183,13 @@ function Makie.plot!(plot::SpanKeeper)
     return plot
 end
 
+# A recipe drawing a plot that keeps a link group inside itself.
+Makie.@recipe Wrapper (values,) begin end
+function Makie.plot!(plot::Wrapper)
+    spankeeper!(plot, plot.values)
+    return plot
+end
+
 @testset "a plot given a link group by its recipe is linked, whatever the recipe" begin
     axis = Makie.Axis(Makie.Figure()[1, 1])
     kept = Makie.plot!(
@@ -249,6 +256,51 @@ end
     @test a isa Makie.FigureAxisPlot && b isa Makie.AxisPlot
     linkcolors!(a, b)
     @test a.plot.tile_colorrange[] == b.plot.tile_colorrange[] == (1.0, 6.0)
+end
+
+@testset "each plot is listened to once, whatever the number of links" begin
+    a, b = map_of([1.0, 2.0]), map_of([3.0, 4.0])
+    before = length(a.deregister_callbacks)
+    linkcolors!(a, b)
+    linkcolors!(a, b)
+    linkcolors!(b, a)
+    @test length(a.deregister_callbacks) == before + 1
+    @test length(b.deregister_callbacks) == before + 1
+end
+
+@testset "a group holds each plot once, however often it is linked" begin
+    a, b, c = map_of([1.0, 2.0]), map_of([3.0, 4.0]), map_of([5.0, 6.0])
+    linkcolors!(a, b)
+    linkcolors!(a, b)
+    linkcolors!(b, c)
+    @test length(_link_cell(a).group) == 3
+end
+
+@testset "a plot linked with none is given no span" begin
+    a = map_of([1.0, 2.0])
+    linkcolors!(a)
+    @test a.linked_span[] === nothing
+end
+
+@testset "a plot whose parent plot is deleted is no longer drawn" begin
+    axis = Makie.Axis(Makie.Figure()[1, 1])
+    wrapper = wrapper!(axis, [5.0, 40.0])
+    inner = only(wrapper.plots)
+    a = map_of([1.0, 2.0])
+    linkcolors!(a, inner)
+    @test a.tile_colorrange[] == (1.0, 40.0)
+    delete!(axis, wrapper)
+    a.color = [1.0, 3.0]
+    @test a.tile_colorrange[] == (1.0, 3.0)
+end
+
+@testset "a deleted member keeps its range when the others change" begin
+    a, b = map_of([1.0, 2.0]), map_of([10.0, 20.0])
+    figure, axis, c = tilemap(LINK_STACK, :DIE; color=[100.0, 200.0])
+    linkcolors!(a, b, c)
+    delete!(axis, c)
+    a.color = [1.0, 3.0]
+    @test c.tile_colorrange[] == (1.0, 200.0)
 end
 
 @testset "plots all deleted are linked to no effect, not a BoundsError" begin
