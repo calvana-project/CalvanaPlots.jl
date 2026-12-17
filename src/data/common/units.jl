@@ -11,23 +11,45 @@ The SI prefixes a unit is shown with, from the smallest, each with its factor.
 const _SI_PREFIXES = (("n", 1e-9), ("µ", 1e-6), ("m", 1e-3), ("", 1.0), ("k", 1e3))
 
 """
-    _si_unit(largest::Real, base::AbstractString)
+    _si_unit(largest::Real, base::AbstractString; digits=nothing)
         -> @NamedTuple{unit::String, factor::Float64}
 
 Return the unit, `base` with an SI prefix from nano to kilo, that shows `largest`, the
 largest magnitude among the values, as a number from 1 to 1000, and the factor a value is
 divided by to be shown in it. Below a nano unit the prefix is nano, above a thousand units
 kilo, and a `largest` of zero, or not finite, takes `base` alone.
+
+`digits`, keywords of `round` such as `(; sigdigits=2)` or `(; digits=1)`, are those
+`largest` is written with: the prefix is then picked for the value as written, after they
+round it, so that 0.9997 W at two significant digits, which rounds to 1000 mW, takes `W`.
+Left out, `nothing`, the value is taken as it is.
 """
-function _si_unit(largest::Real, base::AbstractString)
+function _si_unit(largest::Real, base::AbstractString; digits=nothing)
     magnitude = abs(largest)
     (iszero(magnitude) || !isfinite(magnitude)) && return (; unit=String(base), factor=1.0)
+    prefixed = _si_prefix(magnitude)
+    # Rounding can carry a value to a thousand of its prefix, 999.7 mW to 1000 mW: the
+    # value as rounded picks the prefix.
+    if digits !== nothing
+        magnitude = round(magnitude / prefixed.factor; digits...) * prefixed.factor
+        prefixed = _si_prefix(magnitude)
+    end
+    return (; unit=prefixed.prefix * base, prefixed.factor)
+end
+
+"""
+    _si_prefix(magnitude::Real) -> @NamedTuple{prefix::String, factor::Float64}
+
+Return the SI prefix, of [`_SI_PREFIXES`](@ref), that shows `magnitude`, positive and
+finite, as a number from 1 to 1000, nano below and kilo above, and its factor.
+"""
+function _si_prefix(magnitude::Real)
     prefix, factor = first(_SI_PREFIXES)
     for (candidate, candidate_factor) in _SI_PREFIXES
         magnitude >= candidate_factor || break
         prefix, factor = candidate, candidate_factor
     end
-    return (; unit=prefix * base, factor)
+    return (; prefix=String(prefix), factor)
 end
 
 """

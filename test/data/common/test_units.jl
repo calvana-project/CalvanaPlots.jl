@@ -12,6 +12,14 @@
         @test CalvanaPlots._si_unit(0.0, "s") == (unit="s", factor=1.0)
         @test CalvanaPlots._si_unit(Inf, "s") == (unit="s", factor=1.0)
     end
+    @testset "for the value as its digits write it, where they are given" begin
+        # 999.7 mW at two significant digits is written 1000: it takes W, and is 1 W.
+        @test CalvanaPlots._si_unit(0.9997, "W"; digits=(; sigdigits=2)) ==
+            (unit="W", factor=1.0)
+        @test CalvanaPlots._si_unit(0.9997, "W") == (unit="mW", factor=1e-3)
+        @test CalvanaPlots._si_unit(0.9994, "W"; digits=(; sigdigits=4)).unit == "mW"
+        @test CalvanaPlots._si_unit(9.9996e-4, "W"; digits=(; digits=1)).unit == "mW"
+    end
 end
 
 @testset "time reads in SI units below a minute, then in minutes and hours" begin

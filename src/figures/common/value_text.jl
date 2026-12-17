@@ -58,10 +58,10 @@ space and `unit`, `85 °C`.
 - `unit` is the unit `quantity` is shown in where it is a [`Quantity`](@ref), and none for
   plain numbers, `nothing`; an empty unit adds no space.
 - `digits` are those of `quantity` at `precision`, as [`_digits`](@ref) gives them.
-- A quantity whose look in the style is `prefixed` takes, before its digits, the SI prefix
-  that reads best for `value` itself, as [`_si_unit`](@ref) picks it: `86 mW`, `2.5 W`. A
-  value that its digits round up to a thousand of its prefix takes the next, `1 W` and not
-  `1000 mW`. A value of no unit takes none.
+- A quantity whose look in the style is `prefixed` takes the SI prefix that reads best for
+  `value` itself as written with `digits`, as [`_si_unit`](@ref) picks it: `86 mW`,
+  `2.5 W`, and `1 W`, not `1000 mW`, for a value its digits round up to a thousand of its
+  prefix. A value of no unit takes none.
 """
 function _value_text(
     value::Real,
@@ -70,14 +70,24 @@ function _value_text(
     unit::AbstractString=_shown_unit(quantity),
     digits::NamedTuple=_digits(quantity, precision),
 )
+    shown = _shown_number(value, quantity, unit, digits)
+    return _joined_unit(_number_text(shown.number, digits), shown.unit)
+end
+
+"""
+    _shown_number(value::Real, quantity, unit::AbstractString, digits::NamedTuple)
+        -> @NamedTuple{number::Float64, unit::String}
+
+Return the number [`_value_text`](@ref) writes for `value` and the unit it writes after
+it: `value` in `unit`, or, for a quantity whose look is `prefixed` and a unit that is not
+empty, in `unit` with the SI prefix [`_si_unit`](@ref) picks for `value` as written with
+`digits`.
+"""
+function _shown_number(value::Real, quantity, unit::AbstractString, digits::NamedTuple)
     get(_look(quantity), :prefixed, false) && !isempty(unit) ||
-        return _joined_unit(_number_text(value, digits), unit)
-    prefixed = _si_unit(value, unit)
-    # Rounding can carry a value to a thousand of its prefix, 999.7 mW to 1000 mW; the
-    # value as rounded then picks the prefix, 1 W.
-    rounded = round(value / prefixed.factor; digits...)
-    abs(rounded) >= 1000 && (prefixed = _si_unit(rounded * prefixed.factor, unit))
-    return _joined_unit(_number_text(value / prefixed.factor, digits), prefixed.unit)
+        return (; number=Float64(value), unit=String(unit))
+    prefixed = _si_unit(value, unit; digits)
+    return (; number=value / prefixed.factor, prefixed.unit)
 end
 
 """
