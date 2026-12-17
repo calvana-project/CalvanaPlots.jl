@@ -76,12 +76,14 @@ end
     _lead_quantity(quantity) -> Union{Quantity,Nothing}
 
 Return the quantity a lead of `quantity`'s values is drawn as, labelled `Lead`: a
-difference of its values, worse higher, in the unit [`_difference_unit`](@ref) gives, with
-no conversion, since the values it is drawn from are already in their figure's units;
+difference of its values, worse higher, in the unit [`_difference_unit`](@ref) gives, and
+named `:lead`, a name the engine gives no values in, so that nothing converts its values;
 `nothing` for plain numbers.
 """
 _lead_quantity(::Nothing) = nothing
 function _lead_quantity(quantity::Quantity)
+    # Named `:lead`, not after `quantity`: the values a lead is drawn from are already in
+    # their figure's units, and a name the engine gives would have them converted again.
     unit = _difference_unit(quantity)
     return Quantity(:lead; label="Lead", unit, worse=:higher)
 end

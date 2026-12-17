@@ -66,9 +66,9 @@ The look of every figure:
   of the viewer.
 """
 const _STYLE = (;
-    # The quantities' digits, a first draft: a temperature in decimals, 85 °C, 85.0 °C and
-    # 85.04 °C; a difference and a margin, and every quantity that takes a prefix, in
-    # significant digits after the prefix, 12 K, 0.14 K, 86 mW, 2.5 W.
+    # The quantities' digits: a temperature in decimals, 85 °C, 85.0 °C and 85.04 °C; a
+    # difference and a margin, and every quantity that takes a prefix, in significant
+    # digits after the prefix, 12 K, 0.14 K, 86 mW, 2.5 W.
     quantities=(;
         # 0 to 120 °C, written in kelvin, the engine's unit, so that a temperature shown in
         # any unit spans the same temperatures.
