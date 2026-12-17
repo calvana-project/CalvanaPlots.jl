@@ -6,13 +6,14 @@
 
 """
     sweepplot(settings, answers; names=nothing, answer=:peak, quantity=nothing,
-              label="", limits=nothing, <keyword arguments>)
+              level_quantity=nothing, label="", limits=nothing, <keyword arguments>)
     sweepplot(position::GridPosition, settings, answers; <keyword arguments>)
     sweepplot!(axis, settings, answers; <keyword arguments>)
 
 Draw a sweep: several runs that differ in one setting, such as a sink's heat transfer, each
 giving one answer per group, such as a block's peak temperature; the setting across,
-labelled `label`, the answer up, labelled by `quantity`. Each group is a marker per run and
+labelled `label`, or by `level_quantity` where `label` is empty, the answer up, labelled by
+`quantity`. Each group is a marker per run and
 a line through them, in the runs' order of setting, in the group colours. `sweepplot`
 returns the figure, the axis and the plot, with a legend of the groups to the right;
 given a `position`, such as `figure[1, 2]`, it draws there and returns the axis and the
@@ -20,10 +21,11 @@ plot. `sweepplot!` draws into an existing axis and returns the plot, with no lab
 is the axis's own, adding its groups to the key of an axis a figure made, and drawing none
 beside an axis of the caller's.
 
-- `settings` holds each run's setting, and `answers` each run's answer, a vector for one
-  group or a matrix, a row per run and a column per group, in the figure's `units` of
-  `quantity`, as [`Quantity`](@ref) says: `:plot`, the default, a temperature in °C, or
-  `:engine`, in K; or plain numbers where `quantity` is `nothing`. The limits are in the
+- `settings` holds each run's setting, in the figure's `units` of `level_quantity`, such as
+  a fan's speed in rpm, or plain numbers where it is `nothing`. `answers` holds each run's
+  answer, a vector for one group or a matrix, a row per run and a column per group, in the
+  figure's `units` of `quantity`, as [`Quantity`](@ref) says: `:plot`, the default, a
+  temperature in °C, or `:engine`, in K; or plain numbers where `quantity` is `nothing`. The limits are in the
   same unit, and the axis and the limits written are labelled with it. A run whose setting
   or answer is not finite is not drawn, and its group's line joins the runs on either side.
 - `names` names the groups, one per column, a vector or a tuple; the legend shows them
@@ -35,7 +37,8 @@ beside an axis of the caller's.
   once for the groups that share it.
 - **Where a line crosses its limit**, passing from one side to the other, the crossing is a
   hollow dot on the limit, with a dotted line from it down to the bottom of the axis, its
-  setting written there. The setting is estimated on the line as drawn between the two runs
+  setting written there with the unit and the digits of `level_quantity`, `1690 rpm` for
+  a fan at 1692 rpm, or as a plain number. The setting is estimated on the line as drawn between the two runs
   on either side, straight in the logarithm of the setting on a logarithmic axis; a line
   that crosses back is marked at each crossing. A run exactly on the limit is a crossing
   where the line goes on to the other side; one that touches the limit and turns back, or
@@ -51,26 +54,31 @@ axis as the bottom.
 
 - `DimensionMismatch` for `answers` with not one row per setting, and `names` with not one
   per group.
-- `ArgumentError` for a `quantity` that is not a [`Quantity`](@ref), `units` neither
+- `ArgumentError` for a `quantity` or a `level_quantity` that is not a
+  [`Quantity`](@ref), `units` neither
   `:plot` nor `:engine`, `names` given as one string, and `limits` as [`rankplot`](@ref)
   refuses them.
 
 # Examples
 ```jldoctest
-julia> using CalvanaPlots
+julia> using CalvanaPlots; using CalvanaPlots: Quantity, TEMPERATURE
 
-julia> settings = [0.5, 1.0, 2.0, 4.0];  # a sink's heat transfer, W/K
+julia> settings = [0.5, 1.0, 2.0, 4.0];  # a sink's heat transfer, in W/K
 
 julia> peaks = [118.0 101.0; 104.0 92.0; 91.0 83.5; 81.5 76.5];  # in °C
 
+julia> transfer = Quantity(:heat_transfer; label="Sink heat transfer", unit="W/K");
+
 julia> figure, axis, plot = sweepplot(settings, peaks; names=["/GPU", "/CPU"],
-           quantity=CalvanaPlots.TEMPERATURE, label="Sink heat transfer (W/K)",
-           limits=Dict("*" => (peak=95,)));
+           quantity=TEMPERATURE, level_quantity=transfer, limits=Dict("*" => (peak=95,)));
 
 julia> plot.crossings[]  # each group's settings at its limit: the CPU's lies before 1 W/K
 2-element Vector{Vector{Float64}}:
  [1.6923076923076923]
  [0.8333333333333333]
+
+julia> axis.xlabel[]
+"Sink heat transfer (W/K)"
 ```
 """
 Makie.@recipe SweepPlot (settings, answers) begin
@@ -80,7 +88,9 @@ Makie.@recipe SweepPlot (settings, answers) begin
     answer = :peak
     "The `Quantity` the answers are shown as, or `nothing` for plain numbers."
     quantity = nothing
-    "The units the answers are in and shown in: `:plot`, the quantity's unit, or `:engine`."
+    "The `Quantity` of the settings across, or `nothing` for plain numbers."
+    level_quantity = nothing
+    "The units the answers and settings are in and shown in: `:plot` or `:engine`."
     units = :plot
     "Each group's limits by answer, by the group's name or a pattern, or `nothing`."
     limits = nothing
@@ -108,7 +118,9 @@ function Makie.plot!(plot::SweepPlot)
         ),
     )
     _check_quantity(Makie.to_value(plot.quantity))
+    _check_quantity(Makie.to_value(plot.level_quantity))
     quantity = _in_units(Makie.to_value(plot.quantity), Makie.to_value(plot.units))
+    level = _in_units(Makie.to_value(plot.level_quantity), Makie.to_value(plot.units))
     names = _given_names(Makie.to_value(plot.names), size(answers, 2), "group")
     limits = vec(
         _row_limits(
@@ -189,7 +201,7 @@ function Makie.plot!(plot::SweepPlot)
         Makie.text!(
             plot,
             [Makie.Point2f(x, bottom) for x in xs];
-            text=[_value_text(x, nothing) for x in xs],
+            text=[_value_text(x, level) for x in xs],
             align=(:left, :bottom),
             offset=(3, 2),
             color,
@@ -273,16 +285,19 @@ end
 """
     _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...) -> Tuple
 
-Draw a sweep at `position`: an axis with the attributes `axis`, labelled by `label` across
-and the quantity up, reaching down to where the crossings' lines end, and the legend of the
-groups as its key where it is shown. Return the axis and the plot.
+Draw a sweep at `position`: an axis with the attributes `axis`, labelled across by `label`,
+or by the settings' quantity where `label` is empty, and up by the answers' quantity,
+reaching down to where the crossings' lines end, and the legend of the groups as its key
+where it is shown. Return the axis and the plot.
 """
 function _sweepplot_in!(position, settings, answers; axis=(;), label="", attributes...)
-    _check_quantity(get(attributes, :quantity, nothing))
-    quantity = _in_units(
-        get(attributes, :quantity, nothing), get(attributes, :units, :plot)
-    )
-    ax = Makie.Axis(position; xlabel=label, ylabel=_axis_label(quantity), axis...)
+    units = get(attributes, :units, :plot)
+    shown = map((:quantity, :level_quantity)) do name
+        _check_quantity(get(attributes, name, nothing))
+        return _in_units(get(attributes, name, nothing), units)
+    end
+    xlabel = isempty(label) ? _axis_label(last(shown)) : label
+    ax = Makie.Axis(position; xlabel, ylabel=_axis_label(first(shown)), axis...)
     plot = sweepplot!(ax, settings, answers; attributes...)
     Makie.ylims!(ax; low=plot.sweep_bottom[])
     _refresh_key!(ax)
