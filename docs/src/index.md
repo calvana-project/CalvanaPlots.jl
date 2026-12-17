@@ -31,11 +31,13 @@ sliders to explode, thicken, shrink and spread the *Tiles*, a toggle per *Layer*
 path or by domain, and hover and click selection. Display it in a GLMakie window:
 
 ```julia
-(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))
+(; figure) = chipviewer(chip, catalog; metrics=(temperature=T, power=P))  # T in °C
 display(figure)
 ```
 
-`examples/chipviewer.jl` opens it on an accelerator of realistic dimensions.
+Temperatures in K, as the engine gives them, take `units=:engine`, as every figure's
+numbers do. `examples/chipviewer.jl` opens the viewer so, on an accelerator of realistic
+dimensions.
 
 ## Values over time
 

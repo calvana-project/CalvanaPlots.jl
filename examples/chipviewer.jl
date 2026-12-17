@@ -6,9 +6,11 @@
 #     julia --project=examples -e 'using Pkg; Pkg.instantiate()'   # the first time
 #     julia --project=examples examples/chipviewer.jl
 #
-# The chip is described in gpu_stack/chip.yaml and gpu_stack/floorplan.yaml; its temperature
-# and power are illustrative, from gpu_stack/metrics.jl, until a run of the engine gives real
-# ones.
+# The chip is described in gpu_stack/chip.yaml and gpu_stack/floorplan.yaml; its
+# temperature and power are illustrative, from gpu_stack/metrics.jl, until a run of the
+# engine gives real ones. They are in the engine's units, temperatures in K, so the
+# viewer is opened with `units=:engine`; in the plot's units, its default, it would read
+# them as °C.
 
 using CalvanaEngine: compile_chip, load_config, load_floorplan
 using CalvanaPlots
@@ -21,5 +23,6 @@ folder = joinpath(@__DIR__, "gpu_stack")
     load_config(joinpath(folder, "chip.yaml")),
     load_floorplan(joinpath(folder, "floorplan.yaml")),
 )
-(; figure) = chipviewer(chip, catalog; metrics=gpu_stack_metrics(chip, catalog))
+metrics = gpu_stack_metrics(chip, catalog)
+(; figure) = chipviewer(chip, catalog; metrics, units=:engine)
 wait(display(figure))
